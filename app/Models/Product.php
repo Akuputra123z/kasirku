@@ -137,6 +137,14 @@ class Product extends Model
     }
 
     /**
+     * Relasi ke item flash sale untuk produk ini.
+     */
+    public function flashSaleItems(): HasMany
+    {
+        return $this->hasMany(FlashSaleItem::class);
+    }
+
+    /**
      * Relasi ke detail transaksi untuk pengecekan riwayat sebelum penghapusan.
      */
     public function transactionDetails(): HasMany

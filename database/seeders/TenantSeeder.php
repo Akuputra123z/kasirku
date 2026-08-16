@@ -15,6 +15,7 @@ class TenantSeeder extends Seeder
         (new BrandSeeder)->run($tenantId);
         (new CustomerSeeder)->run();
         (new VoucherSeeder)->run();
+        (new FlashSaleSeeder)->run();
         (new PaymentMethodSeeder)->run();
         (new SupplierSeeder)->run();
     }

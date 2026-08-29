@@ -48,20 +48,26 @@ interface Props {
     brands: Brand[];
 }
 
-export default function Create({ categories }: Props) {
+export default function Create({ categories, brands }: Props) {
     const { tenant } = usePage().props;
     const isPremium = (tenant as { subscription_tier?: string } | null)?.subscription_tier === 'premium';
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     const [categorySearch, setCategorySearch] = useState('');
+    const [brandSearch, setBrandSearch] = useState('');
 
     const nameInputRef = useRef<HTMLInputElement>(null);
     const barcodeInputRef = useRef<HTMLInputElement>(null);
     const categorySearchRef = useRef<HTMLInputElement>(null);
+    const brandSearchRef = useRef<HTMLInputElement>(null);
     const autoCameraOpenedRef = useRef(false);
 
     const filteredCategories = categories.filter((c) =>
         c.name.toLowerCase().includes(categorySearch.toLowerCase()),
+    );
+
+    const filteredBrands = brands.filter((b) =>
+        b.name.toLowerCase().includes(brandSearch.toLowerCase()),
     );
 
     const { data, setData, post, processing, errors, clearErrors } =
@@ -73,6 +79,7 @@ export default function Create({ categories }: Props) {
             barcode: '',
             stock: '',
             category_id: '',
+            brand_id: '',
             status: 'active' as 'active' | 'inactive',
             image: null as File | null,
             variants: [] as ProductVariant[],
@@ -363,17 +370,21 @@ export default function Create({ categories }: Props) {
                                     </div>
 
                                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+
+                                        {/* CATEGORY */}
                                         <div className="grid gap-2">
                                             <div className="flex items-center gap-2">
                                                 <Icon
                                                     icon="solar:tag-bold-duotone"
                                                     className="size-4 text-neutral-400"
                                                 />
+
                                                 <Label className="text-[12px] font-bold tracking-widest text-neutral-500 uppercase">
                                                     Category{' '}
                                                     <span className="text-red-500">*</span>
                                                 </Label>
                                             </div>
+
                                             <Select
                                                 value={data.category_id}
                                                 onValueChange={(v) => {
@@ -381,23 +392,27 @@ export default function Create({ categories }: Props) {
                                                     setCategorySearch('');
                                                 }}
                                                 onOpenChange={(o) => {
-                                                    if (!o) setCategorySearch('');
+                                                    if (!o) {
+                                                        setCategorySearch('');
+                                                    }
                                                 }}
                                             >
                                                 <SelectTrigger
-                                                    className={`h-12 rounded-2xl border-neutral-200 px-5 text-[14px] font-medium dark:border-neutral-800 ${errors.category_id ? 'border-red-500' : ''}`}
+                                                    className={`h-12 rounded-2xl border-neutral-200 px-5 text-[14px] font-medium dark:border-neutral-800 ${
+                                                        errors.category_id ? 'border-red-500' : ''
+                                                    }`}
                                                 >
-                                                    <SelectValue placeholder="Select Category" />
+                                                    <SelectValue placeholder="Pilih Kategori" />
                                                 </SelectTrigger>
+
                                                 <SelectContent
                                                     position="popper"
                                                     className="z-[60] rounded-2xl border-neutral-200 shadow-xl dark:border-neutral-800"
                                                 >
+                                                    {/* SEARCH CATEGORY */}
                                                     <div
                                                         className="sticky top-0 z-10 border-b border-neutral-100 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
-                                                        onPointerDown={(e) =>
-                                                            e.stopPropagation()
-                                                        }
+                                                        onPointerDown={(e) => e.stopPropagation()}
                                                     >
                                                         <Input
                                                             ref={categorySearchRef}
@@ -407,25 +422,24 @@ export default function Create({ categories }: Props) {
                                                             }
                                                             placeholder="Cari kategori..."
                                                             className="h-9 rounded-xl border-neutral-200 text-[13px] dark:border-neutral-800"
-                                                            onKeyDown={(e) =>
-                                                                e.stopPropagation()
-                                                            }
+                                                            onKeyDown={(e) => e.stopPropagation()}
                                                         />
                                                     </div>
+
                                                     <div className="max-h-60 overflow-y-auto scroll-smooth">
                                                         {filteredCategories.length === 0 ? (
                                                             <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
                                                                 Tidak ada kategori
                                                             </p>
                                                         ) : (
-                                                            filteredCategories.map((c) => (
+                                                            filteredCategories.map((category) => (
                                                                 <SelectItem
-                                                                    key={c.id}
-                                                                    value={c.id.toString()}
+                                                                    key={category.id}
+                                                                    value={category.id.toString()}
                                                                     className="m-1 cursor-pointer rounded-lg"
                                                                 >
                                                                     <span className="truncate">
-                                                                        {c.name}
+                                                                        {category.name}
                                                                     </span>
                                                                 </SelectItem>
                                                             ))
@@ -433,42 +447,142 @@ export default function Create({ categories }: Props) {
                                                     </div>
                                                 </SelectContent>
                                             </Select>
+
                                             {errors.category_id && (
                                                 <p className="ml-2 text-[11px] font-bold text-red-500 italic">
                                                     {errors.category_id}
                                                 </p>
                                             )}
                                         </div>
+
+
+                                        {/* BRAND */}
                                         <div className="grid gap-2">
                                             <div className="flex items-center gap-2">
                                                 <Icon
-                                                    icon="solar:settings-bold-duotone"
+                                                    icon="solar:verified-check-bold-duotone"
                                                     className="size-4 text-neutral-400"
                                                 />
+
                                                 <Label className="text-[12px] font-bold tracking-widest text-neutral-500 uppercase">
-                                                    Status
+                                                    Brand
                                                 </Label>
                                             </div>
-                                            <div className="flex h-12 rounded-2xl border border-neutral-200 bg-neutral-100 p-1 dark:border-neutral-800 dark:bg-neutral-900">
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setData('status', 'active')
+
+                                            <Select
+                                                value={data.brand_id}
+                                                onValueChange={(v) => {
+                                                    setData('brand_id', v);
+                                                    setBrandSearch('');
+                                                }}
+                                                onOpenChange={(o) => {
+                                                    if (!o) {
+                                                        setBrandSearch('');
                                                     }
-                                                    className={`flex-1 rounded-xl text-[12px] font-bold transition-all ${data.status === 'active' ? 'bg-white text-black shadow-sm dark:bg-neutral-800 dark:text-white' : 'text-neutral-500'}`}
+                                                }}
+                                            >
+                                                <SelectTrigger
+                                                    className={`h-12 rounded-2xl border-neutral-200 px-5 text-[14px] font-medium dark:border-neutral-800 ${
+                                                        errors.brand_id ? 'border-red-500' : ''
+                                                    }`}
                                                 >
-                                                    Aktif
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setData('status', 'inactive')
-                                                    }
-                                                    className={`flex-1 rounded-xl text-[12px] font-bold transition-all ${data.status === 'inactive' ? 'bg-white text-black shadow-sm dark:bg-neutral-800 dark:text-white' : 'text-neutral-500'}`}
+                                                    <SelectValue placeholder="Pilih Brand" />
+                                                </SelectTrigger>
+
+                                                <SelectContent
+                                                    position="popper"
+                                                    className="z-[60] rounded-2xl border-neutral-200 shadow-xl dark:border-neutral-800"
                                                 >
-                                                    Nonaktif
-                                                </button>
-                                            </div>
+                                                    {/* SEARCH BRAND */}
+                                                    <div
+                                                        className="sticky top-0 z-10 border-b border-neutral-100 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
+                                                        onPointerDown={(e) => e.stopPropagation()}
+                                                    >
+                                                        <Input
+                                                            ref={brandSearchRef}
+                                                            value={brandSearch}
+                                                            onChange={(e) =>
+                                                                setBrandSearch(e.target.value)
+                                                            }
+                                                            placeholder="Cari brand..."
+                                                            className="h-9 rounded-xl border-neutral-200 text-[13px] dark:border-neutral-800"
+                                                            onKeyDown={(e) => e.stopPropagation()}
+                                                        />
+                                                    </div>
+
+                                                    <div className="max-h-60 overflow-y-auto scroll-smooth">
+                                                        {filteredBrands.length === 0 ? (
+                                                            <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
+                                                                Tidak ada brand
+                                                            </p>
+                                                        ) : (
+                                                            filteredBrands.map((brand) => (
+                                                                <SelectItem
+                                                                    key={brand.id}
+                                                                    value={brand.id.toString()}
+                                                                    className="m-1 cursor-pointer rounded-lg"
+                                                                >
+                                                                    <span className="truncate">
+                                                                        {brand.name}
+                                                                    </span>
+                                                                </SelectItem>
+                                                            ))
+                                                        )}
+                                                    </div>
+                                                </SelectContent>
+                                            </Select>
+
+                                            {errors.brand_id && (
+                                                <p className="ml-2 text-[11px] font-bold text-red-500 italic">
+                                                    {errors.brand_id}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                    </div>
+
+
+                                    {/* STATUS */}
+                                    <div className="grid gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <Icon
+                                                icon="solar:settings-bold-duotone"
+                                                className="size-4 text-neutral-400"
+                                            />
+
+                                            <Label className="text-[12px] font-bold tracking-widest text-neutral-500 uppercase">
+                                                Status
+                                            </Label>
+                                        </div>
+
+                                        <div className="flex h-12 rounded-2xl border border-neutral-200 bg-neutral-100 p-1 dark:border-neutral-800 dark:bg-neutral-900">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setData('status', 'active')
+                                                }
+                                                className={`flex-1 rounded-xl text-[12px] font-bold transition-all ${
+                                                    data.status === 'active'
+                                                        ? 'bg-white text-black shadow-sm dark:bg-neutral-800 dark:text-white'
+                                                        : 'text-neutral-500'
+                                                }`}
+                                            >
+                                                Aktif
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setData('status', 'inactive')
+                                                }
+                                                className={`flex-1 rounded-xl text-[12px] font-bold transition-all ${
+                                                    data.status === 'inactive'
+                                                        ? 'bg-white text-black shadow-sm dark:bg-neutral-800 dark:text-white'
+                                                        : 'text-neutral-500'
+                                                }`}
+                                            >
+                                                Nonaktif
+                                            </button>
                                         </div>
                                     </div>
                                 </div>

@@ -370,20 +370,25 @@ class MarketplaceCategorySeeder extends Seeder
             $children = $parentData['children'] ?? [];
             unset($parentData['children']);
 
-            $parent = MarketplaceCategory::create($parentData);
+            $parent = MarketplaceCategory::firstOrCreate(
+                ['slug' => $parentData['slug']],
+                $parentData
+            );
 
             if (! empty($children)) {
                 $sort = 1;
                 foreach ($children as $childName => $keywords) {
-                    $child = $parent->children()->create([
-                        'name' => $childName,
-                        'slug' => str($childName)->slug(),
-                        'sort_order' => $sort++,
-                        'is_active' => true,
-                    ]);
+                    $child = $parent->children()->firstOrCreate(
+                        ['slug' => str($childName)->slug()],
+                        [
+                            'name' => $childName,
+                            'sort_order' => $sort++,
+                            'is_active' => true,
+                        ]
+                    );
 
                     foreach ($keywords as $keyword) {
-                        $child->keywords()->create(['keyword' => $keyword]);
+                        $child->keywords()->firstOrCreate(['keyword' => $keyword]);
                     }
                 }
             }

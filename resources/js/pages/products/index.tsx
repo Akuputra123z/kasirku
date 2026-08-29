@@ -64,6 +64,10 @@ interface Category {
     name: string;
 }
 
+interface Brand {
+    id: number;
+    name: string;
+}
 interface ProductVariant {
     id?: number;
     name: string;
@@ -81,11 +85,15 @@ interface Product {
     barcode?: string | null;
     stock: number;
     category_id: number;
+    brand_id?: number | null;
     status: 'active' | 'inactive';
     image: string | null;
     image_url: string | null;
     created_at: string;
+
     category?: Category;
+    brand?: Brand;
+
     variants?: ProductVariant[];
     visible_online?: boolean;
     online_price?: number | null;
@@ -104,11 +112,18 @@ interface Paginator<T> {
 interface Props {
     products: Paginator<Product>;
     categories: Category[];
+    brands: Brand[];
     canExport?: boolean;
     filters: { search?: string; per_page?: number };
 }
 
-export default function Index({ products, categories, canExport = false, filters }: Props) {
+export default function Index({
+    products,
+    categories,
+    brands,
+    canExport = false,
+    filters,
+}: Props) {
     const { tenant } = usePage().props;
     const isPremium = (tenant as { subscription_tier?: string } | null)?.subscription_tier === 'premium';
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -154,23 +169,24 @@ export default function Index({ products, categories, canExport = false, filters
     }, [isDialogOpen]);
 
     const { data, setData, post, reset, processing, errors, clearErrors } =
-        useForm({
-            name: '',
-            description: '',
-            price: '',
-            cost_price: '',
-            barcode: '',
-            stock: '',
-            category_id: '',
-            status: 'active',
-            image: null as File | null,
-            variants: [] as ProductVariant[],
-            visible_online: false,
-            online_price: '',
-            stock_online: '',
-            weight: '',
-            _method: 'POST' as 'POST' | 'PUT',
-        });
+    useForm({
+        name: '',
+        description: '',
+        price: '',
+        cost_price: '',
+        barcode: '',
+        stock: '',
+        category_id: '',
+        brand_id: '',
+        status: 'active',
+        image: null as File | null,
+        variants: [] as ProductVariant[],
+        visible_online: false,
+        online_price: '',
+        stock_online: '',
+        weight: '',
+        _method: 'POST' as 'POST' | 'PUT',
+    });
 
     useEffect(() => {
         if (Object.keys(errors).length > 0) {
@@ -253,6 +269,7 @@ export default function Index({ products, categories, canExport = false, filters
             barcode: product.barcode || '',
             stock: product.stock.toString(),
             category_id: product.category_id.toString(),
+            brand_id: product.brand_id?.toString() || '',
             status: product.status,
             image: null,
             variants: product.variants || [],
@@ -278,30 +295,62 @@ export default function Index({ products, categories, canExport = false, filters
         }
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
+   const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
 
-        const url = route('products.update', editingProduct.id);
-
-        post(url, {
+    if (editingProduct) {
+        post(route('products.update', editingProduct.id), {
             forceFormData: true,
-                onSuccess: () => {
-                    setIsDialogOpen(false);
-                    reset();
-                    toast.success('Product updated successfully');
-                },
+
+            onSuccess: () => {
+                setIsDialogOpen(false);
+                reset();
+                setEditingProduct(null);
+                setImagePreview(null);
+
+                toast.success('Product updated successfully');
+            },
+
             onError: (err) => {
                 const firstError = Object.values(err)[0];
 
-                if (firstError) {
-                    toast.error(firstError as string);
-                } else {
-                    toast.error('An error occurred during submission.');
-                }
+                toast.error(
+                    firstError
+                        ? (firstError as string)
+                        : 'An error occurred during submission.',
+                );
             },
+
             preserveScroll: true,
         });
-    };
+
+        return;
+    }
+
+    post(route('products.store'), {
+        forceFormData: true,
+
+        onSuccess: () => {
+            setIsDialogOpen(false);
+            reset();
+            setImagePreview(null);
+
+            toast.success('Product created successfully');
+        },
+
+        onError: (err) => {
+            const firstError = Object.values(err)[0];
+
+            toast.error(
+                firstError
+                    ? (firstError as string)
+                    : 'An error occurred during submission.',
+            );
+        },
+
+        preserveScroll: true,
+    });
+};
 
     const handleDelete = (id: number) => {
         setConfirmDialog({
@@ -516,6 +565,18 @@ export default function Index({ products, categories, canExport = false, filters
                 </Badge>
             ),
         },
+        {
+    accessorKey: 'brand.name',
+    header: 'Brand',
+    cell: ({ row }) => (
+        <Badge
+            variant="outline"
+            className="rounded-md border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-400"
+        >
+            {row.original.brand?.name || 'Tidak Ada Brand'}
+        </Badge>
+    ),
+},
         {
             accessorKey: 'price',
             header: 'Harga Jual',
@@ -1152,6 +1213,55 @@ export default function Index({ products, categories, canExport = false, filters
                                                         </p>
                                                     )}
                                                 </div>
+
+                                                <div className="grid gap-2">
+    <div className="flex items-center gap-2">
+        <Icon
+            icon="solar:verified-check-bold-duotone"
+            className="size-3.5 text-neutral-400 md:size-4"
+        />
+
+        <Label className="text-[11px] font-bold tracking-widest text-neutral-500 uppercase md:text-[12px]">
+            Brand
+        </Label>
+    </div>
+
+    <Select
+        value={data.brand_id}
+        onValueChange={(v) => setData('brand_id', v)}
+    >
+        <SelectTrigger className="h-10 rounded-xl border-neutral-200 px-4 text-[13px] font-medium md:h-12 md:rounded-2xl md:px-5 md:text-[14px] dark:border-neutral-800">
+            <SelectValue placeholder="Pilih Brand" />
+        </SelectTrigger>
+
+        <SelectContent
+            position="popper"
+            className="z-[60] rounded-2xl border-neutral-200 shadow-xl dark:border-neutral-800"
+        >
+            {brands.length === 0 ? (
+                <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
+                    Tidak ada brand
+                </p>
+            ) : (
+                brands.map((brand) => (
+                    <SelectItem
+                        key={brand.id}
+                        value={brand.id.toString()}
+                        className="m-1 cursor-pointer rounded-lg"
+                    >
+                        {brand.name}
+                    </SelectItem>
+                ))
+            )}
+        </SelectContent>
+    </Select>
+
+    {errors.brand_id && (
+        <p className="ml-2 text-[11px] font-bold text-red-500 italic">
+            {errors.brand_id}
+        </p>
+    )}
+</div>
                                                 <div className="grid gap-2">
                                                     <div className="flex items-center gap-2">
                                                         <Icon

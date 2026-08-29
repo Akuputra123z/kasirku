@@ -79,9 +79,6 @@ class DatabaseSeeder extends Seeder
         (new CategorySeeder)->run($tenant->id);
         (new BrandSeeder)->run($tenant->id);
 
-        if (app()->environment('local', 'testing')) {
-            $this->call(DummyDataSeeder::class);
-            $this->call(MarketplaceDummyDataSeeder::class);
-        }
+        $this->call(MarketplaceCategorySeeder::class);
     }
 }

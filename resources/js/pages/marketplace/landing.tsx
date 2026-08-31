@@ -38,9 +38,13 @@ interface Product {
 export default function MarketplaceLanding({
     stores,
     featuredProducts,
+    landingPageBanner,
+    flashSale,
 }: {
     stores: Store[];
     featuredProducts: Product[];
+    landingPageBanner: string | null;
+    flashSale: any;
     filters: { search: string | null };
 }) {
     const [dark, setDark] = useState(false);
@@ -70,7 +74,9 @@ export default function MarketplaceLanding({
                     <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                         <div className="lg:col-span-8 space-y-6">
                             <CategoryGrid />
-                            <FlashSale />
+                            {flashSale && flashSale.items && flashSale.items.length > 0 && (
+                                <FlashSale flashSale={flashSale} />
+                            )}
                         </div>
                         <div className="lg:col-span-4 space-y-6">
                             <TopUpCard />

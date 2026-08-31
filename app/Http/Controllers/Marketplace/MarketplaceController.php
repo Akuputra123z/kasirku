@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Review;
 use App\Models\Tenant;
+use App\Models\FlashSale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -35,7 +36,7 @@ class MarketplaceController extends Controller
         $featuredProducts = Product::visibleOnline()
             ->with(['tenant:id,slug,name,logo,city', 'category:id,name'])
             ->latest()
-            ->take(12)
+            ->take(200)
             ->get()
             ->map(fn ($p) => [
                 'id' => $p->id,
@@ -53,9 +54,42 @@ class MarketplaceController extends Controller
                 'category' => $p->category?->name,
             ]);
 
+        $activeFlashSale = FlashSale::active()
+            ->with(['items' => function ($query) {
+                $query->whereHas('product', fn ($q) => $q->visibleOnline())
+                    ->with(['product:id,name,slug,price,image,tenant_id', 'product.tenant:id,slug,name']);
+            }])
+            ->first();
+
+        $flashSaleData = null;
+        if ($activeFlashSale && $activeFlashSale->items->isNotEmpty()) {
+            $flashSaleData = [
+                'id' => $activeFlashSale->id,
+                'name' => $activeFlashSale->name,
+                'ends_at' => $activeFlashSale->ends_at->toIso8601String(),
+                'seconds_remaining' => max(0, now()->diffInSeconds($activeFlashSale->ends_at, false)),
+                'items' => $activeFlashSale->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'flash_price' => $item->flash_price,
+                    'original_price' => $item->product->price,
+                    'stock_limit' => $item->stock_limit,
+                    'sold_count' => $item->sold_count,
+                    'sold_percent' => $item->stock_limit > 0 ? min(100, (int)(($item->sold_count / $item->stock_limit) * 100)) : 0,
+                    'product' => [
+                        'id' => $item->product->id,
+                        'name' => $item->product->name,
+                        'slug' => $item->product->slug,
+                        'image_url' => $item->product->image_url,
+                        'store_slug' => $item->product->tenant->slug,
+                    ]
+                ])
+            ];
+        }
+
         return Inertia::render('marketplace/landing', [
             'stores' => $stores,
             'featuredProducts' => $featuredProducts,
+            'flashSale' => $flashSaleData,
             'filters' => ['search' => $request->get('search')],
         ]);
     }
@@ -129,7 +163,7 @@ class MarketplaceController extends Controller
             ->when($search, fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))
             ->when($categorySlug, $this->categoryFilterCallback($categorySlug))
             ->latest()
-            ->paginate(12)
+            ->paginate(24)
             ->withQueryString()
             ->through(fn ($p) => [
                 'id' => $p->id,

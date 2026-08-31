@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\BannerController;
+use App\Http\Controllers\Admin\FlashSaleController;
 use App\Http\Controllers\Admin\LoginController;
 use App\Http\Controllers\Admin\MarketplaceCategoryController;
 use App\Http\Controllers\Admin\TenantController;
@@ -140,7 +142,15 @@ Route::name('admin.')->group(function () {
         Route::get('admin/marketplace/categories/{id}/edit', [MarketplaceCategoryController::class, 'edit'])->name('marketplace-categories.edit');
         Route::patch('admin/marketplace/categories/{id}', [MarketplaceCategoryController::class, 'update'])->name('marketplace-categories.update');
         Route::delete('admin/marketplace/categories/{id}', [MarketplaceCategoryController::class, 'destroy'])->name('marketplace-categories.destroy');
+        Route::get('admin/banner', [BannerController::class, 'show'])->name('banner.show');
+        Route::patch('admin/banner', [BannerController::class, 'update'])->name('banner.update');
+
+        Route::get('admin/flash-sales', [FlashSaleController::class, 'index'])->name('flash-sales.index');
+        Route::post('admin/flash-sales', [FlashSaleController::class, 'store'])->name('flash-sales.store');
+        Route::put('admin/flash-sales/{id}', [FlashSaleController::class, 'update'])->name('flash-sales.update');
+        Route::delete('admin/flash-sales/{id}', [FlashSaleController::class, 'destroy'])->name('flash-sales.destroy');
     });
+
 });
 
 // Fallback untuk serving uploaded files ketika symlink public/storage tidak ada

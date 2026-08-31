@@ -211,3 +211,53 @@ it('import kategori tidak terblokir oleh kategori bernama sama di tenant lain', 
 
     $this->assertDatabaseHas('categories', ['tenant_id' => $this->tenant->id, 'name' => 'Sama']);
 });
+
+test('import parses online marketplace fields when tenant is premium', function () {
+    // Make tenant premium so they can use marketplace
+    $this->tenant->update([
+        'subscription_tier' => 'premium',
+        'subscription_expires_at' => now()->addDays(30),
+    ]);
+    Cache::forget("tenant.{$this->tenant->id}.is_premium");
+
+    $csv = "name,description,price,cost_price,stock,weight,barcode,category,brand,status,visible_online,online_price,stock_online\n"
+        ."Kopi Online,Kopi premium,25000,15000,50,200,,Minuman,,active,yes,24000,30\n";
+
+    $response = $this->actingAs($this->user)->post(route('products.import'), [
+        'file' => uploadCsv($csv),
+    ]);
+
+    $response->assertRedirect();
+    $response->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('products', [
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kopi Online',
+        'visible_online' => true,
+        'online_price' => 24000,
+        'stock_online' => 30,
+    ]);
+});
+
+test('import forces visible_online to false if tenant is not premium', function () {
+    // Keep tenant free
+    $this->tenant->update([
+        'subscription_tier' => 'free',
+    ]);
+    Cache::forget("tenant.{$this->tenant->id}.is_premium");
+
+    $csv = "name,description,price,cost_price,stock,weight,barcode,category,brand,status,visible_online,online_price,stock_online\n"
+        ."Kopi Free,Kopi free,15000,10000,10,200,,Minuman,,active,yes,14000,5\n";
+
+    $response = $this->actingAs($this->user)->post(route('products.import'), [
+        'file' => uploadCsv($csv),
+    ]);
+
+    $response->assertRedirect();
+
+    $this->assertDatabaseHas('products', [
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kopi Free',
+        'visible_online' => false,
+    ]);
+});

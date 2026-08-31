@@ -26,7 +26,7 @@ it('dump inertia shape', function () {
 
     $json = json_decode($response->getContent(), true);
     fwrite(STDERR, "\nKEYS: ".json_encode(array_keys($json))."\n");
-    fwrite(STDERR, "PROPS: ".json_encode(array_keys($json['props'] ?? []))."\n");
-    fwrite(STDERR, "CUST0: ".json_encode($json['props']['customers']['data'][0] ?? 'NONE')."\n");
+    fwrite(STDERR, 'PROPS: '.json_encode(array_keys($json['props'] ?? []))."\n");
+    fwrite(STDERR, 'CUST0: '.json_encode($json['props']['customers']['data'][0] ?? 'NONE')."\n");
     $this->assertTrue(true);
 });

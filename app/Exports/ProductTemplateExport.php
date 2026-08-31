@@ -23,6 +23,9 @@ class ProductTemplateExport implements FromArray, WithHeadings
             'category',
             'brand',
             'status',
+            'visible_online',
+            'online_price',
+            'stock_online',
         ];
     }
 
@@ -43,6 +46,9 @@ class ProductTemplateExport implements FromArray, WithHeadings
                 'Minuman Ringan',
                 '',
                 'active',
+                'yes', // visible_online
+                5000,  // online_price
+                50,    // stock_online
             ],
             [
                 'Keripik Singkong',
@@ -55,6 +61,9 @@ class ProductTemplateExport implements FromArray, WithHeadings
                 'Makanan Ringan',
                 '',
                 'active',
+                'no',  // visible_online
+                '',    // online_price
+                '',    // stock_online
             ],
         ];
     }

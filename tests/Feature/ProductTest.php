@@ -5,6 +5,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\AppSetting;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -97,4 +98,58 @@ test('product image_url returns external url as-is and storage path for local fi
     ]);
 
     expect($noImage->image_url)->toBeNull();
+});
+
+test('free tenant cannot store product visible online and gets validation error', function () {
+    // Setup subscription system enabled and free tenant
+    AppSetting::set('subscription_enabled', '1');
+    $this->tenant->update([
+        'subscription_tier' => 'free',
+    ]);
+    Cache::forget("tenant.{$this->tenant->id}.is_premium");
+
+    $response = $this->actingAs($this->user)->post(route('products.store'), [
+        'name' => 'Kopi Susu Online',
+        'price' => 15000,
+        'stock' => 10,
+        'category_id' => $this->category->id,
+        'status' => 'active',
+        'visible_online' => true,
+    ]);
+
+    $response->assertSessionHasErrors(['visible_online']);
+    $this->assertDatabaseMissing('products', [
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kopi Susu Online',
+    ]);
+});
+
+test('free tenant cannot update product visible online and gets validation error', function () {
+    // Setup subscription system enabled and free tenant
+    AppSetting::set('subscription_enabled', '1');
+    $this->tenant->update([
+        'subscription_tier' => 'free',
+    ]);
+    Cache::forget("tenant.{$this->tenant->id}.is_premium");
+
+    $product = Product::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'category_id' => $this->category->id,
+        'name' => 'Kopi Susu Lama',
+        'price' => 15000,
+        'stock' => 10,
+        'visible_online' => false,
+    ]);
+
+    $response = $this->actingAs($this->user)->patch(route('products.update', $product), [
+        'name' => 'Kopi Susu Lama',
+        'price' => 15000,
+        'stock' => 10,
+        'category_id' => $this->category->id,
+        'status' => 'active',
+        'visible_online' => true,
+    ]);
+
+    $response->assertSessionHasErrors(['visible_online']);
+    expect($product->fresh()->visible_online)->toBeFalse();
 });

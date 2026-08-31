@@ -6,7 +6,7 @@ return [
     'enabled' => filter_var(env('SUBSCRIPTION_ENABLED', true), FILTER_VALIDATE_BOOL),
 
     'limits' => [
-        'products' => (int) env('SUBSCRIPTION_LIMIT_PRODUCTS', 50),
+        'products' => (int) env('SUBSCRIPTION_LIMIT_PRODUCTS', 1300),
         'staff' => (int) env('SUBSCRIPTION_LIMIT_STAFF', 2),
     ],
 

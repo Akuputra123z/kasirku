@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\AppSetting;
 use App\Models\Cart;
 use App\Models\MarketplaceCategory;
 use App\Services\SubscriptionService;
@@ -97,6 +98,46 @@ class HandleInertiaRequests extends Middleware
                 [],
                 report: fn ($e) => Log::warning('Failed to resolve marketplace categories: '.$e->getMessage()),
             ),
+            'landingPageBanners' => function () {
+                $raw = AppSetting::get('landing_page_banner');
+                if (empty($raw)) {
+                    return [];
+                }
+                $decoded = json_decode($raw, true);
+                $list = [];
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    foreach ($decoded as $item) {
+                        if (!empty($item['value'])) {
+                            $list[] = str_starts_with($item['value'], 'http')
+                                ? $item['value']
+                                : Storage::disk('public')->url($item['value']);
+                        }
+                    }
+                } else {
+                    $list[] = str_starts_with($raw, 'http')
+                        ? $raw
+                        : Storage::disk('public')->url($raw);
+                }
+                return $list;
+            },
+            'landingPageBanner' => function () {
+                $raw = AppSetting::get('landing_page_banner');
+                if (empty($raw)) {
+                    return null;
+                }
+                $decoded = json_decode($raw, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    if (empty($decoded)) return null;
+                    $first = $decoded[0]['value'] ?? null;
+                    if (empty($first)) return null;
+                    return str_starts_with($first, 'http')
+                        ? $first
+                        : Storage::disk('public')->url($first);
+                }
+                return str_starts_with($raw, 'http')
+                    ? $raw
+                    : Storage::disk('public')->url($raw);
+            },
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'centralAdmin' => $sessionAvailable && $request->session()->get('central_admin_id') !== null,
             'subscriptionEnabled' => $subscriptionEnabled,

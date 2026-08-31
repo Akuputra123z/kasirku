@@ -404,20 +404,22 @@ function RelatedProductCard({ product }: { product: any }) {
     return (
         <Link
             href={`/store/${product.store.slug}/products/${product.slug}`}
-            className="group rounded-xl border bg-white p-3 transition-shadow hover:shadow-md"
+            className="group rounded-xl border bg-white p-3 transition-shadow hover:shadow-md flex flex-col h-full"
         >
-            <div className="aspect-square overflow-hidden rounded-lg bg-gray-50">
+            <div className="aspect-square overflow-hidden rounded-lg bg-gray-50 shrink-0">
                 {product.image_url ? (
                     <img src={product.image_url} alt={product.name} className="size-full object-cover transition-transform group-hover:scale-105" />
                 ) : (
                     <div className="flex size-full items-center justify-center text-gray-300"><Package className="size-10" /></div>
                 )}
             </div>
-            <h3 className="mt-2 text-sm font-medium text-gray-900 line-clamp-2">{product.name}</h3>
-            <p className="mt-1 text-sm font-bold text-[#4648d4]">{formatPrice(product.display_price)}</p>
-            <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
-                {product.sales_count > 0 && <span>Terjual {product.sales_count}+</span>}
-                {product.store?.city && <span>{product.store.city}</span>}
+            <h3 className="mt-2 text-sm font-medium text-gray-900 line-clamp-2 h-10">{product.name}</h3>
+            <div className="mt-auto">
+                <p className="mt-1 text-sm font-bold text-[#4648d4]">{formatPrice(product.display_price)}</p>
+                <div className="mt-1 flex items-center justify-between text-[10px] text-gray-400">
+                    <span className="truncate max-w-[65px]">{product.store?.city ?? 'Indonesia'}</span>
+                    {product.sales_count > 0 && <span className="shrink-0">Terjual {product.sales_count}+</span>}
+                </div>
             </div>
         </Link>
     );

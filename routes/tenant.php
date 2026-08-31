@@ -28,6 +28,7 @@ use App\Http\Controllers\Tenant\MarketplaceCategoryController as TenantMarketpla
 use App\Http\Controllers\Tenant\NotificationController as TenantNotificationController;
 use App\Http\Controllers\Tenant\OrderController;
 use App\Http\Controllers\Tenant\ReviewController as TenantReviewController;
+use App\Http\Controllers\Tenant\FlashSaleController as TenantFlashSaleController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VoucherController;
@@ -65,6 +66,10 @@ Route::middleware(['web', 'tenant.from-user'])->group(function () {
         Route::get('products/{product}/barcode-label', [BarcodeLabelController::class, '__invoke'])->middleware('permission:manage-products')->name('products.barcode-label');
         Route::get('products/barcode-labels', [BarcodeLabelController::class, 'bulk'])->middleware('permission:manage-products')->name('products.barcode-labels');
         Route::resource('products', ProductController::class)->middleware('permission:manage-products');
+
+        Route::get('flash-sales', [TenantFlashSaleController::class, 'index'])->name('flash-sales.index');
+        Route::post('flash-sales/register', [TenantFlashSaleController::class, 'registerItem'])->name('flash-sales.register');
+        Route::delete('flash-sales/unregister/{id}', [TenantFlashSaleController::class, 'removeItem'])->name('flash-sales.unregister');
 
         Route::middleware('permission:manage-pos')->group(function () {
             Route::get('pos', [TransactionController::class, 'index'])->name('pos.index');

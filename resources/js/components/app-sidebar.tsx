@@ -22,6 +22,7 @@ import {
     Truck,
     UserRound,
     Users,
+    Zap,
 } from 'lucide-react';
 import { route } from 'ziggy-js';
 import AppLogo from '@/components/app-logo';
@@ -199,6 +200,14 @@ export function AppSidebar() {
             subscription: 'premium',
         },
         {
+            title: 'Flash Sale',
+            href: '/flash-sales',
+            icon: Zap,
+            group: 'Marketplace',
+            permission: 'manage-products',
+            subscription: 'premium',
+        },
+        {
             title: 'Billing',
             href: billing.index().url,
             icon: Crown,
@@ -242,9 +251,21 @@ export function AppSidebar() {
             group: 'Admin',
         },
         {
+            title: 'Banner',
+            href: admin.banner.show().url,
+            icon: Globe,
+            group: 'Admin',
+        },
+        {
             title: 'Kategori Marketplace',
             href: admin.marketplaceCategories.index().url,
             icon: Tags,
+            group: 'Admin',
+        },
+        {
+            title: 'Flash Sale',
+            href: '/admin/flash-sales',
+            icon: Zap,
             group: 'Admin',
         },
     ];

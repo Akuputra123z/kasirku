@@ -83,6 +83,9 @@ class ProductController extends Controller
         $validated['weight'] = $validated['weight'] ?? 0;
 
         if ($tenant && ! $tenant->canMarketplace()) {
+            if (!empty($validated['visible_online']) && $validated['visible_online']) {
+                return Redirect::back()->withErrors(['visible_online' => 'Fitur jual online di marketplace hanya tersedia untuk toko Premium.']);
+            }
             $validated['visible_online'] = false;
         }
 
@@ -124,6 +127,9 @@ class ProductController extends Controller
 
         $tenant = tenant();
         if ($tenant && ! $tenant->canMarketplace()) {
+            if (!empty($validated['visible_online']) && $validated['visible_online']) {
+                return Redirect::back()->withErrors(['visible_online' => 'Fitur jual online di marketplace hanya tersedia untuk toko Premium.']);
+            }
             $validated['visible_online'] = false;
         }
 
@@ -316,6 +322,7 @@ class ProductController extends Controller
         $updated = 0;
         $errors = [];
         $rowNumber = 0;
+        $tenant = tenant();
 
         $rows = Excel::toArray(new class implements ToArray
         {
@@ -400,6 +407,23 @@ class ProductController extends Controller
 
             $barcode = $rowData['barcode'] ?? null;
 
+            $visibleOnlineInput = strtolower(trim($rowData['visible_online'] ?? 'no'));
+            $visibleOnline = in_array($visibleOnlineInput, ['yes', 'ya', '1', 'true', 'active', 'aktif']);
+            
+            if ($tenant && !$tenant->canMarketplace()) {
+                $visibleOnline = false;
+            }
+
+            $onlinePrice = null;
+            if (isset($rowData['online_price']) && is_numeric($rowData['online_price'])) {
+                $onlinePrice = (float) $rowData['online_price'];
+            }
+
+            $stockOnline = null;
+            if (isset($rowData['stock_online']) && $rowData['stock_online'] !== '') {
+                $stockOnline = (int) $rowData['stock_online'];
+            }
+
             $data = [
                 'name' => $rowData['name'],
                 'description' => $rowData['description'] ?? null,
@@ -410,6 +434,9 @@ class ProductController extends Controller
                 'category_id' => $category?->id,
                 'brand_id' => $brand?->id,
                 'status' => $status,
+                'visible_online' => $visibleOnline,
+                'online_price' => $onlinePrice,
+                'stock_online' => $stockOnline,
             ];
 
             try {

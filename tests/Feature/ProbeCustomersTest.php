@@ -1,8 +1,8 @@
 <?php
 
-use Spatie\Permission\Models\Permission;
 use App\Models\Tenant;
 use App\Models\User;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {

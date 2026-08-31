@@ -28,6 +28,9 @@ class ProductExport implements FromCollection, ShouldAutoSize, WithHeadings
             'category',
             'brand',
             'status',
+            'visible_online',
+            'online_price',
+            'stock_online',
         ];
     }
 
@@ -48,6 +51,9 @@ class ProductExport implements FromCollection, ShouldAutoSize, WithHeadings
                 'category' => $product->category?->name,
                 'brand' => $product->brand?->name,
                 'status' => $product->status,
+                'visible_online' => $product->visible_online ? 'yes' : 'no',
+                'online_price' => $product->online_price,
+                'stock_online' => $product->stock_online,
             ]);
     }
 }

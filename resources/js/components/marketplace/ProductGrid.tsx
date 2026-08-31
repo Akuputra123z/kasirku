@@ -42,8 +42,8 @@ export default function ProductGrid({ products, title = 'Rekomendasi Untuk Kamu'
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                     {products.map((product) => (
                         <Link key={product.id} href={`/store/${product.tenant.slug}/products/${product.slug}`}
-                            className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm hover:shadow-xl border border-slate-100 dark:border-slate-800 overflow-hidden group transition-all duration-300 hover:-translate-y-1">
-                            <div className="relative overflow-hidden aspect-square bg-slate-50 dark:bg-slate-800">
+                            className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm hover:shadow-xl border border-slate-100 dark:border-slate-800 overflow-hidden group transition-all duration-300 hover:-translate-y-1 flex flex-col h-full">
+                            <div className="relative overflow-hidden aspect-square bg-slate-50 dark:bg-slate-800 shrink-0">
                                 {product.image_url ? (
                                     <img alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src={product.image_url} />
                                 ) : (
@@ -57,21 +57,25 @@ export default function ProductGrid({ products, title = 'Rekomendasi Untuk Kamu'
                                     </span>
                                 </div>
                             </div>
-                            <div className="p-3">
-                                {product.category && (
-                                    <div className="text-[10px] uppercase tracking-wide font-bold text-slate-400 mb-1">{product.category}</div>
-                                )}
-                                <h3 className="text-sm font-medium leading-snug line-clamp-2 mb-2 group-hover:text-emerald-600 transition-colors">{product.name}</h3>
-                                <div className="text-emerald-600 font-bold text-base">{formatPrice(product.display_price)}</div>
-                                <div className="flex items-center justify-between mt-1.5">
-                                    <span className="text-[10px] text-slate-400 truncate max-w-[100px] flex items-center gap-1">
-                                        <Store className="size-3 shrink-0" />
-                                        <span className="truncate">{product.tenant.name}</span>
-                                    </span>
-                                    <span className="text-[10px] text-slate-400 truncate max-w-[70px] flex items-center gap-0.5">
-                                        <MapPin className="size-3 shrink-0" />
-                                        {product.city ?? 'Indonesia'}
-                                    </span>
+                            <div className="p-3 flex flex-col flex-1">
+                                <div className="text-[10px] uppercase tracking-wide font-bold text-slate-400 mb-1 h-4 truncate">
+                                    {product.category || <span className="opacity-0">&nbsp;</span>}
+                                </div>
+                                <h3 className="text-sm font-medium leading-snug line-clamp-2 mb-2 h-10 group-hover:text-emerald-600 transition-colors">
+                                    {product.name}
+                                </h3>
+                                <div className="mt-auto">
+                                    <div className="text-emerald-600 font-bold text-base">{formatPrice(product.display_price)}</div>
+                                    <div className="flex items-center justify-between mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                                        <span className="text-[10px] text-slate-400 truncate max-w-[85px] flex items-center gap-1">
+                                            <Store className="size-3 shrink-0 text-slate-300 dark:text-slate-600" />
+                                            <span className="truncate">{product.tenant.name}</span>
+                                        </span>
+                                        <span className="text-[10px] text-slate-400 truncate max-w-[65px] flex items-center gap-0.5">
+                                            <MapPin className="size-3 shrink-0 text-slate-300 dark:text-slate-600" />
+                                            <span className="truncate">{product.city ?? 'Indonesia'}</span>
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </Link>

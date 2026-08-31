@@ -142,13 +142,13 @@ test('purchase ditolak untuk quantity kurang dari satu', function () {
     expect($result)->toBeFalse();
 });
 
-test('flash sale terisolasi antar tenant', function () {
+test('flash sale tidak terisolasi karena central', function () {
     $otherSale = FlashSale::factory()->create(['tenant_id' => $this->otherTenant->id]);
 
     $ids = FlashSale::pluck('id');
 
     expect($ids)->toContain($this->flashSale->id)
-        ->not->toContain($otherSale->id);
+        ->toContain($otherSale->id);
 });
 
 test('unique flash_sale_items mencegah produk ganda dalam satu sesi', function () {
@@ -177,4 +177,38 @@ test('unique flash_sale_items mencegah produk ganda dalam satu sesi', function (
     }
 
     expect($violated)->toBeTrue();
+});
+
+test('marketplace landing page renders active flash sale data', function () {
+    // Make sure current tenant is active and products are visible online
+    $this->tenant->update(['subscription_status' => 'active']);
+    $this->product->update(['visible_online' => true]);
+
+    $response = $this->get(route('home'));
+
+    $response->assertStatus(200);
+    $response->assertInertia(fn ($page) => $page
+        ->component('marketplace/landing')
+        ->has('flashSale')
+        ->where('flashSale', function ($sale) {
+            expect($sale['id'])->toBe($this->flashSale->id);
+            expect($sale['name'])->toBe($this->flashSale->name);
+            expect($sale['items'])->toHaveCount(1);
+            expect($sale['items'][0]['product']['name'])->toBe($this->product->name);
+            return true;
+        })
+    );
+});
+
+test('marketplace landing page returns null for flashSale if none active', function () {
+    // End the active flash sale
+    $this->flashSale->update(['ends_at' => now()->subMinute()]);
+
+    $response = $this->get(route('home'));
+
+    $response->assertStatus(200);
+    $response->assertInertia(fn ($page) => $page
+        ->component('marketplace/landing')
+        ->where('flashSale', null)
+    );
 });

@@ -13,8 +13,13 @@ class BarcodeService
 
     public function lookup(string $barcode): ?array
     {
+        $barcode = trim($barcode);
+        if ($barcode === '') {
+            return null;
+        }
+
         $tenantId = tenant_id();
-        $cacheKey = self::CACHE_PREFIX.$tenantId.':'.$barcode;
+        $cacheKey = self::CACHE_PREFIX.$tenantId.':'.strtolower($barcode);
 
         $cached = Cache::store('file')->get($cacheKey);
         if ($cached !== null) {
@@ -27,14 +32,27 @@ class BarcodeService
 
         // Hanya perbolehkan bila tepat satu produk aktif memegang barcode
         // tersebut — duplikat = tolak, jangan pilih sembarangan.
+        $columns = ['id', 'name', 'sku', 'barcode', 'price', 'stock', 'image', 'category_id'];
         $product = Product::query()
-            ->where('barcode', $barcode)
+            ->whereRaw('LOWER(barcode) = ?', [strtolower($barcode)])
             ->where('status', 'active')
             ->with([
                 'category:id,name',
-                'variants:id,product_id,name,additional_price',
+                'variants:id,product_id,name,sku,additional_price,stock',
             ])
-            ->get(['id', 'name', 'price', 'stock', 'image', 'category_id']);
+            ->get($columns);
+
+        // Fallback: cari berdasarkan SKU jika tidak cocok dengan kolom barcode
+        if ($product->isEmpty()) {
+            $product = Product::query()
+                ->whereRaw('LOWER(sku) = ?', [strtolower($barcode)])
+                ->where('status', 'active')
+                ->with([
+                    'category:id,name',
+                    'variants:id,product_id,name,sku,additional_price,stock',
+                ])
+                ->get($columns);
+        }
 
         if ($product->count() !== 1) {
             return null;
@@ -50,7 +68,9 @@ class BarcodeService
     public static function bust(string $barcode): void
     {
         if ($tenantId = tenant_id()) {
-            Cache::store('file')->forget(self::CACHE_PREFIX.$tenantId.':'.$barcode);
+            $trimmed = trim($barcode);
+            Cache::store('file')->forget(self::CACHE_PREFIX.$tenantId.':'.$trimmed);
+            Cache::store('file')->forget(self::CACHE_PREFIX.$tenantId.':'.strtolower($trimmed));
         }
     }
 

@@ -275,18 +275,40 @@ class PosProvider extends ChangeNotifier {
   }
 
   Future<ProductItem?> findByBarcode(String code) async {
-    final local = products.where(
-      (p) =>
-          (p.barcode != null && p.barcode == code) ||
-          (p.sku != null && p.sku == code),
-    );
-    if (local.isNotEmpty) return local.first;
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = trimmed.toLowerCase();
+
+    ProductItem? matchLocal() {
+      for (final p in products) {
+        if (p.barcode != null && p.barcode!.trim().toLowerCase() == normalized) {
+          return p;
+        }
+        if (p.sku != null && p.sku!.trim().toLowerCase() == normalized) {
+          return p;
+        }
+        for (final v in p.variants) {
+          if (v.sku != null && v.sku!.trim().toLowerCase() == normalized) {
+            return p;
+          }
+        }
+      }
+      return null;
+    }
+
+    final local = matchLocal();
+    if (local != null) return local;
 
     try {
-      final res = await api.get('/pos/scan/${Uri.encodeComponent(code)}');
+      final res = await api.get('/pos/scan/${Uri.encodeComponent(trimmed)}');
       if (res['found'] == true && res['product'] is Map<String, dynamic>) {
         final id = (res['product']['id'] as num).toInt();
-        final match = products.where((p) => p.id == id);
+        var match = products.where((p) => p.id == id);
+        if (match.isNotEmpty) return match.first;
+
+        // Produk baru saja dibuat di web & belum ada di cache lokal: muat ulang katalog.
+        await loadBootstrap(silent: true);
+        match = products.where((p) => p.id == id);
         if (match.isNotEmpty) return match.first;
       }
     } catch (_) {}

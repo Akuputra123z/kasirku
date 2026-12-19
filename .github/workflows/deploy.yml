@@ -1,0 +1,150 @@
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'mobile/**'
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Deploy to Hostinger
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Composer dependencies (production)
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Build frontend assets (Vite + Wayfinder)
+        run: |
+          cat << 'EOF' > .env
+          APP_NAME=Kasirku
+          APP_ENV=production
+          APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          APP_DEBUG=false
+          DB_CONNECTION=sqlite
+          EOF
+          npm run build
+          rm -f .env
+
+      - name: Setup SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+        run: |
+          PORT="${SSH_PORT:-65002}"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/hostinger_deploy_key
+          chmod 600 ~/.ssh/hostinger_deploy_key
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Sync files to Hostinger via rsync
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.HOSTINGER_DEPLOY_PATH }}
+        run: |
+          PORT="${SSH_PORT:-65002}"
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/hostinger_deploy_key -p $PORT -o StrictHostKeyChecking=yes" \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='/.env' \
+            --exclude='/.env.*' \
+            --exclude='/.htaccess' \
+            --exclude='/public_html' \
+            --exclude='/public/storage' \
+            --exclude='/public/.user.ini' \
+            --exclude='/public/hot' \
+            --exclude='/storage/' \
+            --exclude='/kasirku/' \
+            --exclude='/.vscode/' \
+            --exclude='node_modules/' \
+            --exclude='bootstrap/cache/*.php' \
+            --exclude='tests/' \
+            --exclude='mobile/' \
+            --exclude='.claude/' \
+            --exclude='.opencode/' \
+            --exclude='.DS_Store' \
+            --exclude='*.log' \
+            --exclude='*.sqlite' \
+            ./ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/"
+
+      - name: Run Laravel post-deploy commands on Hostinger
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.HOSTINGER_DEPLOY_PATH }}
+          PHP_BIN: ${{ secrets.HOSTINGER_PHP_BIN }}
+        run: |
+          PORT="${SSH_PORT:-65002}"
+          ssh -i ~/.ssh/hostinger_deploy_key -p "$PORT" -o StrictHostKeyChecking=yes "${SSH_USER}@${SSH_HOST}" bash -s << EOF
+            set -euo pipefail
+            cd "${DEPLOY_PATH}"
+
+            # Tentukan binary PHP (gunakan secret HOSTINGER_PHP_BIN jika diset, atau auto-detect)
+            PHP_CMD="${PHP_BIN}"
+            if [ -z "\$PHP_CMD" ]; then
+              for candidate in /opt/alt/php84/usr/bin/php /opt/alt/php83/usr/bin/php /usr/bin/php8.4 /usr/bin/php8.3 php; do
+                if command -v "\$candidate" >/dev/null 2>&1; then
+                  PHP_CMD="\$candidate"
+                  break
+                fi
+              done
+            fi
+
+            echo "Using PHP binary: \$PHP_CMD"
+            "\$PHP_CMD" -v
+
+            # Pastikan aplikasi selalu kembali online jika terjadi error di tengah jalan
+            trap '"\$PHP_CMD" artisan up || true' EXIT
+
+            # Pastikan folder storage & cache tersedia serta symlink public_html terjaga
+            mkdir -p storage/framework/{sessions,views,cache/data} storage/logs bootstrap/cache
+            if [ ! -L public_html ] && [ ! -d public_html ]; then
+              ln -s public public_html
+            fi
+
+            "\$PHP_CMD" artisan down --retry=60 || true
+            "\$PHP_CMD" artisan migrate --force
+
+            if [ ! -L public/storage ]; then
+              "\$PHP_CMD" artisan storage:link || true
+            fi
+
+            "\$PHP_CMD" artisan optimize:clear
+            "\$PHP_CMD" artisan optimize
+            "\$PHP_CMD" artisan up || true
+
+            echo "Deployment to Hostinger completed successfully!"
+          EOF

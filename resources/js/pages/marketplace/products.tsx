@@ -87,7 +87,7 @@ export default function Products({ products, categories, totalProducts, filters 
 
     return (
         <>
-            <Head title="Semua Produk - Kasirku Marketplace" />
+            <Head title="Semua Produk - Mejakas Marketplace" />
 
             {/* Parent Category Nav */}
             <div className="bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 py-3">

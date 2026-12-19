@@ -15,13 +15,11 @@ export default function AuthSplitLayout({
                 <div className="w-full max-w-[440px] space-y-6">
                     {/* Brand */}
                     <Link href={home()} className="flex items-center gap-2.5">
-                        <div className="flex size-9 items-center justify-center rounded-xl bg-[#4648d4] shadow-lg shadow-[#4648d4]/20 lg:size-10">
-                            <Store className="size-4 text-white lg:size-5" />
-                        </div>
-                        <span className="text-xl leading-none font-bold text-[#4648d4] lg:text-2xl">
-                            Kasirku
-                            <span className="text-[#fea619]"> UMKM</span>
-                        </span>
+                        <img
+                            src="/mejakas-terang.png"
+                            alt="Mejakas"
+                            className="h-9 w-auto object-contain lg:h-10"
+                        />
                     </Link>
 
                     {/* Page header */}

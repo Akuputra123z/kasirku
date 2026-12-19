@@ -36,7 +36,7 @@ export default function MarketplaceResetPassword({ token, email }: { token: stri
     if (done) {
         return (
             <>
-                <Head title="Password Berhasil Diubah - Kasirku Marketplace" />
+                <Head title="Password Berhasil Diubah - Mejakas Marketplace" />
                 <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#f0f0ff] via-white to-[#fff8ee] px-4">
                     <div className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-lg text-center">
                         <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-green-100">
@@ -55,11 +55,11 @@ export default function MarketplaceResetPassword({ token, email }: { token: stri
 
     return (
         <>
-            <Head title="Reset Password - Kasirku Marketplace" />
+            <Head title="Reset Password - Mejakas Marketplace" />
             <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#f0f0ff] via-white to-[#fff8ee] px-4">
                 <Link href="/" className="mb-8 flex items-center gap-2">
                     <Store className="text-[#4648d4]" size={32} fill="currentColor" />
-                    <span className="text-2xl font-bold text-[#4648d4]">Kasirku UMKM</span>
+                    <span className="text-2xl font-bold text-[#4648d4]">Mejakas</span>
                 </Link>
 
                 <div className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-lg">

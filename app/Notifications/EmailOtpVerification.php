@@ -22,7 +22,7 @@ class EmailOtpVerification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Kode Verifikasi Email - Kasirku')
+            ->subject('Kode Verifikasi Email - Mejakas')
             ->greeting('Halo '.$notifiable->name.'!')
             ->line('Berikut adalah kode verifikasi email kamu:')
             ->line('**'.$this->code.'**')

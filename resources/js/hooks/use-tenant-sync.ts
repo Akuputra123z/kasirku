@@ -10,7 +10,7 @@ interface SyncStateResponse {
     store?: number;
 }
 
-const POLL_INTERVAL_MS = 5000;
+const POLL_INTERVAL_MS = 8000;
 
 function isUserEditing(): boolean {
     const active = document.activeElement;

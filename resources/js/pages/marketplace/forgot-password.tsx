@@ -35,11 +35,11 @@ export default function MarketplaceForgotPassword({ status }: { status?: string 
 
     return (
         <>
-            <Head title="Lupa Password - Kasirku Marketplace" />
+            <Head title="Lupa Password - Mejakas Marketplace" />
             <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#f0f0ff] via-white to-[#fff8ee] px-4">
                 <Link href="/" className="mb-8 flex items-center gap-2">
                     <Store className="text-[#4648d4]" size={32} fill="currentColor" />
-                    <span className="text-2xl font-bold text-[#4648d4]">Kasirku UMKM</span>
+                    <span className="text-2xl font-bold text-[#4648d4]">Mejakas</span>
                 </Link>
 
                 <div className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-lg">

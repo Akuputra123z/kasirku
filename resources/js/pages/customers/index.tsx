@@ -406,6 +406,9 @@ export default function CustomersIndex() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
+                                  
+                                    
+                                
                                     {data.data.length > 0 ? (
                                         data.data.map((c) => (
                                             <TableRow

@@ -44,7 +44,7 @@ jobs:
       - name: Build frontend assets (Vite + Wayfinder)
         run: |
           cat << 'EOF' > .env
-          APP_NAME=Kasirku
+          APP_NAME=Mejakas
           APP_ENV=production
           APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           APP_DEBUG=false
@@ -81,6 +81,7 @@ jobs:
             --exclude='/.env' \
             --exclude='/.env.*' \
             --exclude='/.htaccess' \
+            --exclude='/.builds/' \
             --exclude='/public_html' \
             --exclude='/public/storage' \
             --exclude='/public/.user.ini' \
@@ -129,9 +130,27 @@ jobs:
             # Pastikan aplikasi selalu kembali online jika terjadi error di tengah jalan
             trap '"\$PHP_CMD" artisan up || true' EXIT
 
-            # Pastikan folder storage & cache tersedia serta symlink public_html terjaga
+            # Pastikan folder storage & cache tersedia serta migrasi otomatis dari domain lama jika belum ada
+            OLD_PATH="/home/u118029939/domains/kasir.linkaspace.com"
+            if [ "${DEPLOY_PATH}" != "\$OLD_PATH" ] && [ -d "\$OLD_PATH" ]; then
+              if [ ! -f .env ] && [ -f "\$OLD_PATH/.env" ]; then
+                cp "\$OLD_PATH/.env" .env
+                sed -i 's|^APP_URL=.*|APP_URL=https://mejakas.com|' .env
+                sed -i 's|^APP_NAME=.*|APP_NAME="Mejakas"|' .env
+              fi
+              if [ ! -d storage/app/public/products ] && [ -d "\$OLD_PATH/storage/app/public" ]; then
+                mkdir -p storage/app/public
+                cp -rn "\$OLD_PATH/storage/app/public/." storage/app/public/ || true
+              fi
+            fi
+
             mkdir -p storage/framework/{sessions,views,cache/data} storage/logs bootstrap/cache
-            if [ ! -L public_html ] && [ ! -d public_html ]; then
+
+            # Pastikan public_html adalah symlink ke folder public (backup folder bawaan Hostinger jika masih direktori)
+            if [ ! -L public_html ]; then
+              if [ -d public_html ]; then
+                mv public_html "public_html_backup_\$(date +%Y%m%d%H%M%S)"
+              fi
               ln -s public public_html
             fi
 
@@ -139,6 +158,7 @@ jobs:
             "\$PHP_CMD" artisan migrate --force
 
             if [ ! -L public/storage ]; then
+              rm -rf public/storage
               "\$PHP_CMD" artisan storage:link || true
             fi
 

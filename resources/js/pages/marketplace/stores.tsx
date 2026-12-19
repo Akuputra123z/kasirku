@@ -27,7 +27,7 @@ export default function Stores({ stores, filters }: { stores: any; filters: { se
 
     return (
         <>
-            <Head title="Semua Toko - Kasirku Marketplace" />
+            <Head title="Semua Toko - Mejakas Marketplace" />
             <div className="min-h-screen">
                 <div className="mx-auto max-w-7xl px-4 py-8">
                     <div className="mb-6">
@@ -85,7 +85,7 @@ export default function Stores({ stores, filters }: { stores: any; filters: { se
 
                 <footer className="border-t bg-white px-4 py-12">
                     <div className="mx-auto max-w-7xl text-center text-sm text-gray-500">
-                        <p>&copy; {new Date().getFullYear()} Kasirku UMKM. All rights reserved.</p>
+                        <p>&copy; {new Date().getFullYear()} Mejakas. All rights reserved.</p>
                     </div>
                 </footer>
             </div>

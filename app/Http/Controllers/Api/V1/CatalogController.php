@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -69,11 +70,17 @@ class CatalogController extends Controller
             ],
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
+            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
         ]);
 
         $sku = trim((string) ($validated['sku'] ?? ''));
         if ($sku === '') {
             $sku = $this->generateUniqueSku($validated['name'], $tenantId);
+        }
+
+        $imagePath = null;
+        if ($request->hasFile('image')) {
+            $imagePath = $request->file('image')->store("products/{$tenantId}", 'public');
         }
 
         $product = Product::create([
@@ -88,6 +95,7 @@ class CatalogController extends Controller
             'brand_id' => $validated['brand_id'] ?? null,
             'description' => $this->nullableTrim($validated['description'] ?? null),
             'status' => $validated['status'] ?? 'active',
+            'image' => $imagePath,
         ]);
 
         $product->load(['category:id,name', 'brand:id,name']);
@@ -132,9 +140,20 @@ class CatalogController extends Controller
             ],
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
+            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
+            'remove_image' => ['nullable', 'boolean'],
         ]);
 
         $sku = trim((string) ($validated['sku'] ?? ''));
+        $imagePath = $product->image;
+
+        if ($request->hasFile('image')) {
+            $this->deleteLocalImage($product->image);
+            $imagePath = $request->file('image')->store("products/{$tenantId}", 'public');
+        } elseif ($request->boolean('remove_image')) {
+            $this->deleteLocalImage($product->image);
+            $imagePath = null;
+        }
 
         $product->update([
             'name' => trim($validated['name']),
@@ -147,6 +166,7 @@ class CatalogController extends Controller
             'brand_id' => $validated['brand_id'] ?? null,
             'description' => $this->nullableTrim($validated['description'] ?? null),
             'status' => $validated['status'] ?? $product->status,
+            'image' => $imagePath,
         ]);
 
         $product->load(['category:id,name', 'brand:id,name']);
@@ -369,6 +389,15 @@ class CatalogController extends Controller
             'description' => $b->description ?? '',
             'products_count' => (int) ($b->products_count ?? 0),
         ];
+    }
+
+    private function deleteLocalImage(?string $path): void
+    {
+        if (! $path || str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return;
+        }
+
+        Storage::disk('public')->delete($path);
     }
 
     private function nullableTrim(?string $value): ?string

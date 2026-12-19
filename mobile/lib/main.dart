@@ -31,7 +31,7 @@ Future<void> main() async {
 class KasirkuApp extends StatefulWidget {
   const KasirkuApp({
     super.key,
-    this.splashDuration = const Duration(seconds: 3),
+    this.splashDuration = const Duration(milliseconds: 3200),
     this.authChecker,
   });
 

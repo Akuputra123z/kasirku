@@ -140,8 +140,7 @@ void main() {
     );
 
     expect(find.byType(SplashScreen), findsOneWidget);
-    expect(find.text('kasirku'), findsOneWidget);
-    expect(find.text('Menyiapkan kasir…'), findsOneWidget);
+    expect(find.text('mejakas'), findsOneWidget);
 
     await tester.pumpAndSettle();
 
@@ -168,7 +167,7 @@ void main() {
     );
 
     expect(find.byType(SplashScreen), findsOneWidget);
-    expect(find.text('kasirku'), findsOneWidget);
+    expect(find.text('mejakas'), findsOneWidget);
   });
 
   testWidgets(
@@ -229,7 +228,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
 
     expect(find.byType(FadeSlideIn), findsWidgets);
-    expect(find.text('kasirku'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
     expect(find.text('Selamat Datang'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
   });

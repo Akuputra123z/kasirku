@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
@@ -56,11 +57,16 @@ class PosHeader extends StatelessWidget {
                             alignment: Alignment.center,
                             child: storeLogoUrl != null &&
                                     storeLogoUrl!.isNotEmpty
-                                ? Image.network(
-                                    storeLogoUrl!,
+                                ? CachedNetworkImage(
+                                    imageUrl: storeLogoUrl!,
                                     fit: BoxFit.cover,
-                                    cacheWidth: 96,
-                                    errorBuilder: (_, __, ___) => const Icon(
+                                    memCacheWidth: 96,
+                                    placeholder: (_, __) => const Icon(
+                                      Icons.point_of_sale_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                    errorWidget: (_, __, ___) => const Icon(
                                       Icons.point_of_sale_rounded,
                                       color: Colors.white,
                                       size: 18,
@@ -512,11 +518,16 @@ class PosProductCard extends StatelessWidget {
                       child: Container(
                         color: AppColors.slate50,
                         child: product.imageUrl != null
-                            ? Image.network(
-                                product.imageUrl!,
+                            ? CachedNetworkImage(
+                                imageUrl: product.imageUrl!,
                                 fit: BoxFit.cover,
-                                cacheWidth: 400,
-                                errorBuilder: (_, __, ___) => const Icon(
+                                memCacheWidth: 400,
+                                placeholder: (_, __) => const Icon(
+                                  Icons.inventory_2_outlined,
+                                  size: 28,
+                                  color: AppColors.slate300,
+                                ),
+                                errorWidget: (_, __, ___) => const Icon(
                                   Icons.inventory_2_outlined,
                                   size: 30,
                                   color: AppColors.slate300,

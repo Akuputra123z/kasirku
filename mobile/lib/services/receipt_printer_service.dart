@@ -331,7 +331,7 @@ class ReceiptPrinterService {
         styles: const PosStyles(align: PosAlign.center, bold: true),
       ),
       ...generator.text(
-        'TES CETAK PRINTER KASIRKU',
+        'TES CETAK PRINTER MEJAKAS',
         styles: const PosStyles(align: PosAlign.center),
       ),
       ...generator.hr(),

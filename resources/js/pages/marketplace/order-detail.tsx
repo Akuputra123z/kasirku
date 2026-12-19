@@ -586,9 +586,9 @@ export default function OrderDetail({ order, pendingPayment, isSandbox = false }
                     <div className="max-w-[1200px] mx-auto px-4 text-center text-sm text-gray-500">
                         <div className="flex items-center justify-center gap-2 mb-2">
                             <Store className="size-5 text-[#10b77f]" fill="currentColor" />
-                            <span className="font-bold text-[#1e3a8a]">Kasirku UMKM</span>
+                            <span className="font-bold text-[#1e3a8a]">Mejakas</span>
                         </div>
-                        <p>&copy; 2024 Kasirku UMKM Marketplace. Karya Anak Bangsa Mendunia.</p>
+                        <p>&copy; 2024 Mejakas Marketplace. Karya Anak Bangsa Mendunia.</p>
                     </div>
                 </footer>
             </div>

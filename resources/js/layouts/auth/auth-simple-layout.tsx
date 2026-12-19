@@ -1,5 +1,4 @@
 import { Link } from '@inertiajs/react';
-import { Store } from 'lucide-react';
 import { home } from '@/routes';
 import type { AuthLayoutProps } from '@/types';
 
@@ -17,13 +16,11 @@ export default function AuthSimpleLayout({
                             href={home()}
                             className="flex flex-col items-center gap-2 font-medium"
                         >
-                            <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-400 to-purple-500 shadow-sm">
-                                <Store className="size-6 text-white" />
-                            </div>
-                            <span className="text-[16px] font-extrabold tracking-tight text-gray-900">
-                                Kasirku
-                                <span className="text-indigo-600"> UMKM</span>
-                            </span>
+                            <img
+                                src="/mejakas-terang.png"
+                                alt="Mejakas"
+                                className="h-10 w-auto object-contain"
+                            />
                         </Link>
 
                         <div className="space-y-2 text-center">

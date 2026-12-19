@@ -7,13 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Kasirku POS</string>
+	<string>Mejakas</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Kasirku POS membutuhkan akses kamera untuk scan barcode produk dan QRIS statis toko.</string>
+	<string>Mejakas membutuhkan akses kamera untuk scan barcode produk dan QRIS statis toko.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Kasirku POS membutuhkan akses Bluetooth untuk mencetak struk ke printer thermal.</string>
+	<string>Mejakas membutuhkan akses Bluetooth untuk mencetak struk ke printer thermal.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Kasirku POS membutuhkan akses jaringan lokal untuk terhubung ke server backend Kasirku.</string>
+	<string>Mejakas membutuhkan akses jaringan lokal untuk terhubung ke server backend Mejakas.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

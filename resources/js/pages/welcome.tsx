@@ -54,7 +54,7 @@ export default function Welcome({
 
     return (
         <>
-            <Head title="Kasirku - Solusi POS Digital UMKM" />
+            <Head title="Mejakas - Solusi POS Digital UMKM" />
 
             <style>{'html { scroll-behavior: smooth; }'}</style>
             <div className="flex min-h-screen flex-col bg-[#f8f9fa] text-[#191c1d] antialiased">

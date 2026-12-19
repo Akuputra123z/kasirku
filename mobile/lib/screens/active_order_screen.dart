@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -812,11 +813,16 @@ class _CartItemRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: item.product.imageUrl != null
-                  ? Image.network(
-                      item.product.imageUrl!,
+                  ? CachedNetworkImage(
+                      imageUrl: item.product.imageUrl!,
                       fit: BoxFit.cover,
-                      cacheWidth: 160,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      memCacheWidth: 160,
+                      placeholder: (_, __) => const Icon(
+                        Icons.inventory_2_outlined,
+                        size: 22,
+                        color: AppColors.slate300,
+                      ),
+                      errorWidget: (_, __, ___) => const Icon(
                         Icons.inventory_2_outlined,
                         size: 22,
                         color: AppColors.slate300,

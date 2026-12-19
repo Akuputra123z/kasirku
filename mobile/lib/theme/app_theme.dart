@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Design tokens & tema terpusat untuk Kasirku / FreshPOS Mobile.
+/// Design tokens & tema terpusat untuk Mejakas Mobile.
 abstract final class AppColors {
-  static const brandName = 'Kasirku POS';
+  static const brandName = 'Mejakas';
 
   static const orange = Color(0xFFFF6600);
   static const orangeHover = Color(0xFFE65C00);

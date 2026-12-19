@@ -686,26 +686,14 @@ class _Social extends StatelessWidget {
       );
 }
 
-/// Logo + nama di atas langit.
+/// Logo + nama Mejakas.
 class _Brand extends StatelessWidget {
   const _Brand();
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CustomPaint(size: const Size(56, 52), painter: _MarkPainter()),
-          const SizedBox(height: 10),
-          const Text(
-            'kasirku',
-            style: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -1,
-              color: _P.green,
-              height: 1,
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => Image.asset(
+        'assets/icon/mejakas-terang.png',
+        height: 46,
+        fit: BoxFit.contain,
       );
 }
 

@@ -231,7 +231,7 @@ export default function Checkout({ stores, subtotal, total, addresses, clientKey
 
     return (
         <>
-            <Head title="Checkout - Kasirku Marketplace" />
+            <Head title="Checkout - Mejakas Marketplace" />
             <div className="min-h-screen bg-gray-50">
                 <div className="mx-auto max-w-4xl px-4 py-8">
                     <Link href="/cart" className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-[#4648d4]">

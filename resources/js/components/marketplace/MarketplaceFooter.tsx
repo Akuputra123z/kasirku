@@ -12,7 +12,7 @@ export default function MarketplaceFooter() {
                         <div className="w-8 h-8 rounded-lg bg-[#4648d4] flex items-center justify-center">
                             <span className="text-white text-xs font-bold">K</span>
                         </div>
-                        <span className="text-xl font-bold text-[#4648d4]">Kasirku UMKM</span>
+                        <span className="text-xl font-bold text-[#4648d4]">Mejakas</span>
                     </div>
                     <p className="text-sm text-slate-500 leading-relaxed">
                         Platform marketplace modern yang menghubungkan UMKM lokal dengan pelanggan di seluruh Indonesia.

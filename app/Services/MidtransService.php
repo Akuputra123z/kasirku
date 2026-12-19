@@ -385,7 +385,7 @@ class MidtransService
             $params['payment_type'] = 'echannel';
             $params['echannel'] = [
                 'bill_info1' => 'Langganan:',
-                'bill_info2' => 'Kasirku Premium',
+                'bill_info2' => 'Mejakas Premium',
             ];
         } else {
             $params['payment_type'] = 'bank_transfer';

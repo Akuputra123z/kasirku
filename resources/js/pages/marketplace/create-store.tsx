@@ -40,7 +40,7 @@ export default function CreateStore() {
     if (showSuccess) {
         return (
             <>
-                <Head title="Toko Berhasil Dibuat - Kasirku Marketplace" />
+                <Head title="Toko Berhasil Dibuat - Mejakas Marketplace" />
                 <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-[#4648d4] to-[#6063ee] px-4">
                     <div className="w-full max-w-md rounded-2xl border border-white/20 bg-white/10 p-8 text-center backdrop-blur-md">
                         <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-emerald-400/30">
@@ -49,7 +49,7 @@ export default function CreateStore() {
                             </svg>
                         </div>
                         <h1 className="mb-2 text-2xl font-bold text-white">Toko Berhasil Dibuat!</h1>
-                        <p className="mb-8 text-white/70">Selamat datang di Kasirku UMKM. Kelola toko kamu sekarang.</p>
+                        <p className="mb-8 text-white/70">Selamat datang di Mejakas. Kelola toko kamu sekarang.</p>
                         <Link
                             href="/dashboard"
                             className="inline-flex items-center gap-2 rounded-xl bg-white px-8 py-3 text-sm font-semibold text-[#4648d4] shadow-lg hover:bg-white/90 transition-all"
@@ -65,7 +65,7 @@ export default function CreateStore() {
 
     return (
         <>
-            <Head title="Buka Toko - Kasirku Marketplace" />
+            <Head title="Buka Toko - Mejakas Marketplace" />
             <div className="flex min-h-dvh flex-col lg:flex-row">
                 {/* ─── Left — Form Panel ──────────────────────────────────── */}
                 <div className="flex flex-1 flex-col items-center justify-start overflow-y-auto bg-[#f8f9fa] px-5 py-6 lg:px-16 lg:py-10">
@@ -87,7 +87,7 @@ export default function CreateStore() {
                                 <Store className="size-4 text-white lg:size-5" />
                             </div>
                             <span className="text-xl leading-none font-bold text-[#4648d4] lg:text-2xl">
-                                Kasirku
+                                Mejakas
                                 <span className="text-[#fea619]"> UMKM</span>
                             </span>
                         </Link>

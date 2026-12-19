@@ -1,5 +1,9 @@
+import 'dart:io';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
@@ -22,6 +26,7 @@ class _CatalogProduct {
   final int? brandId;
   final String brandName;
   final String status;
+  final String? imageUrl;
 
   const _CatalogProduct({
     required this.id,
@@ -37,6 +42,7 @@ class _CatalogProduct {
     this.brandId,
     required this.brandName,
     required this.status,
+    this.imageUrl,
   });
 
   factory _CatalogProduct.fromJson(Map<String, dynamic> j) => _CatalogProduct(
@@ -53,6 +59,7 @@ class _CatalogProduct {
         brandId: (j['brand_id'] as num?)?.toInt(),
         brandName: (j['brand_name'] ?? 'Tanpa Brand') as String,
         status: (j['status'] ?? 'active') as String,
+        imageUrl: j['image_url'] as String?,
       );
 }
 
@@ -226,6 +233,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     int? selectedBrandId = editing?.brandId;
     bool isActive = (editing?.status ?? 'active') == 'active';
     bool saving = false;
+    final imagePicker = ImagePicker();
+    XFile? pickedImage;
+    bool removeImage = false;
 
     if (selectedCatId != null &&
         !_categories.any((c) => c.id == selectedCatId)) {
@@ -261,12 +271,32 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 'status': isActive ? 'active' : 'inactive',
               };
               if (editing == null) {
-                await api.post('/catalog/products', data: payload);
+                if (pickedImage != null) {
+                  await api.postMultipart(
+                    '/catalog/products',
+                    fields: payload,
+                    filePath: pickedImage!.path,
+                  );
+                } else {
+                  await api.post('/catalog/products', data: payload);
+                }
               } else {
-                await api.put(
-                  '/catalog/products/${editing.id}',
-                  data: payload,
-                );
+                if (pickedImage != null || removeImage) {
+                  await api.postMultipart(
+                    '/catalog/products/${editing.id}',
+                    fields: {
+                      ...payload,
+                      '_method': 'PUT',
+                      if (removeImage) 'remove_image': '1',
+                    },
+                    filePath: pickedImage?.path,
+                  );
+                } else {
+                  await api.put(
+                    '/catalog/products/${editing.id}',
+                    data: payload,
+                  );
+                }
               }
               if (ctx.mounted) Navigator.pop(ctx);
               await _load(syncPos: true);
@@ -278,6 +308,25 @@ class _CatalogScreenState extends State<CatalogScreen> {
             } catch (e) {
               setSheetState(() => saving = false);
               _toast(e.toString(), isError: true);
+            }
+          }
+
+          Future<void> pickProductImage(ImageSource source) async {
+            FocusScope.of(ctx).unfocus();
+            try {
+              final file = await imagePicker.pickImage(
+                source: source,
+                maxWidth: 1200,
+                maxHeight: 1200,
+                imageQuality: 85,
+              );
+              if (!ctx.mounted || file == null) return;
+              setSheetState(() {
+                pickedImage = file;
+                removeImage = false;
+              });
+            } catch (e) {
+              _toast('Gagal memilih gambar: $e', isError: true);
             }
           }
 
@@ -377,6 +426,141 @@ class _CatalogScreenState extends State<CatalogScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              _FieldLabel('Foto Produk (Opsional)'),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: _paper,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Container(
+                                        width: 72,
+                                        height: 72,
+                                        color: Colors.white,
+                                        child: pickedImage != null
+                                            ? Image.file(
+                                                File(pickedImage!.path),
+                                                fit: BoxFit.cover,
+                                              )
+                                            : (!removeImage &&
+                                                    editing?.imageUrl != null &&
+                                                    editing!.imageUrl!
+                                                        .isNotEmpty)
+                                                ? CachedNetworkImage(
+                                                    imageUrl: editing.imageUrl!,
+                                                    fit: BoxFit.cover,
+                                                    memCacheWidth: 200,
+                                                    placeholder: (_, __) =>
+                                                        const Icon(
+                                                      Icons.image_outlined,
+                                                      color: AppColors.slate300,
+                                                    ),
+                                                    errorWidget: (_, __, ___) =>
+                                                        const Icon(
+                                                      Icons
+                                                          .broken_image_outlined,
+                                                      color: AppColors.slate400,
+                                                    ),
+                                                  )
+                                                : const Icon(
+                                                    Icons
+                                                        .add_photo_alternate_outlined,
+                                                    color: AppColors.slate400,
+                                                    size: 28,
+                                                  ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: [
+                                              OutlinedButton.icon(
+                                                style: OutlinedButton.styleFrom(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 6,
+                                                  ),
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                ),
+                                                onPressed: () =>
+                                                    pickProductImage(
+                                                  ImageSource.camera,
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.camera_alt_outlined,
+                                                  size: 16,
+                                                ),
+                                                label: const Text(
+                                                  'Kamera',
+                                                  style: TextStyle(fontSize: 12),
+                                                ),
+                                              ),
+                                              OutlinedButton.icon(
+                                                style: OutlinedButton.styleFrom(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 6,
+                                                  ),
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                ),
+                                                onPressed: () =>
+                                                    pickProductImage(
+                                                  ImageSource.gallery,
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.photo_library_outlined,
+                                                  size: 16,
+                                                ),
+                                                label: const Text(
+                                                  'Galeri',
+                                                  style: TextStyle(fontSize: 12),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (pickedImage != null ||
+                                              (!removeImage &&
+                                                  editing?.imageUrl != null &&
+                                                  editing!
+                                                      .imageUrl!.isNotEmpty)) ...[
+                                            const SizedBox(height: 4),
+                                            GestureDetector(
+                                              onTap: () => setSheetState(() {
+                                                pickedImage = null;
+                                                removeImage = true;
+                                              }),
+                                              child: const Text(
+                                                'Hapus foto',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: AppColors.danger,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
                               _FieldLabel('Nama Produk *'),
                               TextFormField(
                                 controller: nameCtrl,

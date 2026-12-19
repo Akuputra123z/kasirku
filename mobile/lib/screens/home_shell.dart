@@ -40,7 +40,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   void _startSyncTimer() {
     _syncTimer?.cancel();
-    _syncTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _syncTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (!mounted || !_isForeground) return;
       context.read<PosProvider>().syncFromServer();
     });

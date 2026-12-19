@@ -18,7 +18,7 @@ class ApiClient {
   static const _baseUrlKey = 'kasirku_base_url';
   static const String _envBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://kasir.linkaspace.com',
+    defaultValue: 'https://mejakas.com',
   );
   static String get defaultBaseUrl => _envBaseUrl;
 
@@ -50,7 +50,8 @@ class ApiClient {
         (savedUrl == null ||
             savedUrl.contains('127.0.0.1') ||
             savedUrl.contains('10.0.2.2') ||
-            savedUrl.contains('localhost'))) {
+            savedUrl.contains('localhost') ||
+            savedUrl.contains('kasir.linkaspace.com'))) {
       _baseUrl = defaultBaseUrl;
       await prefs.setString(_baseUrlKey, _baseUrl);
     } else {
@@ -133,6 +134,34 @@ class ApiClient {
       final res = await _dio.post<Map<String, dynamic>>(
         path,
         data: data,
+      );
+      return res.data ?? <String, dynamic>{};
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> postMultipart(
+    String path, {
+    required Map<String, dynamic> fields,
+    String? filePath,
+    String fileField = 'image',
+  }) async {
+    try {
+      final map = <String, dynamic>{};
+      fields.forEach((key, value) {
+        if (value != null) {
+          map[key] = value;
+        }
+      });
+      if (filePath != null && filePath.isNotEmpty) {
+        map[fileField] = await MultipartFile.fromFile(filePath);
+      }
+
+      final res = await _dio.post<Map<String, dynamic>>(
+        path,
+        data: FormData.fromMap(map),
+        options: Options(contentType: 'multipart/form-data'),
       );
       return res.data ?? <String, dynamic>{};
     } on DioException catch (e) {

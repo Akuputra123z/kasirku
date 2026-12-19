@@ -131,7 +131,7 @@ export default function Cart({ cartItems, total, itemCount }: { cartItems: CartI
     if (cartItems.length === 0) {
         return (
             <>
-                <Head title="Keranjang - Kasirku Marketplace" />
+                <Head title="Keranjang - Mejakas Marketplace" />
                 <div className="min-h-screen bg-gray-50">
                     <div className="mx-auto max-w-4xl px-4 py-8">
                         <div className="mt-16 flex flex-col items-center justify-center text-center">
@@ -156,7 +156,7 @@ export default function Cart({ cartItems, total, itemCount }: { cartItems: CartI
 
     return (
         <>
-            <Head title="Keranjang - Kasirku Marketplace" />
+            <Head title="Keranjang - Mejakas Marketplace" />
             <div className="min-h-screen bg-gray-50">
                 <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:pb-6">
                     {/* Back */}

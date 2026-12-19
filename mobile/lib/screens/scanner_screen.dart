@@ -133,7 +133,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       const SizedBox(height: 8),
                       Text(
                         error.errorDetails?.message ??
-                            'Pastikan izin kamera sudah diaktifkan untuk Kasirku POS di pengaturan HP.',
+                            'Pastikan izin kamera sudah diaktifkan untuk Mejakas di pengaturan HP.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white70,

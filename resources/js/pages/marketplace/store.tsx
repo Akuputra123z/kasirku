@@ -50,7 +50,7 @@ export default function StorePage({ store, products, categories, filters }: { st
 
     return (
         <>
-            <Head title={`${store.name} - Kasirku Marketplace`} />
+            <Head title={`${store.name} - Mejakas Marketplace`} />
             <div className="min-h-screen bg-white">
                 <div className="mx-auto max-w-7xl px-4 py-8">
                     <Link href="/stores" className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-[#4648d4]">

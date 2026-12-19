@@ -1,15 +1,26 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_checker.dart';
 
-class _Palette {
-  static const green = Color(0xFF0E4A3A);
-  static const ink = Color(0xFF12241E);
-  static const paper = Color(0xFFF6F1E7);
-}
+const _navy = Color(0xFF1B1F3B);
+const _amber = Color(0xFFF5B83D);
+const _ink = Color(0xFF1E1B4B);
+const _bg = Color(0xFFFBFAF7);
 
-/// Splash screen Kasirku: animasi 3 detik + pengecekan autentikasi paralel.
-/// Transisi baru terjadi setelah animasi selesai DAN pengecekan auth selesai.
+const _wordStyle = TextStyle(
+  fontWeight: FontWeight.w800,
+  fontSize: 42,
+  letterSpacing: -1.68,
+  height: 1.3,
+  color: _ink,
+);
+
+/// Splash Mejakas (animasi versi A dari template.dart):
+/// ikon masuk, "M" tergambar, bilah kuning terbentang,
+/// lalu ikon bergeser ke kiri dan tulisan "mejakas" tertarik keluar.
+/// Pengecekan autentikasi berjalan paralel di belakang animasi.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
@@ -17,7 +28,7 @@ class SplashScreen extends StatefulWidget {
     this.onCompleted,
     this.homeRoute = '/home',
     this.loginRoute = '/login',
-    this.duration = const Duration(seconds: 3),
+    this.duration = const Duration(milliseconds: 3200),
   });
 
   final AuthChecker authChecker;
@@ -32,42 +43,53 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
+  static const _totalSec = 3.2;
+
   late final AnimationController _c;
-  late final Animation<double> _logoScale;
-  late final Animation<double> _logoOpacity;
-  late final Animation<double> _wordOpacity;
-  late final Animation<Offset> _wordSlide;
+  late final Animation<double> _tile;
+  late final Animation<double> _draw;
   late final Animation<double> _bar;
+  late final Animation<double> _slide;
+  late final Animation<double> _out;
+  bool _started = false;
+
+  Animation<double> _seg(double startSec, double endSec, Curve curve) =>
+      CurvedAnimation(
+        parent: _c,
+        curve: Interval(startSec / _totalSec, endSec / _totalSec, curve: curve),
+      );
 
   @override
   void initState() {
     super.initState();
     _c = AnimationController(vsync: this, duration: widget.duration);
 
-    Animation<double> iv(double a, double b, Curve curve) =>
-        CurvedAnimation(parent: _c, curve: Interval(a, b, curve: curve));
-
-    _logoOpacity = iv(0.0, 0.25, Curves.easeOut);
-    _logoScale = Tween(begin: 0.72, end: 1.0)
-        .animate(iv(0.0, 0.4, Curves.easeOutBack));
-    _wordOpacity = iv(0.38, 0.68, Curves.easeOut);
-    _wordSlide = Tween(begin: const Offset(0, 0.4), end: Offset.zero)
-        .animate(iv(0.38, 0.68, Curves.easeOutCubic));
-    _bar = iv(0.05, 1.0, Curves.easeInOut);
-
-    _run();
+    _tile = _seg(0.00, 0.45, Curves.easeOutExpo);
+    _draw = _seg(0.25, 0.85, Curves.easeInOutCubic);
+    _bar = _seg(0.65, 1.05, Curves.easeInOutCubic);
+    _slide = _seg(1.25, 1.95, Curves.easeInOutExpo);
+    _out = _seg(2.70, 3.20, Curves.easeOut);
   }
 
-  Future<void> _run() async {
-    // Auth check berjalan bersamaan dengan animasi.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _run(skipAnimation: MediaQuery.of(context).disableAnimations);
+  }
+
+  Future<void> _run({required bool skipAnimation}) async {
     final authFuture = widget.authChecker
         .check()
         .catchError((_) => AuthStatus.unauthenticated);
 
-    try {
-      await _c.forward().orCancel;
-    } on TickerCanceled {
-      return; // widget di-dispose sebelum selesai
+    if (!skipAnimation) {
+      try {
+        await _c.forward().orCancel;
+      } on TickerCanceled {
+        return;
+      }
     }
 
     final status = await authFuture;
@@ -89,114 +111,142 @@ class _SplashScreenState extends State<SplashScreen>
     super.dispose();
   }
 
+  double _wordWidth() {
+    final tp = TextPainter(
+      text: const TextSpan(text: 'mejakas', style: _wordStyle),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    return tp.width;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final w = _wordWidth();
+    const gap = 14.0;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: _Palette.paper,
-        body: SafeArea(
-          child: Semantics(
-            label: 'Memuat Kasirku',
-            child: Column(
-              children: [
-                Expanded(
-                  child: Center(
-                    child: AnimatedBuilder(
-                      animation: _c,
-                      builder: (context, _) => Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Opacity(
-                            opacity: _logoOpacity.value.clamp(0.0, 1.0),
-                            child: Transform.scale(
-                              scale: _logoScale.value,
-                              child: Container(
-                                width: 132,
-                                height: 132,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(30),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color:
-                                          _Palette.green.withValues(alpha: 0.24),
-                                      blurRadius: 24,
-                                      offset: const Offset(0, 10),
-                                    ),
-                                  ],
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(30),
-                                  child: Image.asset(
-                                    'assets/icon/icon-1024.png',
-                                    width: 132,
-                                    height: 132,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          FadeTransition(
-                            opacity: _wordOpacity,
-                            child: SlideTransition(
-                              position: _wordSlide,
-                              child: const Text(
-                                'kasirku',
-                                style: TextStyle(
-                                  fontSize: 44,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -1.5,
-                                  color: _Palette.ink,
-                                  height: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+        backgroundColor: _bg,
+        body: Semantics(
+          label: 'Memuat Mejakas',
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (context, _) {
+              final slide = _slide.value;
+              final tile = _tile.value;
+              final iconDx = lerpDouble((w + gap) / 2, 0, slide)!;
+
+              final icon = Transform.translate(
+                offset: Offset(iconDx, 0),
+                child: Opacity(
+                  opacity: tile.clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: lerpDouble(0.9, 1.0, tile)!,
+                    child: CustomPaint(
+                      size: const Size(72, 72),
+                      painter: _MejakasIconPainter(
+                        m: _draw.value,
+                        bar: _bar.value,
                       ),
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 48),
-                  child: AnimatedBuilder(
-                    animation: _bar,
-                    builder: (context, _) => Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 160,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: _bar.value,
-                              minHeight: 4,
-                              backgroundColor:
-                                  _Palette.ink.withValues(alpha: 0.1),
-                              valueColor:
-                                  const AlwaysStoppedAnimation(_Palette.green),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Menyiapkan kasir…',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: _Palette.ink.withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ],
+              );
+
+              final word = ClipRect(
+                child: SizedBox(
+                  width: w,
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    minWidth: 0,
+                    maxWidth: double.infinity,
+                    child: Transform.translate(
+                      offset: Offset(-1.1 * w * (1 - slide), 0),
+                      child: const Text(
+                        'mejakas',
+                        softWrap: false,
+                        textScaler: TextScaler.noScaling,
+                        style: _wordStyle,
+                      ),
                     ),
                   ),
                 ),
-              ],
-            ),
+              );
+
+              return Opacity(
+                opacity: (1 - _out.value).clamp(0.0, 1.0),
+                child: ColoredBox(
+                  color: _bg,
+                  child: Center(
+                    // textDirection rtl: tulisan dilukis dulu, ikon di atasnya
+                    // sehingga tulisan tampak tertarik keluar dari balik ikon.
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      textDirection: TextDirection.rtl,
+                      children: [word, const SizedBox(width: gap), icon],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+class _MejakasIconPainter extends CustomPainter {
+  _MejakasIconPainter({required this.m, required this.bar});
+
+  final double m; // 0..1 progres gambar huruf M
+  final double bar; // 0..1 progres bilah kuning
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 120);
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(0, 0, 120, 120),
+        const Radius.circular(30),
+      ),
+      Paint()..color = _navy,
+    );
+
+    final path = Path()
+      ..moveTo(30, 80)
+      ..lineTo(30, 38)
+      ..lineTo(60, 66)
+      ..lineTo(90, 38)
+      ..lineTo(90, 80);
+    final metric = path.computeMetrics().first;
+    if (m > 0) {
+      canvas.drawPath(
+        metric.extractPath(0, metric.length * m),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 12
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = Colors.white,
+      );
+    }
+
+    if (bar > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(22, 94, 76 * bar, 9),
+          const Radius.circular(4.5),
+        ),
+        Paint()..color = _amber,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MejakasIconPainter old) =>
+      old.m != m || old.bar != bar;
 }

@@ -469,7 +469,7 @@ export default function ProductDetail({ product }: { product: any }) {
 
     return (
         <>
-            <Head title={`${product.name} - Kasirku Marketplace`} />
+            <Head title={`${product.name} - Mejakas Marketplace`} />
             <style>{`
                 .hide-scrollbar::-webkit-scrollbar { display: none; }
                 .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

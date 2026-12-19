@@ -109,7 +109,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
         children: [
           MobileScanner(
             controller: _controller,
-            errorBuilder: (context, error, child) {
+            errorBuilder: (context, error) {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -141,10 +141,26 @@ class _ScannerScreenState extends State<ScannerScreen> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: _openManualInput,
-                        icon: const Icon(Icons.keyboard_rounded),
-                        label: const Text('Ketik Barcode Manual'),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white54),
+                            ),
+                            onPressed: () => _controller.start(),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Coba Lagi'),
+                          ),
+                          FilledButton.icon(
+                            onPressed: _openManualInput,
+                            icon: const Icon(Icons.keyboard_rounded, size: 18),
+                            label: const Text('Ketik Barcode Manual'),
+                          ),
+                        ],
                       ),
                     ],
                   ),

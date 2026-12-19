@@ -282,7 +282,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
           }
 
           Future<void> scanBarcode() async {
-            final scanned = await Navigator.of(ctx).push<String>(
+            FocusScope.of(ctx).unfocus();
+            final scanned = await Navigator.of(ctx, rootNavigator: true).push<String>(
               MaterialPageRoute(
                 builder: (_) => const ScannerScreen(
                   title: 'Scan Barcode Produk',
@@ -290,6 +291,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 ),
               ),
             );
+            if (!ctx.mounted) return;
             if (scanned != null && scanned.isNotEmpty) {
               setSheetState(() => barcodeCtrl.text = scanned);
             }

@@ -284,6 +284,8 @@ class PpobController extends Controller
                 'midtrans_transaction_id' => $transactionId,
             ]);
 
+            app(\App\Services\OrderPaymentSyncService::class)->applyStatusResponse($order, $response);
+
             session()->flash('qris_qr_url', $qrUrl);
             session()->flash('qris_transaction_id', $transactionId);
 

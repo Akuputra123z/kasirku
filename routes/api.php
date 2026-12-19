@@ -1,0 +1,59 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\PosController;
+use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\ShiftController;
+use App\Http\Controllers\Api\V1\SyncStateController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->name('api.v1.')->group(function () {
+    Route::post('auth/login', [AuthController::class, 'login'])
+        ->middleware('throttle:10,1')
+        ->name('auth.login');
+    Route::post('auth/register', [AuthController::class, 'register'])
+        ->middleware('throttle:10,10')
+        ->name('auth.register');
+
+    Route::middleware(['auth:sanctum', 'tenant.from-user', 'tenant.active'])->group(function () {
+        Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
+        Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+        Route::get('sync-state', SyncStateController::class)->name('sync-state');
+
+        Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+
+        Route::get('shifts/current', [ShiftController::class, 'current'])->name('shifts.current');
+        Route::post('shifts/start', [ShiftController::class, 'start'])->name('shifts.start');
+        Route::post('shifts/{shift}/close', [ShiftController::class, 'close'])->name('shifts.close');
+
+        Route::middleware('permission:manage-pos')->group(function () {
+            Route::get('pos/bootstrap', [PosController::class, 'bootstrap'])->name('pos.bootstrap');
+            Route::get('pos/scan/{barcode}', [PosController::class, 'scanBarcode'])->name('pos.scan');
+            Route::get('pos/qris-dynamic', [PosController::class, 'dynamicQris'])->name('pos.qris-dynamic');
+            Route::post('pos/transactions', [PosController::class, 'storeTransaction'])->name('pos.transactions.store');
+            Route::post('store/qris', [PosController::class, 'updateStoreQris'])->name('store.qris.update');
+        });
+
+        Route::get('transactions', [PosController::class, 'transactions'])->name('transactions.index');
+        Route::get('transactions/{transaction}', [PosController::class, 'showTransaction'])->name('transactions.show');
+
+        Route::prefix('catalog')->name('catalog.')->group(function () {
+            Route::get('/', [CatalogController::class, 'index'])->name('index');
+
+            Route::post('products', [CatalogController::class, 'storeProduct'])->name('products.store');
+            Route::put('products/{product}', [CatalogController::class, 'updateProduct'])->name('products.update');
+            Route::delete('products/{product}', [CatalogController::class, 'destroyProduct'])->name('products.destroy');
+
+            Route::post('categories', [CatalogController::class, 'storeCategory'])->name('categories.store');
+            Route::put('categories/{category}', [CatalogController::class, 'updateCategory'])->name('categories.update');
+            Route::delete('categories/{category}', [CatalogController::class, 'destroyCategory'])->name('categories.destroy');
+
+            Route::post('brands', [CatalogController::class, 'storeBrand'])->name('brands.store');
+            Route::put('brands/{brand}', [CatalogController::class, 'updateBrand'])->name('brands.update');
+            Route::delete('brands/{brand}', [CatalogController::class, 'destroyBrand'])->name('brands.destroy');
+        });
+    });
+});

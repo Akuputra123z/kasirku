@@ -1,0 +1,340 @@
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import '../models/models.dart';
+import '../services/api_client.dart';
+
+class PosProvider extends ChangeNotifier {
+  final ApiClient api;
+  final _random = Random();
+
+  bool loading = false;
+  bool submitting = false;
+  bool _syncing = false;
+  String? error;
+  int transactionRevision = 0;
+  int? _lastSyncVersion;
+  int _lastTransactionsVersion = 0;
+
+  List<CategoryItem> categories = [];
+  List<ProductItem> products = [];
+  List<PaymentMethodItem> paymentMethods = [];
+  List<CustomerItem> customers = [];
+  ShiftItem? activeShift;
+  StoreInfo? store;
+
+  final List<CartItem> cart = [];
+  final List<HeldOrder> heldOrders = [];
+  CustomerItem? selectedCustomer;
+  bool memberPromoActive = false;
+  double manualDiscount = 0;
+  late String activeOrderCode = _nextOrderCode();
+
+  PosProvider(this.api);
+
+  String _nextOrderCode() {
+    final num = 1000 + _random.nextInt(9000);
+    return 'FP-$num';
+  }
+
+  double get subtotal => cart.fold(0, (sum, item) => sum + item.subtotal);
+
+  double get discount {
+    if (memberPromoActive) {
+      return (subtotal * 0.15).roundToDouble();
+    }
+    return manualDiscount.clamp(0, subtotal);
+  }
+
+  double get total => (subtotal - discount).clamp(0, double.infinity);
+  int get totalItems => cart.fold(0, (sum, item) => sum + item.quantity);
+
+  int quantityForProduct(int productId) {
+    var sum = 0;
+    for (final item in cart) {
+      if (item.product.id == productId) sum += item.quantity;
+    }
+    return sum;
+  }
+
+  Future<void> loadBootstrap({bool silent = false}) async {
+    if (!silent) {
+      loading = true;
+      error = null;
+      notifyListeners();
+    }
+
+    try {
+      final data = await api.get('/pos/bootstrap');
+      categories = ((data['categories'] as List?) ?? [])
+          .map((e) => CategoryItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+      products = ((data['products'] as List?) ?? [])
+          .map((e) => ProductItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+      paymentMethods = ((data['payment_methods'] as List?) ?? [])
+          .map((e) => PaymentMethodItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+      customers = ((data['customers'] as List?) ?? [])
+          .map((e) => CustomerItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+      activeShift = data['active_shift'] is Map<String, dynamic>
+          ? ShiftItem.fromJson(data['active_shift'] as Map<String, dynamic>)
+          : null;
+      store = data['store'] is Map<String, dynamic>
+          ? StoreInfo.fromJson(data['store'] as Map<String, dynamic>)
+          : null;
+    } catch (e) {
+      if (!silent) {
+        error = e.toString();
+      }
+    } finally {
+      if (!silent) {
+        loading = false;
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncFromServer() async {
+    if (_syncing || submitting || api.token == null || api.token!.isEmpty) {
+      return;
+    }
+
+    _syncing = true;
+    try {
+      final data = await api.get('/sync-state');
+      final version = (data['version'] as num?)?.toInt() ?? 0;
+      final txVersion = (data['transactions'] as num?)?.toInt() ?? 0;
+
+      if (_lastSyncVersion == null) {
+        _lastSyncVersion = version;
+        _lastTransactionsVersion = txVersion;
+        return;
+      }
+
+      if (version > 0 && version != _lastSyncVersion) {
+        final txChanged = txVersion != _lastTransactionsVersion;
+        _lastSyncVersion = version;
+        _lastTransactionsVersion = txVersion;
+
+        await loadBootstrap(silent: true);
+        if (txChanged) {
+          transactionRevision++;
+          notifyListeners();
+        }
+      }
+    } catch (_) {
+      // Abaikan error jaringan sementara saat polling sync.
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  void setActiveShift(ShiftItem? shift) {
+    activeShift = shift;
+    notifyListeners();
+  }
+
+  void setStore(StoreInfo? updated) {
+    store = updated;
+    notifyListeners();
+  }
+
+  void selectCustomer(CustomerItem? customer) {
+    selectedCustomer = customer;
+    notifyListeners();
+  }
+
+  void toggleMemberPromo() {
+    memberPromoActive = !memberPromoActive;
+    if (memberPromoActive) manualDiscount = 0;
+    notifyListeners();
+  }
+
+  void setManualDiscount(double value) {
+    memberPromoActive = false;
+    manualDiscount = value < 0 ? 0 : value;
+    notifyListeners();
+  }
+
+  String? addToCart(ProductItem product, {ProductVariantItem? variant}) {
+    final key = '${product.id}_${variant?.id ?? 0}';
+    final maxStock = variant != null
+        ? (variant.stock < product.stock ? variant.stock : product.stock)
+        : product.stock;
+
+    if (maxStock <= 0) {
+      return 'Stok ${product.name} sedang habis.';
+    }
+
+    final idx = cart.indexWhere((c) => c.key == key);
+    if (idx >= 0) {
+      if (cart[idx].quantity >= maxStock) {
+        return 'Stok maksimal tersisa $maxStock.';
+      }
+      cart[idx].quantity++;
+    } else {
+      cart.add(CartItem(product: product, variant: variant, quantity: 1));
+    }
+
+    notifyListeners();
+    return null;
+  }
+
+  void updateQuantity(String key, int delta) {
+    final idx = cart.indexWhere((c) => c.key == key);
+    if (idx < 0) return;
+
+    final next = cart[idx].quantity + delta;
+    if (next <= 0) {
+      cart.removeAt(idx);
+    } else if (next <= cart[idx].maxStock) {
+      cart[idx].quantity = next;
+    }
+    notifyListeners();
+  }
+
+  void removeItem(String key) {
+    cart.removeWhere((c) => c.key == key);
+    notifyListeners();
+  }
+
+  void clearCart() {
+    cart.clear();
+    selectedCustomer = null;
+    memberPromoActive = false;
+    manualDiscount = 0;
+    activeOrderCode = _nextOrderCode();
+    notifyListeners();
+  }
+
+  String? holdCurrentOrder() {
+    if (cart.isEmpty) return null;
+
+    final code = activeOrderCode;
+    heldOrders.insert(
+      0,
+      HeldOrder(
+        orderCode: code,
+        items: cart
+            .map(
+              (c) => CartItem(
+                product: c.product,
+                variant: c.variant,
+                quantity: c.quantity,
+              ),
+            )
+            .toList(),
+        customer: selectedCustomer,
+        memberPromoActive: memberPromoActive,
+        heldAt: DateTime.now(),
+      ),
+    );
+    clearCart();
+    return code;
+  }
+
+  void resumeHeldOrder(int index) {
+    if (index < 0 || index >= heldOrders.length) return;
+    final held = heldOrders.removeAt(index);
+
+    if (cart.isNotEmpty) {
+      heldOrders.add(
+        HeldOrder(
+          orderCode: activeOrderCode,
+          items: cart
+              .map(
+                (c) => CartItem(
+                  product: c.product,
+                  variant: c.variant,
+                  quantity: c.quantity,
+                ),
+              )
+              .toList(),
+          customer: selectedCustomer,
+          memberPromoActive: memberPromoActive,
+          heldAt: DateTime.now(),
+        ),
+      );
+    }
+
+    cart
+      ..clear()
+      ..addAll(held.items);
+    activeOrderCode = held.orderCode;
+    selectedCustomer = held.customer;
+    memberPromoActive = held.memberPromoActive;
+    manualDiscount = 0;
+    notifyListeners();
+  }
+
+  void deleteHeldOrder(int index) {
+    if (index < 0 || index >= heldOrders.length) return;
+    heldOrders.removeAt(index);
+    notifyListeners();
+  }
+
+  Future<ProductItem?> findByBarcode(String code) async {
+    final local = products.where(
+      (p) =>
+          (p.barcode != null && p.barcode == code) ||
+          (p.sku != null && p.sku == code),
+    );
+    if (local.isNotEmpty) return local.first;
+
+    try {
+      final res = await api.get('/pos/scan/${Uri.encodeComponent(code)}');
+      if (res['found'] == true && res['product'] is Map<String, dynamic>) {
+        final id = (res['product']['id'] as num).toInt();
+        final match = products.where((p) => p.id == id);
+        if (match.isNotEmpty) return match.first;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<DynamicQrisData> fetchDynamicQris(int amount) async {
+    final res = await api.get('/pos/qris-dynamic', query: {'amount': amount});
+    return DynamicQrisData.fromJson(res);
+  }
+
+  Future<TransactionItem> checkout({
+    required int paymentMethodId,
+    required double paidAmount,
+  }) async {
+    submitting = true;
+    notifyListeners();
+
+    try {
+      final res = await api.post('/pos/transactions', data: {
+        'items': cart
+            .map((item) => {
+                  'product_id': item.product.id,
+                  if (item.variant != null)
+                    'product_variant_id': item.variant!.id,
+                  'quantity': item.quantity,
+                })
+            .toList(),
+        'tax_amount': 0,
+        'discount_amount': discount,
+        'paid_amount': paidAmount,
+        'payment_method_id': paymentMethodId,
+        'order_type': 'direct',
+        if (selectedCustomer != null) 'customer_id': selectedCustomer!.id,
+      });
+
+      final trx = TransactionItem.fromJson(
+        res['transaction'] as Map<String, dynamic>,
+      );
+
+      transactionRevision++;
+      clearCart();
+      loadBootstrap();
+
+      return trx;
+    } finally {
+      submitting = false;
+      notifyListeners();
+    }
+  }
+}

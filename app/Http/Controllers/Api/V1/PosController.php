@@ -1,0 +1,512 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Models\Customer;
+use App\Models\PaymentMethod;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Shift;
+use App\Models\StockMovement;
+use App\Models\StoreCustomer;
+use App\Models\Transaction;
+use App\Models\TransactionDetail;
+use App\Models\Voucher;
+use App\Services\BarcodeService;
+use App\Services\PointService;
+use App\Services\QrisDynamicService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
+
+class PosController extends Controller
+{
+    public function bootstrap(Request $request): JsonResponse
+    {
+        $tenant = tenant();
+
+        $categories = Category::orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn ($c) => [
+                'id' => $c->id,
+                'name' => $c->name,
+            ]);
+
+        $products = Product::with(['category:id,name', 'variants:id,product_id,name,sku,additional_price,stock'])
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'sku' => $p->sku,
+                'barcode' => $p->barcode,
+                'name' => $p->name,
+                'price' => (float) $p->price,
+                'stock' => (int) $p->stock,
+                'category_id' => $p->category_id,
+                'category_name' => $p->category?->name ?? 'Umum',
+                'image_url' => $p->image_url ? (str_starts_with($p->image_url, 'http') ? $p->image_url : url($p->image_url)) : null,
+                'variants' => $p->variants->map(fn ($v) => [
+                    'id' => $v->id,
+                    'name' => $v->name,
+                    'sku' => $v->sku,
+                    'additional_price' => (float) $v->additional_price,
+                    'stock' => (int) $v->stock,
+                ])->values(),
+            ]);
+
+        $paymentMethods = PaymentMethod::where('is_active', true)
+            ->orderBy('id')
+            ->get(['id', 'name', 'type'])
+            ->map(fn ($pm) => [
+                'id' => $pm->id,
+                'name' => $pm->name,
+                'type' => $pm->type,
+            ]);
+
+        $activeShift = Shift::where('user_id', $request->user()->id)
+            ->whereNull('end_time')
+            ->first();
+
+        $customers = Customer::whereHas('stores', fn ($q) => $q->where('tenant_id', tenant_id()))
+            ->with(['storeCustomer' => fn ($q) => $q->where('tenant_id', tenant_id())])
+            ->select('id', 'name', 'phone', 'email')
+            ->orderBy('name')
+            ->take(100)
+            ->get()
+            ->map(fn ($c) => [
+                'id' => $c->id,
+                'name' => $c->name,
+                'phone' => $c->phone,
+                'loyalty_points' => (int) ($c->storeCustomer?->first()?->loyalty_points ?? 0),
+            ]);
+
+        return response()->json([
+            'categories' => $categories,
+            'products' => $products,
+            'payment_methods' => $paymentMethods,
+            'customers' => $customers,
+            'active_shift' => $activeShift ? [
+                'id' => $activeShift->id,
+                'start_time' => $activeShift->start_time?->toIso8601String(),
+                'starting_cash' => (float) $activeShift->starting_cash,
+            ] : null,
+            'store' => $tenant ? [
+                'id' => $tenant->id,
+                'slug' => $tenant->slug,
+                'name' => $tenant->name,
+                'address' => $tenant->address ?? '',
+                'phone' => $tenant->phone ?? '',
+                'logo_url' => $tenant->logo ? Storage::disk('public')->url($tenant->logo) : null,
+                'receipt_footer' => $tenant->settings['receipt_footer'] ?? 'TERIMA KASIH',
+                'paper_size' => (int) ($tenant->settings['printing']['paper_size'] ?? 58),
+                'qris_configured' => ! empty($tenant->settings['qris_static_payload']),
+                'qris_merchant_name' => $tenant->settings['qris_merchant_name'] ?? null,
+                'qris_merchant_city' => $tenant->settings['qris_merchant_city'] ?? null,
+            ] : null,
+        ]);
+    }
+
+    public function scanBarcode(string $barcode, BarcodeService $barcodeService): JsonResponse
+    {
+        $result = $barcodeService->lookup($barcode);
+
+        if (! $result) {
+            return response()->json([
+                'found' => false,
+                'message' => 'Produk tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'found' => true,
+            'product' => $result,
+        ]);
+    }
+
+    public function dynamicQris(Request $request, QrisDynamicService $qris): JsonResponse
+    {
+        $validated = $request->validate([
+            'amount' => ['required', 'integer', 'min:1', 'max:1000000000'],
+        ]);
+
+        $tenant = tenant();
+        $staticPayload = trim((string) ($tenant?->settings['qris_static_payload'] ?? ''));
+
+        if ($staticPayload === '') {
+            return response()->json([
+                'configured' => false,
+                'message' => 'QRIS statis toko belum diatur. Silakan unggah QRIS di menu Pengaturan QRIS.',
+            ], 422);
+        }
+
+        try {
+            $info = $qris->parseAndValidate($staticPayload);
+            $amount = (int) $validated['amount'];
+            $dynamicPayload = $qris->generateDynamicPayload($info['payload'], $amount);
+
+            return response()->json([
+                'configured' => true,
+                'payload' => $dynamicPayload,
+                'merchant_name' => $tenant->settings['qris_merchant_name'] ?? $info['merchant_name'],
+                'merchant_city' => $tenant->settings['qris_merchant_city'] ?? $info['merchant_city'],
+                'amount' => $amount,
+                'svg' => $qris->renderSvg($dynamicPayload, 6),
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'configured' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function updateStoreQris(Request $request, QrisDynamicService $qris): JsonResponse
+    {
+        $tenant = tenant();
+
+        if (! $tenant) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'qris_static_payload' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $raw = trim((string) ($validated['qris_static_payload'] ?? ''));
+
+        if ($raw === '') {
+            $settings = $tenant->settings ?? [];
+            $settings['qris_static_payload'] = null;
+            $settings['qris_merchant_name'] = null;
+            $settings['qris_merchant_city'] = null;
+            $tenant->settings = $settings;
+            $tenant->save();
+
+            return response()->json([
+                'message' => 'QRIS statis toko berhasil dihapus.',
+                'qris_configured' => false,
+                'qris_merchant_name' => null,
+                'qris_merchant_city' => null,
+            ]);
+        }
+
+        try {
+            $info = $qris->parseAndValidate($raw);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        $settings = $tenant->settings ?? [];
+        $settings['qris_static_payload'] = $info['payload'];
+        $settings['qris_merchant_name'] = $info['merchant_name'];
+        $settings['qris_merchant_city'] = $info['merchant_city'];
+        $tenant->settings = $settings;
+        $tenant->save();
+
+        return response()->json([
+            'message' => 'QRIS statis toko berhasil disimpan.',
+            'qris_configured' => true,
+            'qris_merchant_name' => $info['merchant_name'],
+            'qris_merchant_city' => $info['merchant_city'],
+        ]);
+    }
+
+    public function storeTransaction(Request $request): JsonResponse
+    {
+        $activeShift = Shift::where('user_id', $request->user()->id)
+            ->whereNull('end_time')
+            ->first();
+
+        if (! $activeShift) {
+            return response()->json([
+                'message' => 'Sesi Kasir (Shift) belum dibuka! Silakan buka shift terlebih dahulu.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_id' => ['required', 'exists:products,id'],
+            'items.*.product_variant_id' => ['nullable', 'exists:product_variants,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.notes' => ['nullable', 'string', 'max:255'],
+            'tax_amount' => ['nullable', 'numeric', 'min:0'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'paid_amount' => ['required', 'numeric', 'min:0'],
+            'payment_method_id' => ['required', 'exists:payment_methods,id'],
+            'order_type' => ['nullable', 'in:direct,service,pre_order'],
+            'table_number' => ['nullable', 'string', 'max:10'],
+            'customer_id' => ['nullable', 'exists:customers,id'],
+            'voucher_id' => ['nullable', 'exists:vouchers,id'],
+            'redeemed_points' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $transaction = null;
+
+        try {
+            DB::transaction(function () use ($validated, $request, $activeShift, &$transaction) {
+                $itemsWithPrices = [];
+                $calculatedSubtotal = 0.0;
+
+                foreach ($validated['items'] as $item) {
+                    $product = Product::lockForUpdate()->findOrFail($item['product_id']);
+
+                    $variant = null;
+                    if (! empty($item['product_variant_id'])) {
+                        $variant = ProductVariant::lockForUpdate()->findOrFail($item['product_variant_id']);
+
+                        if ($variant->product_id !== $product->id) {
+                            throw new \RuntimeException("Varian {$variant->name} bukan milik produk {$product->name}.");
+                        }
+                    }
+
+                    $pricePerUnit = round((float) $product->price + (float) ($variant?->additional_price ?? 0), 2);
+
+                    $itemsWithPrices[] = [
+                        ...$item,
+                        'product' => $product,
+                        'variant' => $variant,
+                        'price' => $pricePerUnit,
+                    ];
+
+                    $calculatedSubtotal = round(
+                        $calculatedSubtotal + $pricePerUnit * (int) $item['quantity'],
+                        2,
+                    );
+                }
+
+                $taxAmount = round((float) ($validated['tax_amount'] ?? 0), 2);
+                $manualDiscount = round((float) ($validated['discount_amount'] ?? 0), 2);
+
+                $voucherDiscount = 0.0;
+                $voucher = null;
+                if (! empty($validated['voucher_id'])) {
+                    $voucher = Voucher::lockForUpdate()->findOrFail($validated['voucher_id']);
+                    if ((int) $voucher->tenant_id !== (int) tenant_id()) {
+                        throw new \RuntimeException('Voucher tidak ditemukan di toko ini.');
+                    }
+                    $eligibleAmount = $calculatedSubtotal + $taxAmount - $manualDiscount;
+                    if (! $voucher->isValid($eligibleAmount)) {
+                        throw new \RuntimeException('Voucher sudah tidak berlaku.');
+                    }
+                    $voucherDiscount = $voucher->calculateDiscount($eligibleAmount);
+                }
+
+                $pointDiscount = 0.0;
+                $redeemedPoints = (int) ($validated['redeemed_points'] ?? 0);
+                if ($redeemedPoints > 0) {
+                    if (empty($validated['customer_id'])) {
+                        throw new \RuntimeException('Pelanggan wajib dipilih untuk penukaran poin.');
+                    }
+                    $pointConfig = PointService::getConfig();
+                    if ($redeemedPoints < (int) ($pointConfig['min_redeem_points'] ?? 0)) {
+                        throw new \RuntimeException('Poin penukaran belum mencapai batas minimum.');
+                    }
+                    $storeCustomer = StoreCustomer::lockForUpdate()
+                        ->where('customer_id', $validated['customer_id'])
+                        ->where('tenant_id', tenant_id())
+                        ->first();
+                    if (! $storeCustomer || $storeCustomer->loyalty_points < $redeemedPoints) {
+                        throw new \RuntimeException('Poin pelanggan tidak mencukupi.');
+                    }
+                    $pointDiscount = round($redeemedPoints * (float) ($pointConfig['point_value'] ?? 0), 2);
+                }
+
+                $calculatedTotal = round(
+                    $calculatedSubtotal + $taxAmount - $manualDiscount - $voucherDiscount - $pointDiscount,
+                    2,
+                );
+
+                if ($calculatedTotal < 0) {
+                    throw new \RuntimeException('Total diskon melebihi total belanja.');
+                }
+
+                $paidAmount = round((float) $validated['paid_amount'], 2);
+                if ($paidAmount < $calculatedTotal) {
+                    throw new \RuntimeException('Uang pembayaran tidak mencukupi.');
+                }
+
+                $transactionCode = 'TRX-'.now()->format('Ymd').'-'.strtoupper(bin2hex(random_bytes(3)));
+
+                $transaction = Transaction::create([
+                    'tenant_id' => tenant_id(),
+                    'transaction_code' => $transactionCode,
+                    'subtotal_amount' => $calculatedSubtotal,
+                    'tax_amount' => $taxAmount,
+                    'discount_amount' => $manualDiscount + $voucherDiscount + $pointDiscount,
+                    'total_amount' => $calculatedTotal,
+                    'paid_amount' => $paidAmount,
+                    'change_amount' => round($paidAmount - $calculatedTotal, 2),
+                    'payment_method_id' => $validated['payment_method_id'],
+                    'shift_id' => $activeShift->id,
+                    'user_id' => $request->user()->id,
+                    'order_type' => $validated['order_type'] ?? 'direct',
+                    'table_number' => $validated['table_number'] ?? null,
+                    'status' => 'completed',
+                    'customer_id' => $validated['customer_id'] ?? null,
+                    'voucher_id' => $validated['voucher_id'] ?? null,
+                    'redeemed_points' => $redeemedPoints,
+                ]);
+
+                foreach ($itemsWithPrices as $item) {
+                    $product = $item['product'];
+                    $variant = $item['variant'];
+
+                    if ($product->stock < $item['quantity']) {
+                        throw new \RuntimeException("Stok {$product->name} tidak cukup (Sisa: {$product->stock}).");
+                    }
+
+                    $stockBefore = $product->stock;
+
+                    if ($variant) {
+                        if ($variant->stock < $item['quantity']) {
+                            throw new \RuntimeException("Stok varian {$variant->name} tidak cukup (Sisa: {$variant->stock}).");
+                        }
+                        $variant->decrement('stock', (int) $item['quantity']);
+                    }
+
+                    TransactionDetail::create([
+                        'transaction_id' => $transaction->id,
+                        'product_id' => $product->id,
+                        'product_name' => $product->name,
+                        'variant_name' => $variant?->name,
+                        'quantity' => (int) $item['quantity'],
+                        'price' => $item['price'],
+                        'subtotal' => round($item['price'] * (int) $item['quantity'], 2),
+                        'notes' => $item['notes'] ?? null,
+                    ]);
+
+                    $product->decrement('stock', (int) $item['quantity']);
+                    BarcodeService::bustForProductId($product->id);
+
+                    StockMovement::create([
+                        'tenant_id' => tenant_id(),
+                        'product_id' => $product->id,
+                        'product_variant_id' => $variant?->id,
+                        'user_id' => $request->user()->id,
+                        'type' => 'out',
+                        'quantity' => (int) $item['quantity'],
+                        'stock_before' => $stockBefore,
+                        'stock_after' => $stockBefore - (int) $item['quantity'],
+                        'reference_type' => Transaction::class,
+                        'reference_id' => $transaction->id,
+                        'reason' => 'pos_sale',
+                        'notes' => "TRX: {$transaction->transaction_code}",
+                    ]);
+                }
+
+                if ($voucher) {
+                    $voucher->increment('used_count');
+                    if (! empty($validated['customer_id'])) {
+                        $customer = Customer::findOrFail($validated['customer_id']);
+                        $customer->vouchers()->attach($voucher->id, [
+                            'tenant_id' => tenant_id(),
+                            'redeemed_at' => now(),
+                        ]);
+                    }
+                }
+
+                if ($redeemedPoints > 0 && ! empty($validated['customer_id'])) {
+                    PointService::redeemPoints($validated['customer_id'], $transaction, $redeemedPoints);
+                }
+
+                if (! empty($validated['customer_id'])) {
+                    PointService::earnPoints($validated['customer_id'], $transaction, (int) $calculatedTotal);
+                }
+            });
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        $transaction->load(['details', 'paymentMethod:id,name,type', 'user:id,name', 'customer:id,name']);
+
+        return response()->json([
+            'message' => 'Transaksi berhasil diselesaikan.',
+            'transaction' => $this->formatTransaction($transaction),
+        ], 201);
+    }
+
+    public function transactions(Request $request): JsonResponse
+    {
+        $query = Transaction::with(['details', 'paymentMethod:id,name,type', 'user:id,name', 'customer:id,name'])
+            ->latest();
+
+        if ($search = trim((string) $request->query('search', ''))) {
+            $query->where('transaction_code', 'like', "%{$search}%");
+        }
+
+        $paginated = $query->paginate(20);
+
+        $todayQuery = Transaction::whereDate('created_at', today())
+            ->where('status', 'completed');
+
+        return response()->json([
+            'summary' => [
+                'today_revenue' => (float) $todayQuery->sum('total_amount'),
+                'today_transactions' => (int) $todayQuery->count(),
+                'total_revenue' => (float) Transaction::where('status', 'completed')->sum('total_amount'),
+            ],
+            'data' => $paginated->getCollection()->map(fn (Transaction $t) => $this->formatTransaction($t))->values(),
+            'meta' => [
+                'current_page' => $paginated->currentPage(),
+                'last_page' => $paginated->lastPage(),
+                'total' => $paginated->total(),
+            ],
+        ]);
+    }
+
+    public function showTransaction(Transaction $transaction): JsonResponse
+    {
+        abort_unless((int) $transaction->tenant_id === (int) tenant_id(), 403);
+
+        $transaction->load(['details', 'paymentMethod:id,name,type', 'user:id,name', 'customer:id,name']);
+
+        return response()->json([
+            'transaction' => $this->formatTransaction($transaction),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatTransaction(Transaction $t): array
+    {
+        return [
+            'id' => $t->id,
+            'transaction_code' => $t->transaction_code,
+            'subtotal_amount' => (float) $t->subtotal_amount,
+            'tax_amount' => (float) $t->tax_amount,
+            'discount_amount' => (float) $t->discount_amount,
+            'total_amount' => (float) $t->total_amount,
+            'paid_amount' => (float) $t->paid_amount,
+            'change_amount' => (float) $t->change_amount,
+            'order_type' => $t->order_type,
+            'status' => $t->status,
+            'payment_method' => $t->paymentMethod ? [
+                'id' => $t->paymentMethod->id,
+                'name' => $t->paymentMethod->name,
+                'type' => $t->paymentMethod->type,
+            ] : null,
+            'cashier_name' => $t->user?->name ?? '-',
+            'customer_name' => $t->customer?->name,
+            'created_at' => $t->created_at?->toIso8601String(),
+            'items' => $t->details->map(fn ($d) => [
+                'product_id' => $d->product_id,
+                'product_name' => $d->product_name,
+                'variant_name' => $d->variant_name,
+                'quantity' => (int) $d->quantity,
+                'price' => (float) $d->price,
+                'subtotal' => (float) $d->subtotal,
+                'notes' => $d->notes,
+            ])->values(),
+        ];
+    }
+}

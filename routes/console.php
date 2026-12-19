@@ -27,6 +27,7 @@ Artisan::command('digiflazz:sync', function () {
 
 Schedule::command('audit-log:prune 6')->daily();
 Schedule::job(new SyncDigiflazzPrices)->hourly();
+Schedule::command('payments:sync-midtrans')->everyFiveMinutes()->withoutOverlapping();
 
 if (app(SubscriptionService::class)->isEnabled()) {
     Schedule::call(new CheckExpiredSubscriptions)->hourly();

@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:provider/provider.dart';
+import 'providers/auth_provider.dart';
+import 'providers/pos_provider.dart';
+import 'screens/home_shell.dart';
+import 'screens/login_screen.dart';
+import 'screens/splash_screen.dart';
+import 'services/api_client.dart';
+import 'services/auth_checker.dart';
+import 'theme/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('id_ID', null);
+
+  final api = ApiClient();
+  final authProvider = AuthProvider(api);
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: authProvider),
+        ChangeNotifierProvider(create: (_) => PosProvider(api)),
+      ],
+      child: const KasirkuApp(),
+    ),
+  );
+}
+
+class KasirkuApp extends StatefulWidget {
+  const KasirkuApp({
+    super.key,
+    this.splashDuration = const Duration(seconds: 3),
+    this.authChecker,
+  });
+
+  final Duration splashDuration;
+  final AuthChecker? authChecker;
+
+  @override
+  State<KasirkuApp> createState() => _KasirkuAppState();
+}
+
+class _KasirkuAppState extends State<KasirkuApp> {
+  bool _splashCompleted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final authProvider = context.read<AuthProvider>();
+    final isAuthenticated =
+        context.select<AuthProvider, bool>((a) => a.isAuthenticated);
+
+    final Widget screen;
+    if (!_splashCompleted) {
+      screen = SplashScreen(
+        key: const ValueKey('splash'),
+        authChecker: widget.authChecker ?? ProviderAuthChecker(authProvider),
+        duration: widget.splashDuration,
+        onCompleted: (_) {
+          if (mounted) {
+            setState(() => _splashCompleted = true);
+          }
+        },
+      );
+    } else if (isAuthenticated) {
+      screen = const HomeShell(key: ValueKey('home'));
+    } else {
+      screen = const LoginScreen(key: ValueKey('login'));
+    }
+
+    return MaterialApp(
+      title: AppColors.brandName,
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      routes: {
+        '/home': (_) => const HomeShell(),
+        '/login': (_) => const LoginScreen(),
+      },
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: screen,
+      ),
+    );
+  }
+}

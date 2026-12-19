@@ -28,6 +28,7 @@ Route::middleware('marketplace.context')->group(function () {
     Route::controller(MarketplaceController::class)->group(function () {
         Route::get('/', 'landing')->name('home');
         Route::get('/all-products', 'allProducts')->name('marketplace.products');
+        Route::get('/flash-sale', 'flashSaleList')->name('marketplace.flash-sale');
         Route::get('/stores', 'stores')->name('marketplace.stores');
         Route::get('/store/{slug}', 'store')->name('marketplace.store');
         Route::get('/store/{slug}/products/{productSlug}', 'product')->name('marketplace.product');

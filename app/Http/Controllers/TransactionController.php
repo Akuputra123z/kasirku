@@ -14,12 +14,15 @@ use App\Models\TransactionDetail;
 use App\Models\Voucher;
 use App\Services\BarcodeService;
 use App\Services\PointService;
+use App\Services\QrisDynamicService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Redirect;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class TransactionController extends Controller
 {
@@ -334,5 +337,45 @@ class TransactionController extends Controller
             'transactions' => $transactions,
             'summary' => $summary,
         ]);
+    }
+
+    public function dynamicQris(Request $request, QrisDynamicService $qris): JsonResponse
+    {
+        Gate::authorize('manage-pos');
+
+        $validated = $request->validate([
+            'amount' => ['required', 'integer', 'min:1', 'max:1000000000'],
+        ]);
+
+        $tenant = tenant();
+        $staticPayload = trim((string) ($tenant?->settings['qris_static_payload'] ?? ''));
+
+        if ($staticPayload === '') {
+            return response()->json([
+                'configured' => false,
+                'message' => 'QRIS statis toko belum diatur. Silakan unggah QRIS di Pengaturan Toko.',
+            ], 422);
+        }
+
+        try {
+            $info = $qris->parseAndValidate($staticPayload);
+            $amount = (int) $validated['amount'];
+            $dynamicPayload = $qris->generateDynamicPayload($info['payload'], $amount);
+            $svg = $qris->renderSvg($dynamicPayload, 6);
+
+            return response()->json([
+                'configured' => true,
+                'svg' => $svg,
+                'payload' => $dynamicPayload,
+                'merchant_name' => $tenant->settings['qris_merchant_name'] ?? $info['merchant_name'],
+                'merchant_city' => $tenant->settings['qris_merchant_city'] ?? $info['merchant_city'],
+                'amount' => $amount,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'configured' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 }

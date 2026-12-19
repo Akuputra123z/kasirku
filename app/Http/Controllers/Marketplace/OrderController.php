@@ -5,85 +5,53 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Services\MidtransService;
+use App\Services\OrderPaymentSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
 class OrderController extends Controller
 {
-    public function show(Order $order, MidtransService $midtrans)
+    public function show(Order $order, OrderPaymentSyncService $paymentSync)
     {
         if ($order->user_id !== Auth::id()) {
             abort(403);
         }
 
-        // Use midtrans_order_id (the actual ID sent to Midtrans) for status checks.
-        // This may differ from order_number when pay() created a new Snap with a suffix.
-        $midtransOrderId = $order->midtrans_order_id ?: $order->order_number;
+        $statusResponse = null;
 
-        $qrisQrUrlFromStatus = null;
-
-        if ($order->payment_status === 'unpaid' && $order->midtrans_transaction_id) {
-            $statusResponse = $midtrans->getTransactionStatus($midtransOrderId);
-            if ($statusResponse) {
-                $transactionStatus = $statusResponse['transaction_status'] ?? '';
-                $paymentType = $statusResponse['payment_type'] ?? null;
-                $bank = $statusResponse['bank'] ?? ($statusResponse['va_numbers'][0]['bank'] ?? null);
-                $vaNumber = $statusResponse['va_numbers'][0]['va_number'] ?? ($statusResponse['bill_key'] ?? ($statusResponse['payment_code'] ?? null));
-                $transactionId = $statusResponse['transaction_id'] ?? $order->midtrans_transaction_id;
-
-                if (in_array($transactionStatus, ['capture', 'settlement'])) {
-                    $order->update([
-                        'payment_status' => 'paid',
-                        'status' => 'confirmed',
-                        'midtrans_transaction_id' => $transactionId,
-                    ]);
-                }
-
-                if (isset($statusResponse['actions'])) {
-                    foreach ($statusResponse['actions'] as $action) {
-                        if ($action['name'] === 'generate-qr-code') {
-                            $qrisQrUrlFromStatus = $action['url'];
-                            break;
-                        }
-                    }
-                }
-
-                $order->payments()->updateOrCreate(
-                    ['midtrans_transaction_id' => $transactionId],
-                    [
-                        'payment_type' => $paymentType,
-                        'bank' => $bank,
-                        'va_number' => $vaNumber,
-                        'gross_amount' => $statusResponse['gross_amount'] ?? $order->total,
-                        'status' => $transactionStatus,
-                        'raw_response' => $statusResponse,
-                    ]
-                );
-            }
+        if (in_array($order->payment_status, ['unpaid', 'pending'], true) && ($order->midtrans_transaction_id || $order->midtrans_order_id)) {
+            $statusResponse = $paymentSync->syncOrder($order);
         }
 
         $order->load(['items', 'tenant:id,slug,name,logo,phone,address,city', 'payments', 'review']);
 
-        $qrisQrUrl = session()->get('qris_qr_url') ?? $qrisQrUrlFromStatus;
-        $qrisTransactionId = session()->get('qris_transaction_id');
-        $vaNumber = session()->get('va_number');
-        $vaBank = session()->get('va_bank');
-
         $pendingPayment = null;
-        if ($qrisQrUrl) {
-            $pendingPayment = [
-                'type' => 'qris',
-                'qr_url' => $qrisQrUrl,
-                'transaction_id' => $qrisTransactionId,
-            ];
-        } elseif ($vaNumber) {
-            $pendingPayment = [
-                'type' => 'bank_transfer',
-                'bank' => $vaBank,
-                'va_number' => $vaNumber,
-                'transaction_id' => session()->get('midtrans_transaction_id'),
-            ];
+
+        if (in_array($order->payment_status, ['unpaid', 'pending'], true)) {
+            $qrisQrUrl = session()->get('qris_qr_url');
+            $qrisTransactionId = session()->get('qris_transaction_id');
+            $vaNumber = session()->get('va_number');
+            $vaBank = session()->get('va_bank');
+            $billerCode = session()->get('biller_code');
+
+            if ($qrisQrUrl) {
+                $pendingPayment = [
+                    'type' => 'qris',
+                    'qr_url' => $qrisQrUrl,
+                    'transaction_id' => $qrisTransactionId,
+                ];
+            } elseif ($vaNumber) {
+                $pendingPayment = [
+                    'type' => 'bank_transfer',
+                    'bank' => $vaBank,
+                    'va_number' => $vaNumber,
+                    'biller_code' => $billerCode,
+                    'transaction_id' => session()->get('midtrans_transaction_id'),
+                ];
+            } else {
+                $pendingPayment = $paymentSync->extractPendingPaymentDisplay($order, $statusResponse);
+            }
         }
 
         return Inertia::render('marketplace/order-detail', [
@@ -98,6 +66,7 @@ class OrderController extends Controller
                 'ppob_category' => $order->ppob_category,
                 'payment_status' => $order->payment_status,
                 'payment_method' => $order->payment_method,
+                'has_midtrans_payment' => (bool) ($order->midtrans_transaction_id || $order->midtrans_order_id),
                 'midtrans_redirect_url' => $order->midtrans_redirect_url,
                 'customer_phone' => $order->customer_phone,
                 'ppob_buyer_sku_code' => $order->ppob_buyer_sku_code,
@@ -145,6 +114,7 @@ class OrderController extends Controller
                 ]),
             ],
             'clientKey' => config('midtrans.client_key'),
+            'isSandbox' => ! config('midtrans.is_production', false),
             'pendingPayment' => $pendingPayment,
         ]);
     }
@@ -199,18 +169,18 @@ class OrderController extends Controller
         ]);
     }
 
-    public function pay(Request $request, Order $order, MidtransService $midtrans)
+    public function pay(Request $request, Order $order, MidtransService $midtrans, OrderPaymentSyncService $paymentSync)
     {
         if ($order->user_id !== Auth::id()) {
             abort(403);
         }
 
-        if ($order->payment_status !== 'unpaid') {
+        if (! in_array($order->payment_status, ['unpaid', 'pending'], true)) {
             return redirect()->route('marketplace.orders.show', $order)
-                ->with('info', 'Pesanan ini sudah dibayar.');
+                ->with('info', 'Pesanan ini sudah diproses.');
         }
 
-        $this->syncPendingOrders($midtrans, Auth::id());
+        $this->syncPendingOrders($paymentSync, Auth::id());
 
         $order->refresh();
 
@@ -243,6 +213,8 @@ class OrderController extends Controller
                     'midtrans_transaction_id' => $transactionId,
                 ]);
 
+                $paymentSync->applyStatusResponse($order, $response);
+
                 session()->flash('qris_qr_url', $qrUrl);
                 session()->flash('qris_transaction_id', $transactionId);
 
@@ -272,15 +244,19 @@ class OrderController extends Controller
 
         if ($response && in_array($response['status_code'] ?? '', ['201', '200'])) {
             $transactionId = $response['transaction_id'] ?? null;
-            $vaNumber = $response['va_numbers'][0]['va_number'] ?? null;
+            $vaNumber = $response['va_numbers'][0]['va_number'] ?? ($response['bill_key'] ?? null);
+            $billerCode = $response['biller_code'] ?? null;
 
             $order->update([
                 'midtrans_order_id' => $vaOrderId,
                 'midtrans_transaction_id' => $transactionId,
             ]);
 
+            $paymentSync->applyStatusResponse($order, $response);
+
             session()->flash('va_number', $vaNumber);
             session()->flash('va_bank', $bank);
+            session()->flash('biller_code', $billerCode);
             session()->flash('midtrans_transaction_id', $transactionId);
 
             return redirect()->route('marketplace.orders.show', $order);
@@ -301,9 +277,10 @@ class OrderController extends Controller
                 ->with('error', 'Pesanan ini tidak bisa dibatalkan.');
         }
 
-        $statusResponse = $midtrans->getTransactionStatus($order->order_number);
+        $activeMidtransId = $order->midtrans_order_id ?: $order->order_number;
+        $statusResponse = $midtrans->getTransactionStatus($activeMidtransId);
         if ($statusResponse) {
-            $midtransOrderId = $statusResponse['order_id'] ?? $order->order_number;
+            $midtransOrderId = $statusResponse['order_id'] ?? $activeMidtransId;
             $midtrans->cancelTransaction($midtransOrderId);
         }
 
@@ -319,58 +296,18 @@ class OrderController extends Controller
             ->with('success', 'Pesanan berhasil dibatalkan.');
     }
 
-    private function syncPendingOrders(MidtransService $midtrans, int $userId): void
+    private function syncPendingOrders(OrderPaymentSyncService $paymentSync, int $userId): void
     {
         $pendingOrders = Order::where('user_id', $userId)
-            ->where('payment_status', 'unpaid')
-            ->whereNotNull('midtrans_transaction_id')
+            ->whereIn('payment_status', ['unpaid', 'pending'])
+            ->where(function ($q) {
+                $q->whereNotNull('midtrans_transaction_id')
+                    ->orWhereNotNull('midtrans_order_id');
+            })
             ->get();
 
         foreach ($pendingOrders as $order) {
-            // Use midtrans_order_id if set (may have -HHMMSS suffix from re-pay),
-            // otherwise fall back to the original order_number.
-            $midtransOrderId = $order->midtrans_order_id ?: $order->order_number;
-            $statusResponse = $midtrans->getTransactionStatus($midtransOrderId);
-            if (! $statusResponse) {
-                continue;
-            }
-
-            $transactionStatus = $statusResponse['transaction_status'] ?? '';
-            $transactionId = $statusResponse['transaction_id'] ?? $order->midtrans_transaction_id;
-            $paymentType = $statusResponse['payment_type'] ?? null;
-            $bank = $statusResponse['bank'] ?? ($statusResponse['va_numbers'][0]['bank'] ?? null);
-            $vaNumber = $statusResponse['va_numbers'][0]['va_number'] ?? ($statusResponse['bill_key'] ?? ($statusResponse['payment_code'] ?? null));
-
-            if (in_array($transactionStatus, ['capture', 'settlement'])) {
-                $order->update([
-                    'payment_status' => 'paid',
-                    'status' => 'confirmed',
-                    'midtrans_transaction_id' => $transactionId,
-                ]);
-            }
-
-            if (in_array($transactionStatus, ['deny', 'cancel', 'expire'])) {
-                if ($order->payment_status !== 'failed') {
-                    $order->restoreStock();
-                }
-
-                $order->update([
-                    'payment_status' => 'failed',
-                    'status' => 'cancelled',
-                ]);
-            }
-
-            $order->payments()->updateOrCreate(
-                ['midtrans_transaction_id' => $transactionId],
-                [
-                    'payment_type' => $paymentType,
-                    'bank' => $bank,
-                    'va_number' => $vaNumber,
-                    'gross_amount' => $statusResponse['gross_amount'] ?? $order->total,
-                    'status' => $transactionStatus,
-                    'raw_response' => $statusResponse,
-                ]
-            );
+            $paymentSync->syncOrder($order);
         }
     }
 }

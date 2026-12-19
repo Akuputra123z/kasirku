@@ -253,14 +253,16 @@ class MidtransService
 
     public function chargeBankTransfer(Order $order, string $bank, ?string $orderId = null): ?array
     {
+        if (! $this->isConfigured()) {
+            Log::error('Midtrans server key tidak dikonfigurasi (bank transfer)');
+
+            return null;
+        }
+
         $params = [
-            'payment_type' => 'bank_transfer',
             'transaction_details' => [
                 'order_id' => $orderId ?? $order->order_number,
                 'gross_amount' => (int) round($order->total),
-            ],
-            'bank_transfer' => [
-                'bank' => $bank,
             ],
             'item_details' => $this->buildItemDetails($order),
             'customer_details' => [
@@ -273,6 +275,19 @@ class MidtransService
                 'duration' => 1,
             ],
         ];
+
+        if ($bank === 'mandiri') {
+            $params['payment_type'] = 'echannel';
+            $params['echannel'] = [
+                'bill_info1' => 'Payment For:',
+                'bill_info2' => mb_substr($order->order_number, 0, 30),
+            ];
+        } else {
+            $params['payment_type'] = 'bank_transfer';
+            $params['bank_transfer'] = [
+                'bank' => $bank,
+            ];
+        }
 
         $response = Http::withBasicAuth($this->serverKey, '')
             ->withHeaders(['Content-Type' => 'application/json'])
@@ -337,14 +352,16 @@ class MidtransService
 
     public function chargeSubscriptionBankTransfer(string $orderId, int $amount, string $customerName, string $customerEmail, string $bank): ?array
     {
+        if (! $this->isConfigured()) {
+            Log::error('Midtrans server key tidak dikonfigurasi (subscription VA)');
+
+            return null;
+        }
+
         $params = [
-            'payment_type' => 'bank_transfer',
             'transaction_details' => [
                 'order_id' => $orderId,
                 'gross_amount' => $amount,
-            ],
-            'bank_transfer' => [
-                'bank' => $bank,
             ],
             'item_details' => [
                 [
@@ -363,6 +380,19 @@ class MidtransService
                 'duration' => 1,
             ],
         ];
+
+        if ($bank === 'mandiri') {
+            $params['payment_type'] = 'echannel';
+            $params['echannel'] = [
+                'bill_info1' => 'Langganan:',
+                'bill_info2' => 'Kasirku Premium',
+            ];
+        } else {
+            $params['payment_type'] = 'bank_transfer';
+            $params['bank_transfer'] = [
+                'bank' => $bank,
+            ];
+        }
 
         $response = Http::withBasicAuth($this->serverKey, '')
             ->withHeaders(['Content-Type' => 'application/json'])

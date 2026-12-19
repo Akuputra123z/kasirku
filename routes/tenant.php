@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\SyncStateController;
 use App\Http\Controllers\Auth\EmailVerificationOtpController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BrandController;
@@ -52,6 +53,7 @@ Route::middleware(['web', 'tenant.from-user'])->group(function () {
     });
 
     Route::middleware(['auth', 'verified', 'tenant.from-user', 'tenant.active'])->group(function () {
+        Route::get('sync-state', SyncStateController::class)->name('tenant.sync-state');
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::post('categories/import', [CategoryController::class, 'import'])->name('categories.import');
         Route::get('categories/import/template', [CategoryController::class, 'downloadTemplate'])->name('categories.import.template');
@@ -75,6 +77,7 @@ Route::middleware(['web', 'tenant.from-user'])->group(function () {
             Route::get('pos', [TransactionController::class, 'index'])->name('pos.index');
             Route::post('pos', [TransactionController::class, 'store'])->name('pos.store');
             Route::get('pos/scan/{barcode}', [BarcodeScanController::class, '__invoke'])->name('pos.scan');
+            Route::get('pos/qris-dynamic', [TransactionController::class, 'dynamicQris'])->name('pos.qris-dynamic');
         });
         Route::get('transactions/history', [TransactionController::class, 'history'])->name('transactions.history')->middleware('permission:view-history');
         Route::resource('payment-methods', PaymentMethodController::class)->middleware('permission:manage-payment-methods');
@@ -125,6 +128,7 @@ Route::middleware(['web', 'tenant.from-user'])->group(function () {
 
         Route::get('settings/store', [StoreController::class, 'edit'])->name('settings.store');
         Route::patch('settings/store', [StoreController::class, 'update'])->name('settings.store.update');
+        Route::post('settings/store/qris-preview', [StoreController::class, 'previewQris'])->name('settings.store.qris-preview');
 
         // ─── Online Orders ───────────────────────────────────────────────
         Route::middleware('permission:manage-orders')->group(function () {

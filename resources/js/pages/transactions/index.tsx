@@ -1,6 +1,6 @@
 'use client';
 
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Icon } from '@iconify/react';
 import {
@@ -18,6 +18,9 @@ import {
     X,
     User,
     TicketPercent,
+    QrCode,
+    Maximize2,
+    Loader2,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useReactToPrint } from 'react-to-print';
@@ -361,6 +364,15 @@ export default function POS({
     const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
     const [cartSheetOpen, setCartSheetOpen] = useState(false);
     const [isCameraOpen, setIsCameraOpen] = useState(false);
+    const [qrisDynamic, setQrisDynamic] = useState<{
+        svg: string;
+        merchant_name: string;
+        merchant_city: string;
+        amount: number;
+    } | null>(null);
+    const [qrisLoading, setQrisLoading] = useState(false);
+    const [qrisError, setQrisError] = useState<string | null>(null);
+    const [isQrisZoomOpen, setIsQrisZoomOpen] = useState(false);
     const {
         print: usbPrint,
         isSupported: webUsbSupported,
@@ -620,6 +632,72 @@ export default function POS({
         0,
         subtotal + tax - discount - voucherDiscount - pointDiscount,
     );
+
+    const selectedPaymentMethod = useMemo(
+        () => paymentMethods.find((pm) => pm.id === paymentMethodId) ?? null,
+        [paymentMethods, paymentMethodId],
+    );
+
+    const isQrisSelected = useMemo(() => {
+        if (!selectedPaymentMethod) return false;
+        return (
+            selectedPaymentMethod.type?.toLowerCase() === 'qris' ||
+            selectedPaymentMethod.name.toLowerCase().includes('qris')
+        );
+    }, [selectedPaymentMethod]);
+
+    useEffect(() => {
+        if (!isPaymentModalOpen || !isQrisSelected) {
+            setQrisDynamic(null);
+            setQrisError(null);
+            setIsQrisZoomOpen(false);
+            return;
+        }
+
+        const roundedTotal = Math.round(total);
+        if (roundedTotal > 0) {
+            setPaidAmount(String(roundedTotal));
+        }
+
+        if (!tenant?.qris_configured || roundedTotal < 1) {
+            setQrisDynamic(null);
+            setQrisError(null);
+            return;
+        }
+
+        const controller = new AbortController();
+        setQrisLoading(true);
+        setQrisError(null);
+
+        fetch(`/pos/qris-dynamic?amount=${roundedTotal}`, {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+        })
+            .then(async (res) => {
+                const json = await res.json();
+                if (!res.ok || !json.configured) {
+                    throw new Error(json.message ?? 'Gagal membuat QRIS dinamis.');
+                }
+                setQrisDynamic({
+                    svg: json.svg,
+                    merchant_name: json.merchant_name,
+                    merchant_city: json.merchant_city,
+                    amount: json.amount,
+                });
+            })
+            .catch((err) => {
+                if (err.name === 'AbortError') return;
+                setQrisDynamic(null);
+                setQrisError(err.message ?? 'Gagal memuat QRIS dinamis.');
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) {
+                    setQrisLoading(false);
+                }
+            });
+
+        return () => controller.abort();
+    }, [isPaymentModalOpen, isQrisSelected, total, tenant?.qris_configured]);
 
     const fmt = (v: number) =>
         new Intl.NumberFormat('id-ID', {
@@ -1755,6 +1833,76 @@ export default function POS({
                                     ))}
                                 </select>
                             </div>
+
+                            {isQrisSelected && (
+                                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900 dark:bg-emerald-950/40">
+                                    {tenant?.qris_configured ? (
+                                        qrisLoading ? (
+                                            <div className="flex flex-col items-center justify-center gap-2 py-6 text-emerald-700">
+                                                <Loader2 className="size-6 animate-spin" />
+                                                <span className="text-xs font-semibold">
+                                                    Membuat QRIS nominal {fmt(total)}...
+                                                </span>
+                                            </div>
+                                        ) : qrisDynamic ? (
+                                            <div className="flex flex-col items-center text-center">
+                                                <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                                                    <QrCode className="size-4" />
+                                                    <span>{qrisDynamic.merchant_name}</span>
+                                                    {qrisDynamic.merchant_city && (
+                                                        <span className="font-normal opacity-75">
+                                                            • {qrisDynamic.merchant_city}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="rounded-xl bg-white p-3 shadow-sm">
+                                                    <img
+                                                        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrisDynamic.svg)}`}
+                                                        alt="QRIS Dinamis"
+                                                        className="size-48 object-contain"
+                                                    />
+                                                </div>
+                                                <p className="mt-2 text-base font-black text-emerald-800 dark:text-emerald-200">
+                                                    {fmt(qrisDynamic.amount)}
+                                                </p>
+                                                <p className="mt-1 text-[11px] text-emerald-700/90 dark:text-emerald-300/90">
+                                                    Nominal sudah terisi otomatis di QR. Pastikan notifikasi dana masuk di HP/soundbox sebelum klik <strong>Konfirmasi Bayar</strong>.
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => setIsQrisZoomOpen(true)}
+                                                    className="mt-2.5 h-8 gap-1.5 rounded-lg border-emerald-300 bg-white text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                                                >
+                                                    <Maximize2 className="size-3.5" />
+                                                    Perbesar QR untuk Pembeli
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <p className="text-center text-xs font-medium text-red-600">
+                                                {qrisError ?? 'Gagal memuat QRIS.'}
+                                            </p>
+                                        )
+                                    ) : (
+                                        <div className="flex flex-col gap-2 text-xs text-amber-800 dark:text-amber-200">
+                                            <p className="font-bold">
+                                                QRIS Statis toko belum diunggah
+                                            </p>
+                                            <p className="opacity-90">
+                                                Unggah gambar QRIS toko Anda sekali saja di Pengaturan Toko agar QR dengan nominal pas muncul otomatis di kasir.
+                                            </p>
+                                            <Link
+                                                href="/settings/store"
+                                                className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700"
+                                            >
+                                                Atur QRIS di Pengaturan Toko
+                                            </Link>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
                             <div className="space-y-1.5">
                                 <Label className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
                                     Jumlah Uang
@@ -1806,6 +1954,45 @@ export default function POS({
                             </Button>
                         </div>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* ── QRIS ZOOM MODAL (UNTUK PEMBELI) ── */}
+            <Dialog open={isQrisZoomOpen} onOpenChange={setIsQrisZoomOpen}>
+                <DialogContent className="border-none bg-white p-6 text-center shadow-2xl sm:max-w-[380px] sm:rounded-3xl">
+                    <DialogHeader>
+                        <DialogTitle className="text-center text-lg font-extrabold text-neutral-900">
+                            Scan QRIS untuk Membayar
+                        </DialogTitle>
+                        <DialogDescription className="text-center text-xs font-semibold text-neutral-500">
+                            {qrisDynamic?.merchant_name}
+                            {qrisDynamic?.merchant_city ? ` — ${qrisDynamic.merchant_city}` : ''}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {qrisDynamic && (
+                        <div className="flex flex-col items-center gap-3 py-2">
+                            <div className="rounded-2xl border-2 border-emerald-100 bg-white p-4">
+                                <img
+                                    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrisDynamic.svg)}`}
+                                    alt="QRIS Dinamis Diperbesar"
+                                    className="size-64 object-contain"
+                                />
+                            </div>
+                            <p className="text-2xl font-black text-emerald-700">
+                                {fmt(qrisDynamic.amount)}
+                            </p>
+                            <p className="text-xs text-neutral-500">
+                                Nominal sudah terisi otomatis — cukup scan dan konfirmasi di aplikasi bank / e-wallet Anda.
+                            </p>
+                            <Button
+                                type="button"
+                                onClick={() => setIsQrisZoomOpen(false)}
+                                className="mt-1 w-full rounded-xl font-bold"
+                            >
+                                Tutup
+                            </Button>
+                        </div>
+                    )}
                 </DialogContent>
             </Dialog>
 

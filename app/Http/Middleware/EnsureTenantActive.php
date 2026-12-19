@@ -14,12 +14,24 @@ class EnsureTenantActive
             $tenant = app('current.tenant');
 
             if ($tenant->subscription_status !== 'active') {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => "Toko \"{$tenant->name}\" sedang tidak aktif.",
+                    ], 403);
+                }
+
                 session()->flash('suspended_tenant', $tenant->name);
 
                 return redirect()->route('suspended');
             }
 
             return $next($request);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Akun ini tidak terhubung ke toko aktif.',
+            ], 403);
         }
 
         if ($request->user() && $request->user()->can('manage-tenants')) {

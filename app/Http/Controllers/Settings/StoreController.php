@@ -3,24 +3,82 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Services\QrisDynamicService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class StoreController extends Controller
 {
-    public function edit(Request $request): Response
+    public function edit(Request $request, QrisDynamicService $qris): Response
+    {
+        $tenant = tenant();
+
+        if (! $tenant) {
+            abort(404);
+        }
+
+        $staticPayload = $tenant->settings['qris_static_payload'] ?? '';
+        $previewSvg = null;
+
+        if ($staticPayload !== '') {
+            try {
+                $dynamicSample = $qris->generateDynamicPayload($staticPayload, 10000);
+                $previewSvg = $qris->renderSvg($dynamicSample, 5);
+            } catch (InvalidArgumentException) {
+                $previewSvg = null;
+            }
+        }
+
+        return Inertia::render('settings/store', [
+            'qrisConfig' => [
+                'payload' => $staticPayload,
+                'merchant_name' => $tenant->settings['qris_merchant_name'] ?? '',
+                'merchant_city' => $tenant->settings['qris_merchant_city'] ?? '',
+                'preview_svg' => $previewSvg,
+            ],
+        ]);
+    }
+
+    public function previewQris(Request $request, QrisDynamicService $qris): JsonResponse
     {
         if (! tenant()) {
             abort(404);
         }
 
-        return Inertia::render('settings/store');
+        $validated = $request->validate([
+            'payload' => ['required', 'string', 'max:1000'],
+            'amount' => ['nullable', 'integer', 'min:1', 'max:1000000000'],
+        ]);
+
+        try {
+            $info = $qris->parseAndValidate($validated['payload']);
+            $amount = (int) ($validated['amount'] ?? 10000);
+            $dynamicPayload = $qris->generateDynamicPayload($info['payload'], $amount);
+            $svg = $qris->renderSvg($dynamicPayload, 5);
+
+            return response()->json([
+                'valid' => true,
+                'payload' => $info['payload'],
+                'merchant_name' => $info['merchant_name'],
+                'merchant_city' => $info['merchant_city'],
+                'amount' => $amount,
+                'svg' => $svg,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'valid' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, QrisDynamicService $qris): RedirectResponse
     {
         $tenant = tenant();
 
@@ -51,7 +109,25 @@ class StoreController extends Controller
             'rajaongkir_city_id' => ['nullable', 'string', 'max:10'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'store_description' => ['nullable', 'string', 'max:1000'],
+            'qris_static_payload' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        $qrisPayload = trim((string) ($validated['qris_static_payload'] ?? ''));
+        $qrisMerchantName = null;
+        $qrisMerchantCity = null;
+
+        if ($qrisPayload !== '') {
+            try {
+                $parsedQris = $qris->parseAndValidate($qrisPayload);
+                $qrisPayload = $parsedQris['payload'];
+                $qrisMerchantName = $parsedQris['merchant_name'];
+                $qrisMerchantCity = $parsedQris['merchant_city'];
+            } catch (InvalidArgumentException $e) {
+                throw ValidationException::withMessages([
+                    'qris_static_payload' => $e->getMessage(),
+                ]);
+            }
+        }
 
         $tenant->name = $validated['name'];
         $tenant->address = $validated['address'] ?? '';
@@ -78,6 +154,9 @@ class StoreController extends Controller
             'point_value' => (int) ($validated['point_value'] ?? 100),
             'min_redeem_points' => (int) ($validated['min_redeem_points'] ?? 100),
             'receipt_footer' => $validated['receipt_footer'] ?? 'TERIMA KASIH',
+            'qris_static_payload' => $qrisPayload !== '' ? $qrisPayload : null,
+            'qris_merchant_name' => $qrisMerchantName,
+            'qris_merchant_city' => $qrisMerchantCity,
             'printing' => [
                 'driver' => $validated['print_driver'] ?? 'file',
                 'paper_size' => $validated['print_paper_size'] ?? '58',

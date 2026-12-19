@@ -72,7 +72,8 @@ class BillingService
                 'transaction_id' => $response['transaction_id'] ?? null,
             ],
             default => [
-                'va_number' => $response['va_numbers'][0]['va_number'] ?? null,
+                'va_number' => $response['va_numbers'][0]['va_number'] ?? ($response['bill_key'] ?? null),
+                'biller_code' => $response['biller_code'] ?? null,
                 'bank' => $response['va_numbers'][0]['bank'] ?? $bank,
                 'transaction_id' => $response['transaction_id'] ?? null,
             ],
@@ -147,6 +148,70 @@ class BillingService
         $this->subscription->clearCache($lockedSubscription->tenant);
 
         SubscriptionPaid::dispatch($lockedSubscription);
+    }
+
+    /**
+     * Tangani status gagal/kedaluwarsa/dibatalkan untuk langganan pending.
+     */
+    public function handlePaymentFailure(string $orderId, string $transactionStatus, ?array $statusResponse = null): void
+    {
+        $subscription = Subscription::where('midtrans_order_id', $orderId)->first();
+
+        if (! $subscription || $subscription->status === 'paid') {
+            return;
+        }
+
+        $newStatus = $transactionStatus === 'expire' ? 'expired' : 'cancelled';
+
+        $update = [
+            'status' => $newStatus,
+            'cancelled_at' => now(),
+        ];
+
+        if ($statusResponse) {
+            $update['payment_payload'] = $statusResponse;
+        }
+
+        $subscription->update($update);
+    }
+
+    /**
+     * Sinkronkan status satu langganan pending langsung dari Midtrans API.
+     *
+     * @return string Status hasil sinkronisasi: 'paid', 'expired', 'cancelled', atau 'pending'.
+     */
+    public function syncPendingSubscription(Subscription $subscription): string
+    {
+        if ($subscription->status !== 'pending' || ! $subscription->midtrans_order_id) {
+            return $subscription->status;
+        }
+
+        $statusResponse = $this->midtrans->getTransactionStatus($subscription->midtrans_order_id);
+
+        if (! $statusResponse) {
+            return $subscription->status;
+        }
+
+        $transactionStatus = (string) ($statusResponse['transaction_status'] ?? '');
+        $fraudStatus = (string) ($statusResponse['fraud_status'] ?? '');
+
+        if ($transactionStatus === 'settlement' || ($transactionStatus === 'capture' && ($fraudStatus === 'accept' || $fraudStatus === ''))) {
+            $this->handlePaymentSuccess(
+                $subscription->midtrans_order_id,
+                $statusResponse['transaction_id'] ?? null,
+                $statusResponse,
+            );
+
+            return 'paid';
+        }
+
+        if (in_array($transactionStatus, ['deny', 'cancel', 'expire'], true)) {
+            $this->handlePaymentFailure($subscription->midtrans_order_id, $transactionStatus, $statusResponse);
+
+            return $transactionStatus === 'expire' ? 'expired' : 'cancelled';
+        }
+
+        return 'pending';
     }
 
     private function cancelPendingTransactions(Tenant $tenant, ?string $package = null): void

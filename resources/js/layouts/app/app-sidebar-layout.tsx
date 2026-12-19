@@ -2,12 +2,15 @@ import { AppContent } from '@/components/app-content';
 import { AppShell } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
 import { SiteHeader } from '@/components/charts/site-header';
+import { useTenantSync } from '@/hooks/use-tenant-sync';
 import type { AppLayoutProps } from '@/types';
 
 export default function AppSidebarLayout({
     children,
     breadcrumbs = [],
 }: AppLayoutProps) {
+    useTenantSync();
+
     return (
         <AppShell variant="sidebar">
             <AppSidebar />

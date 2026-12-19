@@ -436,60 +436,25 @@ class CustomerController extends Controller
     private function syncPendingOrders(MidtransService $midtrans, int $userId): void
     {
         // Hit API Midtrans per request dashboard itu boros: poll ulang cukup
-        // 5 menit sekali per user.
+        // 1 menit sekali per user.
         $cacheKey = "sync_pending_orders.{$userId}";
         if (Cache::has($cacheKey)) {
             return;
         }
-        Cache::put($cacheKey, true, now()->addMinutes(5));
+        Cache::put($cacheKey, true, now()->addMinute());
+
+        $paymentSync = app(\App\Services\OrderPaymentSyncService::class);
 
         $pendingOrders = Order::where('user_id', $userId)
-            ->where('payment_status', 'unpaid')
-            ->whereNotNull('midtrans_transaction_id')
+            ->whereIn('payment_status', ['unpaid', 'pending'])
+            ->where(function ($q) {
+                $q->whereNotNull('midtrans_transaction_id')
+                    ->orWhereNotNull('midtrans_order_id');
+            })
             ->get();
 
         foreach ($pendingOrders as $order) {
-            $statusResponse = $midtrans->getTransactionStatus($order->order_number);
-            if (! $statusResponse) {
-                continue;
-            }
-
-            $transactionStatus = $statusResponse['transaction_status'] ?? '';
-            $transactionId = $statusResponse['transaction_id'] ?? $order->midtrans_transaction_id;
-            $paymentType = $statusResponse['payment_type'] ?? null;
-            $bank = $statusResponse['bank'] ?? ($statusResponse['va_numbers'][0]['bank'] ?? null);
-            $vaNumber = $statusResponse['va_numbers'][0]['va_number'] ?? ($statusResponse['bill_key'] ?? ($statusResponse['payment_code'] ?? null));
-
-            if (in_array($transactionStatus, ['capture', 'settlement'])) {
-                $order->update([
-                    'payment_status' => 'paid',
-                    'status' => 'confirmed',
-                    'midtrans_transaction_id' => $transactionId,
-                ]);
-            }
-
-            if (in_array($transactionStatus, ['deny', 'cancel', 'expire'])) {
-                if ($order->payment_status !== 'failed') {
-                    $order->restoreStock();
-                }
-
-                $order->update([
-                    'payment_status' => 'failed',
-                    'status' => 'cancelled',
-                ]);
-            }
-
-            $order->payments()->updateOrCreate(
-                ['midtrans_transaction_id' => $transactionId],
-                [
-                    'payment_type' => $paymentType,
-                    'bank' => $bank,
-                    'va_number' => $vaNumber,
-                    'gross_amount' => $statusResponse['gross_amount'] ?? $order->total,
-                    'status' => $transactionStatus,
-                    'raw_response' => $statusResponse,
-                ]
-            );
+            $paymentSync->syncOrder($order);
         }
     }
 

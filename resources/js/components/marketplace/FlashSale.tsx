@@ -120,9 +120,14 @@ export default function FlashSale({ flashSale }: { flashSale: FlashSaleData }) {
                         <Timer endsAt={flashSale.ends_at} />
                     </div>
                 </div>
-                <span className="text-xs bg-white/20 backdrop-blur-md px-3 py-1 rounded-full font-bold">
-                    {flashSale.name}
-                </span>
+                <div className="flex items-center gap-3">
+                    <span className="text-xs bg-white/20 backdrop-blur-md px-3 py-1 rounded-full font-bold hidden md:inline-block">
+                        {flashSale.name}
+                    </span>
+                    <Link href="/flash-sale" className="text-xs bg-white text-rose-600 hover:bg-rose-50 font-bold px-3 py-1.5 rounded-full shadow-xs transition-colors shrink-0">
+                        Lihat Semua →
+                    </Link>
+                </div>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 relative z-10">
                 {flashSale.items.map((item) => (

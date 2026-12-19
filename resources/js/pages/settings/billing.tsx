@@ -39,6 +39,7 @@ const paymentMethodLabels: Record<string, string> = {
 type PaymentPayload = {
     qr_url?: string;
     va_number?: string;
+    biller_code?: string;
     bank?: string;
     transaction_id?: string;
 };
@@ -318,7 +319,17 @@ return;
 
                                 {pendingSubscription.payment_method !== 'qris' && pendingSubscription.payment_payload?.va_number && (
                                     <div className="mt-4 space-y-2">
-                                        <p className="text-xs text-muted-foreground">Virtual Account Number</p>
+                                        {pendingSubscription.payment_payload.biller_code && (
+                                            <div>
+                                                <p className="text-xs text-muted-foreground">Kode Perusahaan (Biller Code)</p>
+                                                <code className="rounded bg-white px-3 py-1 text-base font-bold tracking-wider">
+                                                    {pendingSubscription.payment_payload.biller_code}
+                                                </code>
+                                            </div>
+                                        )}
+                                        <p className="text-xs text-muted-foreground">
+                                            {pendingSubscription.payment_payload.biller_code ? 'Kode Pembayaran (Bill Key)' : 'Virtual Account Number'}
+                                        </p>
                                         <div className="flex items-center gap-2">
                                             <code className="rounded bg-white px-3 py-2 text-lg font-bold tracking-wider">
                                                 {pendingSubscription.payment_payload.va_number}

@@ -23,6 +23,7 @@ createInertiaApp({
             case name === 'marketplace/store':
             case name === 'marketplace/products':
             case name === 'marketplace/product':
+            case name === 'marketplace/flash-sale':
             case name === 'marketplace/cart':
             case name === 'marketplace/checkout':
             case name === 'marketplace/orders':

@@ -1,0 +1,314 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kasirku_pos/main.dart';
+import 'package:kasirku_pos/providers/auth_provider.dart';
+import 'package:kasirku_pos/providers/pos_provider.dart';
+import 'package:kasirku_pos/screens/catalog_screen.dart';
+import 'package:kasirku_pos/screens/history_screen.dart';
+import 'package:kasirku_pos/screens/login_screen.dart';
+import 'package:kasirku_pos/screens/report_screen.dart';
+import 'package:kasirku_pos/screens/shift_screen.dart';
+import 'package:kasirku_pos/screens/splash_screen.dart';
+import 'package:kasirku_pos/services/api_client.dart';
+import 'package:kasirku_pos/services/auth_checker.dart';
+import 'package:kasirku_pos/widgets/login_animations.dart';
+import 'package:provider/provider.dart';
+
+class _FakeApiClient extends ApiClient {
+  int transactionsFetchCount = 0;
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    if (path == '/shifts/current') {
+      return {
+        'active_shift': null,
+        'recent_shifts': <Map<String, dynamic>>[],
+      };
+    }
+    if (path == '/transactions') {
+      transactionsFetchCount++;
+      return {
+        'summary': {
+          'today_revenue': transactionsFetchCount * 22000,
+          'today_transactions': transactionsFetchCount,
+        },
+        'data': <Map<String, dynamic>>[],
+      };
+    }
+    if (path == '/catalog') {
+      return {
+        'products': [
+          {
+            'id': 1,
+            'name': 'Kopi Susu',
+            'sku': 'KOP-001',
+            'price': 18000,
+            'cost_price': 9000,
+            'stock': 20,
+            'category_id': 1,
+            'category_name': 'Minuman',
+            'brand_id': 1,
+            'brand_name': 'Nusantara',
+            'status': 'active',
+          },
+        ],
+        'categories': [
+          {'id': 1, 'name': 'Minuman', 'description': '', 'products_count': 1},
+        ],
+        'brands': [
+          {'id': 1, 'name': 'Nusantara', 'description': '', 'products_count': 1},
+        ],
+      };
+    }
+    if (path == '/reports') {
+      return {
+        'period': query?['period'] ?? 'today',
+        'start_date': '2026-12-11',
+        'end_date': '2026-12-11',
+        'summary': {
+          'total_revenue': 180000,
+          'total_transactions': 6,
+          'avg_transaction': 30000,
+          'total_discount': 5000,
+        },
+        'payment_breakdown': [
+          {'name': 'Tunai', 'count': 4, 'total': 120000},
+          {'name': 'QRIS', 'count': 2, 'total': 60000},
+        ],
+        'top_products': [],
+        'daily': [
+          {'date': '2026-12-11', 'count': 6, 'revenue': 180000},
+        ],
+        'chart_series': [
+          {
+            'key': '09',
+            'label': '09:00',
+            'full_label': '09:00 – 12:00',
+            'count': 2,
+            'revenue': 60000,
+          },
+          {
+            'key': '12',
+            'label': '12:00',
+            'full_label': '12:00 – 15:00',
+            'count': 4,
+            'revenue': 120000,
+          },
+        ],
+      };
+    }
+    return <String, dynamic>{};
+  }
+}
+
+class _FakeAuthChecker implements AuthChecker {
+  const _FakeAuthChecker(this.status);
+
+  final AuthStatus status;
+
+  @override
+  Future<AuthStatus> check() async => status;
+}
+
+void main() {
+  testWidgets('KasirkuApp shows SplashScreen then completes auth flow', (
+    WidgetTester tester,
+  ) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+    AuthStatus? completedStatus;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ],
+        child: MaterialApp(
+          home: SplashScreen(
+            authChecker: const _FakeAuthChecker(AuthStatus.unauthenticated),
+            duration: const Duration(milliseconds: 200),
+            onCompleted: (status) => completedStatus = status,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text('kasirku'), findsOneWidget);
+    expect(find.text('Menyiapkan kasir…'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+
+    expect(completedStatus, AuthStatus.unauthenticated);
+  });
+
+  testWidgets('KasirkuApp initially renders SplashScreen', (
+    WidgetTester tester,
+  ) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ],
+        child: const KasirkuApp(
+          authChecker: _FakeAuthChecker(AuthStatus.unauthenticated),
+          splashDuration: Duration(seconds: 3),
+        ),
+      ),
+    );
+
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text('kasirku'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ShiftScreen renders AppBar and RefreshIndicator without MaterialLocalizations error',
+      (WidgetTester tester) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ],
+        child: const MaterialApp(home: ShiftScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Shift Kasir'), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.text('Belum Ada Shift Aktif'), findsOneWidget);
+  });
+
+  test('TokenAuthChecker.isExpired validates JWT exp and allows non-JWT tokens',
+      () {
+    String buildJwt(int exp) {
+      final header = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payload = base64Url.encode(utf8.encode('{"exp":$exp}'));
+      return '$header.$payload.sig';
+    }
+
+    final pastExp = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 60;
+    final futureExp = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+
+    expect(TokenAuthChecker.isExpired(buildJwt(pastExp)), isTrue);
+    expect(TokenAuthChecker.isExpired(buildJwt(futureExp)), isFalse);
+    expect(TokenAuthChecker.isExpired('1|sanctum_plain_token'), isFalse);
+  });
+
+  testWidgets('LoginScreen renders hero illustration and FadeSlideIn cleanly',
+      (WidgetTester tester) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ],
+        child: const MaterialApp(home: LoginScreen()),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 900));
+
+    expect(find.byType(FadeSlideIn), findsWidgets);
+    expect(find.text('kasirku'), findsOneWidget);
+    expect(find.text('Selamat Datang'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
+  });
+
+  testWidgets('HistoryScreen auto-refreshes when tab becomes active', (
+    WidgetTester tester,
+  ) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+    final posProvider = PosProvider(api);
+
+    Widget buildHost(bool active) => MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider.value(value: posProvider),
+          ],
+          child: MaterialApp(home: HistoryScreen(isActive: active)),
+        );
+
+    await tester.pumpWidget(buildHost(false));
+    await tester.pumpAndSettle();
+    expect(api.transactionsFetchCount, 1);
+
+    await tester.pumpWidget(buildHost(true));
+    await tester.pumpAndSettle();
+    expect(api.transactionsFetchCount, 2);
+  });
+
+  testWidgets('CatalogScreen renders Produk, Kategori, and Brand tabs', (
+    WidgetTester tester,
+  ) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ],
+        child: const MaterialApp(home: CatalogScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kelola Produk'), findsOneWidget);
+    expect(find.text('Kopi Susu'), findsOneWidget);
+    expect(find.text('Tambah Produk'), findsOneWidget);
+
+    await tester.tap(find.text('Kategori'));
+    await tester.pumpAndSettle();
+    expect(find.text('Minuman'), findsOneWidget);
+    expect(find.text('Tambah Kategori'), findsOneWidget);
+
+    await tester.tap(find.text('Brand'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nusantara'), findsOneWidget);
+    expect(find.text('Tambah Brand'), findsOneWidget);
+  });
+
+  testWidgets('ReportScreen renders interactive Grafik Penjualan', (
+    WidgetTester tester,
+  ) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ],
+        child: const MaterialApp(home: ReportScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Laporan Penjualan'), findsOneWidget);
+    expect(find.text('Grafik Penjualan'), findsOneWidget);
+    expect(find.text('12:00 – 15:00'), findsOneWidget);
+  });
+}

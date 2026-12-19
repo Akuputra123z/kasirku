@@ -88,6 +88,9 @@ class HandleInertiaRequests extends Middleware
                 'points_per_currency' => (int) ($currentTenant->settings['points_per_currency'] ?? 10000),
                 'point_value' => (int) ($currentTenant->settings['point_value'] ?? 100),
                 'min_redeem_points' => (int) ($currentTenant->settings['min_redeem_points'] ?? 100),
+                'qris_configured' => ! empty($currentTenant->settings['qris_static_payload']),
+                'qris_merchant_name' => $currentTenant->settings['qris_merchant_name'] ?? null,
+                'qris_merchant_city' => $currentTenant->settings['qris_merchant_city'] ?? null,
             ] : null,
             'marketplaceCategories' => fn () => rescue(
                 fn () => MarketplaceCategory::with(['children' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')])

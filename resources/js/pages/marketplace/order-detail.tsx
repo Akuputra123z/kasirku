@@ -90,23 +90,32 @@ function Accordion({ title, children }: { title: string; children: React.ReactNo
     );
 }
 
-export default function OrderDetail({ order, pendingPayment }: {
-    order: any; pendingPayment?: { type: string; qr_url?: string; bank?: string; va_number?: string; transaction_id?: string } | null;
+export default function OrderDetail({ order, pendingPayment, isSandbox = false }: {
+    order: any;
+    pendingPayment?: { type: string; qr_url?: string; bank?: string; va_number?: string; biller_code?: string; transaction_id?: string } | null;
+    isSandbox?: boolean;
 }) {
     const [copied, setCopied] = useState(false);
 
-    const isQris = pendingPayment?.type === 'qris';
-    const isVa = pendingPayment?.type === 'bank_transfer';
+    const isAwaitingPayment = order.payment_status === 'unpaid' || order.payment_status === 'pending';
+    const isQris = isAwaitingPayment && pendingPayment?.type === 'qris';
+    const isVa = isAwaitingPayment && pendingPayment?.type === 'bank_transfer';
     const qrisQrUrl = pendingPayment?.qr_url;
     const vaNumber = pendingPayment?.va_number;
     const vaBank = pendingPayment?.bank;
+    const billerCode = pendingPayment?.biller_code;
     const orderCreatedTs = order.created_timestamp;
 
+    const shouldPollPayment = isAwaitingPayment && (isQris || isVa || Boolean(order.has_midtrans_payment));
+    const shouldPollPpob = order.type === 'ppob' && order.payment_status === 'paid' && !order.digiflazz_sn && order.digiflazz_status !== 'failed' && order.digiflazz_status !== 'error';
+
     useEffect(() => {
-        if (!isQris) return;
-        const interval = setInterval(() => { router.reload({ only: ['order'] }); }, 5000);
+        if (!shouldPollPayment && !shouldPollPpob) return;
+        const interval = setInterval(() => {
+            router.reload({ only: ['order', 'pendingPayment'] });
+        }, 5000);
         return () => clearInterval(interval);
-    }, [isQris]);
+    }, [shouldPollPayment, shouldPollPpob]);
 
     const copyToClipboard = useCallback(async (text: string) => {
         try {
@@ -121,7 +130,7 @@ export default function OrderDetail({ order, pendingPayment }: {
             <Head title={`Pesanan ${order.order_number}`} />
             <div className="min-h-screen bg-[#f6f8f7]">
 
-                {order.payment_status === 'unpaid' && (
+                {isAwaitingPayment && (
                     <div className="bg-[#FBBF24]/15 border-b border-[#FBBF24]/30 py-3">
                         <div className="max-w-[1200px] mx-auto px-4 flex flex-col md:flex-row items-center justify-center gap-4 md:gap-8">
                             <PaymentCountdown timestamp={orderCreatedTs} />
@@ -130,7 +139,7 @@ export default function OrderDetail({ order, pendingPayment }: {
                 )}
 
                 <main className="max-w-[1200px] mx-auto px-4 py-8">
-                    {order.payment_status === 'paid' && (
+                    {!isAwaitingPayment && (
                         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
                                 <h1 className="text-2xl font-bold text-[#1e3a8a]">Pesanan #{order.order_number}</h1>
@@ -143,7 +152,7 @@ export default function OrderDetail({ order, pendingPayment }: {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                         <div className="lg:col-span-8 space-y-6">
                             {/* Main Payment Card */}
-                            {order.payment_status === 'unpaid' && !isQris && !isVa && (
+                            {isAwaitingPayment && !isQris && !isVa && (
                                 <Card className="border-2 border-[#FBBF24]/30 bg-white shadow-sm">
                                     <CardContent className="p-6">
                                         <div className="flex items-center gap-4 mb-4">
@@ -189,15 +198,17 @@ export default function OrderDetail({ order, pendingPayment }: {
                                                 {copied ? 'Tersalin' : 'Salin URL'}
                                             </Button>
                                         </div>
-                                        <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800 text-left">
-                                            <p className="font-medium">Testing di simulator:</p>
-                                            <ol className="mt-1 list-inside list-decimal space-y-1 text-xs">
-                                                <li>Klik <strong>Salin URL</strong> di atas</li>
-                                                <li>Buka <a href="https://simulator.sandbox.midtrans.com/v2/qris/index" target="_blank" rel="noopener noreferrer" className="underline">QRIS Simulator</a></li>
-                                                <li>Paste URL dan klik bayar</li>
-                                                <li>Halaman ini auto-refresh setelah terbayar</li>
-                                            </ol>
-                                        </div>
+                                        {isSandbox && (
+                                            <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800 text-left">
+                                                <p className="font-medium">Testing di simulator (Sandbox):</p>
+                                                <ol className="mt-1 list-inside list-decimal space-y-1 text-xs">
+                                                    <li>Klik <strong>Salin URL</strong> di atas</li>
+                                                    <li>Buka <a href="https://simulator.sandbox.midtrans.com/v2/qris/index" target="_blank" rel="noopener noreferrer" className="underline">QRIS Simulator</a></li>
+                                                    <li>Paste URL dan klik bayar</li>
+                                                    <li>Halaman ini auto-refresh setelah terbayar</li>
+                                                </ol>
+                                            </div>
+                                        )}
                                         <div className="flex items-center justify-center gap-2 text-sm text-gray-500">
                                             <Loader2 className="size-4 animate-spin" /> Menunggu pembayaran...
                                             <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={() => router.reload()}>
@@ -232,7 +243,13 @@ export default function OrderDetail({ order, pendingPayment }: {
                                             </div>
                                         </div>
                                         <div className="bg-[#f6f8f7] p-6 rounded-xl border border-dashed border-primary/40 text-center space-y-3">
-                                            <p className="text-sm font-medium text-gray-500">Nomor Virtual Account</p>
+                                            {billerCode && (
+                                                <div className="pb-2 border-b border-gray-200">
+                                                    <p className="text-xs font-medium text-gray-500">Kode Perusahaan (Biller Code)</p>
+                                                    <p className="text-xl font-bold tracking-widest text-[#1e3a8a]">{billerCode}</p>
+                                                </div>
+                                            )}
+                                            <p className="text-sm font-medium text-gray-500">{billerCode ? 'Kode Pembayaran (Bill Key)' : 'Nomor Virtual Account'}</p>
                                             <div className="flex flex-col md:flex-row items-center justify-center gap-4">
                                                 <span className="text-2xl md:text-3xl font-bold tracking-widest text-[#1e3a8a]">{vaNumber}</span>
                                                 <Button className="gap-2 bg-[#10b77f] hover:bg-[#059669]" onClick={() => copyToClipboard(vaNumber || '')}>
@@ -354,7 +371,7 @@ export default function OrderDetail({ order, pendingPayment }: {
                             )}
 
                             {/* Order Items (for non-unpaid) */}
-                            {order.payment_status !== 'unpaid' && (
+                            {!isAwaitingPayment && (
                                 <section className="bg-white rounded-xl shadow-sm border border-[#e7f3ef] overflow-hidden">
                                     <div className="p-6 border-b border-[#e7f3ef] flex items-center justify-between">
                                         <h2 className="font-bold text-lg text-[#1e3a8a]">Item Pesanan</h2>
@@ -450,7 +467,7 @@ export default function OrderDetail({ order, pendingPayment }: {
                             )}
 
                             {/* Cancel */}
-                            {order.payment_status === 'unpaid' && !isQris && !isVa && (
+                            {isAwaitingPayment && !isQris && !isVa && (
                                 <div className="text-center">
                                     <button onClick={() => { if (confirm('Yakin ingin membatalkan pesanan ini?')) router.post(`/customer/orders/${order.id}/cancel`); }}
                                         className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-500 hover:bg-red-50 rounded-lg transition-colors"
@@ -498,7 +515,7 @@ export default function OrderDetail({ order, pendingPayment }: {
                                         <Button onClick={() => router.reload()} className="w-full bg-[#10b77f] hover:bg-[#059669] font-bold py-3 shadow-lg">
                                             <RefreshCw className="size-4 mr-2" /> Cek Status Pembayaran
                                         </Button>
-                                        {order.payment_status === 'unpaid' && (
+                                        {isAwaitingPayment && (
                                             <Link href={`/customer/orders/${order.id}/payment`}>
                                                 <Button variant="outline" className="w-full border-gray-200 text-gray-700 font-semibold py-3">
                                                     Ubah Metode Pembayaran

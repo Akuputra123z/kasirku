@@ -1,6 +1,7 @@
 'use client';
 import { Icon } from '@iconify/react';
 import { Head, useForm, usePage } from '@inertiajs/react';
+import { Html5Qrcode } from 'html5-qrcode';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import Heading from '@/components/heading';
@@ -9,14 +10,29 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { parseQrisPayload } from '@/lib/qris';
 import type { Tenant } from '@/types/tenant';
 import type { ColorTheme, ThemePreset } from '@/types/theme';
 import { themePresets } from '@/types/theme';
 
-export default function StoreSettings() {
+interface QrisConfigProp {
+    payload: string;
+    merchant_name: string;
+    merchant_city: string;
+    preview_svg: string | null;
+}
+
+export default function StoreSettings({ qrisConfig }: { qrisConfig?: QrisConfigProp }) {
     const { tenant } = usePage().props as { tenant?: Tenant | null };
     const [logoPreview, setLogoPreview] = useState<string | null>(null);
     const currentTheme = (tenant?.color_theme ?? 'default') as ColorTheme;
+
+    const [qrisMerchantName, setQrisMerchantName] = useState(qrisConfig?.merchant_name ?? '');
+    const [qrisMerchantCity, setQrisMerchantCity] = useState(qrisConfig?.merchant_city ?? '');
+    const [qrisPreviewSvg, setQrisPreviewSvg] = useState<string | null>(qrisConfig?.preview_svg ?? null);
+    const [qrisParseError, setQrisParseError] = useState<string | null>(null);
+    const [qrisDecoding, setQrisDecoding] = useState(false);
+    const qrisFileInputRef = useRef<HTMLInputElement>(null);
 
     const [provinces, setProvinces] = useState<{ id: number; name: string }[]>([]);
     const [cities, setCities] = useState<{ id: number; name: string }[]>([]);
@@ -46,6 +62,7 @@ export default function StoreSettings() {
         rajaongkir_city_id: string;
         shipping_cost: number;
         store_description: string;
+        qris_static_payload: string;
         _method: 'PATCH';
     }>({
         name: tenant?.name ?? '',
@@ -80,6 +97,7 @@ export default function StoreSettings() {
         rajaongkir_city_id: (tenant as any)?.rajaongkir_city_id ?? '',
         shipping_cost: (tenant as any)?.shipping_cost ?? 0,
         store_description: (tenant as any)?.store_description ?? '',
+        qris_static_payload: qrisConfig?.payload ?? '',
         _method: 'PATCH',
     });
 
@@ -116,6 +134,90 @@ export default function StoreSettings() {
 
     const handleThemeChange = (presetId: string) => {
         setData('color_theme', presetId as ColorTheme);
+    };
+
+    const requestQrisPreview = useCallback(async (payload: string) => {
+        const trimmed = payload.trim();
+        if (!trimmed) {
+            setQrisMerchantName('');
+            setQrisMerchantCity('');
+            setQrisPreviewSvg(null);
+            setQrisParseError(null);
+            return;
+        }
+
+        try {
+            const parsed = parseQrisPayload(trimmed);
+            setQrisMerchantName(parsed.merchantName);
+            setQrisMerchantCity(parsed.merchantCity);
+            setQrisParseError(null);
+        } catch (err) {
+            setQrisMerchantName('');
+            setQrisMerchantCity('');
+            setQrisPreviewSvg(null);
+            setQrisParseError(err instanceof Error ? err.message : 'Kode QRIS tidak valid.');
+            return;
+        }
+
+        try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+            const res = await fetch('/settings/store/qris-preview', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({ payload: trimmed, amount: 10000 }),
+            });
+            const json = await res.json();
+            if (res.ok && json.valid) {
+                setQrisMerchantName(json.merchant_name ?? '');
+                setQrisMerchantCity(json.merchant_city ?? '');
+                setQrisPreviewSvg(json.svg ?? null);
+                setQrisParseError(null);
+            } else {
+                setQrisPreviewSvg(null);
+                setQrisParseError(json.message ?? 'Gagal memvalidasi QRIS.');
+            }
+        } catch {
+            // Client-side validation sudah lolos, preview bisa dicoba lagi saat simpan
+        }
+    }, []);
+
+    const handleQrisImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setQrisDecoding(true);
+        setQrisParseError(null);
+
+        const scanner = new Html5Qrcode('qris-file-decoder');
+        try {
+            const decodedText = await scanner.scanFile(file, false);
+            setData('qris_static_payload', decodedText);
+            await requestQrisPreview(decodedText);
+            toast.success('QRIS berhasil dibaca! Klik Save Changes untuk menyimpan.');
+        } catch {
+            setQrisParseError('QR Code tidak terbaca dari gambar. Pastikan gambar QRIS jelas & tidak terpotong, atau tempel kode QRIS secara manual.');
+            toast.error('Gagal membaca QR Code dari gambar.');
+        } finally {
+            try {
+                scanner.clear();
+            } catch {}
+            setQrisDecoding(false);
+            if (qrisFileInputRef.current) {
+                qrisFileInputRef.current.value = '';
+            }
+        }
+    };
+
+    const handleClearQris = () => {
+        setData('qris_static_payload', '');
+        setQrisMerchantName('');
+        setQrisMerchantCity('');
+        setQrisPreviewSvg(null);
+        setQrisParseError(null);
     };
 
     const fetchProvinces = useCallback(async () => {
@@ -337,6 +439,120 @@ export default function StoreSettings() {
                                 />
                                 <InputError message={errors.store_description} />
                             </div>
+                        </div>
+                    </div>
+
+                    <div className="border-t border-neutral-200 pt-6 dark:border-neutral-800">
+                        <div className="mb-2 flex items-center gap-2">
+                            <Icon
+                                icon="solar:qr-code-bold-duotone"
+                                className="size-5 text-emerald-600"
+                            />
+                            <Label className="text-[12px] font-bold tracking-widest text-neutral-500 uppercase">
+                                QRIS Statis Dinamis (POS Kasir — Gratis)
+                            </Label>
+                        </div>
+                        <p className="mb-4 text-xs text-neutral-500">
+                            Unggah gambar QRIS statis milik toko Anda (GoPay Merchant, BCA, BRI, Mandiri, Dana Bisnis, dll). Di halaman Kasir POS, nominal transaksi akan otomatis terisi ke dalam QRIS sehingga pembeli tidak perlu mengetik nominal manual.
+                        </p>
+
+                        <div id="qris-file-decoder" className="hidden" />
+
+                        <div className="grid gap-6 md:grid-cols-[1fr_auto]">
+                            <div className="space-y-4">
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <Label
+                                        htmlFor="qris_image_upload"
+                                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-[13px] font-bold text-white transition-opacity hover:opacity-90"
+                                    >
+                                        <Icon
+                                            icon="solar:upload-bold-duotone"
+                                            className="size-4"
+                                        />
+                                        {qrisDecoding ? 'Membaca QRIS...' : 'Upload Gambar QRIS'}
+                                    </Label>
+                                    <Input
+                                        ref={qrisFileInputRef}
+                                        id="qris_image_upload"
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        disabled={qrisDecoding}
+                                        onChange={handleQrisImageUpload}
+                                    />
+                                    {data.qris_static_payload && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={handleClearQris}
+                                            className="rounded-xl text-red-600 hover:bg-red-50 hover:text-red-700"
+                                        >
+                                            Hapus QRIS
+                                        </Button>
+                                    )}
+                                </div>
+
+                                {qrisMerchantName && !qrisParseError && (
+                                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+                                        <Icon icon="solar:verified-check-bold" className="size-4 shrink-0 text-emerald-600" />
+                                        <div>
+                                            <span className="font-bold">{qrisMerchantName}</span>
+                                            {qrisMerchantCity && (
+                                                <span className="ml-1.5 text-emerald-700/80 dark:text-emerald-300/80">
+                                                    ({qrisMerchantCity})
+                                                </span>
+                                            )}
+                                            <span className="ml-2 rounded-full bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold uppercase">
+                                                CRC16 Valid
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="qris_static_payload">
+                                        Kode String QRIS (otomatis terisi dari gambar atau tempel manual)
+                                    </Label>
+                                    <Textarea
+                                        id="qris_static_payload"
+                                        value={data.qris_static_payload}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setData('qris_static_payload', val);
+                                            requestQrisPreview(val);
+                                        }}
+                                        placeholder="00020101021126..."
+                                        rows={3}
+                                        className="font-mono text-xs"
+                                    />
+                                    {qrisParseError && (
+                                        <p className="text-xs font-medium text-red-600">{qrisParseError}</p>
+                                    )}
+                                    <InputError message={errors.qris_static_payload} />
+                                    <p className="text-[11px] font-medium text-neutral-400">
+                                        Dana masuk langsung ke rekening QRIS toko Anda. Kasir cukup memastikan notifikasi dana masuk di HP/soundbox lalu klik Konfirmasi Bayar.
+                                    </p>
+                                </div>
+                            </div>
+
+                            {qrisPreviewSvg && !qrisParseError && (
+                                <div className="flex flex-col items-center justify-center rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
+                                    <span className="mb-2 text-[10px] font-bold tracking-wider text-neutral-500 uppercase">
+                                        Preview QRIS (Rp 10.000)
+                                    </span>
+                                    <div className="rounded-xl bg-white p-3 shadow-sm">
+                                        <img
+                                            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrisPreviewSvg)}`}
+                                            alt="Preview QRIS Dinamis"
+                                            className="size-36 object-contain"
+                                        />
+                                    </div>
+                                    <span className="mt-2 max-w-[160px] truncate text-center text-[11px] font-bold text-neutral-700 dark:text-neutral-300">
+                                        {qrisMerchantName}
+                                    </span>
+                                </div>
+                            )}
                         </div>
                     </div>
 

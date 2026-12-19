@@ -1,0 +1,192 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Transaction;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class ReportController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $period = (string) $request->query('period', 'today');
+        [$start, $end] = $this->resolveDateRange($period, $request->query('start_date'), $request->query('end_date'));
+
+        $summaryRow = Transaction::where('status', 'completed')
+            ->whereBetween('created_at', [$start, $end])
+            ->selectRaw('
+                COUNT(*) as total_transactions,
+                COALESCE(SUM(subtotal_amount), 0) as total_subtotal,
+                COALESCE(SUM(tax_amount), 0) as total_tax,
+                COALESCE(SUM(discount_amount), 0) as total_discount,
+                COALESCE(SUM(total_amount), 0) as total_revenue,
+                COALESCE(AVG(total_amount), 0) as avg_transaction
+            ')
+            ->first();
+
+        $paymentBreakdown = Transaction::where('status', 'completed')
+            ->whereBetween('created_at', [$start, $end])
+            ->with('paymentMethod:id,name,type')
+            ->get(['id', 'payment_method_id', 'total_amount'])
+            ->groupBy(fn ($t) => $t->paymentMethod?->name ?? 'Lainnya')
+            ->map(fn ($group, $name) => [
+                'name' => $name,
+                'count' => $group->count(),
+                'total' => round((float) $group->sum('total_amount'), 2),
+            ])
+            ->sortByDesc('total')
+            ->values();
+
+        $topProducts = DB::table('transaction_details')
+            ->join('products', 'transaction_details.product_id', '=', 'products.id')
+            ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
+            ->where('transactions.tenant_id', tenant_id())
+            ->where('transactions.status', 'completed')
+            ->whereBetween('transactions.created_at', [$start, $end])
+            ->selectRaw('
+                products.id,
+                products.name,
+                SUM(transaction_details.quantity) as total_qty,
+                SUM(transaction_details.subtotal) as total_sales
+            ')
+            ->groupBy('products.id', 'products.name')
+            ->orderByDesc('total_sales')
+            ->limit(10)
+            ->get()
+            ->map(fn ($row) => [
+                'id' => (int) $row->id,
+                'name' => $row->name,
+                'total_qty' => (int) $row->total_qty,
+                'total_sales' => round((float) $row->total_sales, 2),
+            ])
+            ->values();
+
+        $daily = Transaction::where('status', 'completed')
+            ->whereBetween('created_at', [$start, $end])
+            ->selectRaw('
+                DATE(created_at) as date,
+                COUNT(*) as count,
+                COALESCE(SUM(total_amount), 0) as revenue
+            ')
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->orderByDesc('date')
+            ->limit(31)
+            ->get()
+            ->map(fn ($row) => [
+                'date' => (string) $row->date,
+                'count' => (int) $row->count,
+                'revenue' => round((float) $row->revenue, 2),
+            ])
+            ->values();
+
+        $chartSeries = $this->buildChartSeries($period, $start, $end, $daily);
+
+        return response()->json([
+            'period' => $period,
+            'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(),
+            'summary' => [
+                'total_transactions' => (int) ($summaryRow->total_transactions ?? 0),
+                'total_subtotal' => round((float) ($summaryRow->total_subtotal ?? 0), 2),
+                'total_tax' => round((float) ($summaryRow->total_tax ?? 0), 2),
+                'total_discount' => round((float) ($summaryRow->total_discount ?? 0), 2),
+                'total_revenue' => round((float) ($summaryRow->total_revenue ?? 0), 2),
+                'avg_transaction' => round((float) ($summaryRow->avg_transaction ?? 0), 2),
+            ],
+            'payment_breakdown' => $paymentBreakdown,
+            'top_products' => $topProducts,
+            'daily' => $daily,
+            'chart_series' => $chartSeries,
+        ]);
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, array{date: string, count: int, revenue: float}>  $daily
+     * @return array<int, array{key: string, label: string, full_label: string, count: int, revenue: float}>
+     */
+    private function buildChartSeries(string $period, CarbonInterface $start, CarbonInterface $end, $daily): array
+    {
+        if ($period === 'today' || $start->isSameDay($end)) {
+            $hourlyRows = Transaction::where('status', 'completed')
+                ->whereBetween('created_at', [$start, $end])
+                ->get(['created_at', 'total_amount'])
+                ->groupBy(fn ($t) => (int) $t->created_at->format('G'));
+
+            // 8 tiga-jaman (00-03, 03-06, ..., 21-24) agar grafik hari ini bersih & mudah dibaca
+            $buckets = [];
+            for ($h = 0; $h < 24; $h += 3) {
+                $count = 0;
+                $rev = 0.0;
+                for ($offset = 0; $offset < 3; $offset++) {
+                    $group = $hourlyRows->get($h + $offset);
+                    if ($group) {
+                        $count += $group->count();
+                        $rev += (float) $group->sum('total_amount');
+                    }
+                }
+                $from = str_pad((string) $h, 2, '0', STR_PAD_LEFT);
+                $to = str_pad((string) ($h + 3), 2, '0', STR_PAD_LEFT);
+                $buckets[] = [
+                    'key' => $from,
+                    'label' => $from.':00',
+                    'full_label' => "$from:00 – $to:00",
+                    'count' => $count,
+                    'revenue' => round($rev, 2),
+                ];
+            }
+
+            return $buckets;
+        }
+
+        $byDate = $daily->keyBy('date');
+        $series = [];
+        $cursor = $start->copy()->startOfDay();
+        $last = $end->copy()->startOfDay();
+
+        while ($cursor->lte($last) && count($series) < 31) {
+            $dateStr = $cursor->toDateString();
+            $row = $byDate->get($dateStr);
+            $series[] = [
+                'key' => $dateStr,
+                'label' => $cursor->format('d/m'),
+                'full_label' => $cursor->translatedFormat('D, d M Y'),
+                'count' => (int) ($row['count'] ?? 0),
+                'revenue' => round((float) ($row['revenue'] ?? 0), 2),
+            ];
+            $cursor = $cursor->addDay();
+        }
+
+        return $series;
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function resolveDateRange(string $period, mixed $startDate, mixed $endDate): array
+    {
+        if (is_string($startDate) && $startDate !== '' && is_string($endDate) && $endDate !== '') {
+            try {
+                $s = Carbon::parse($startDate)->startOfDay();
+                $e = Carbon::parse($endDate)->endOfDay();
+
+                return $s->lte($e) ? [$s, $e] : [$e->copy()->startOfDay(), $s->copy()->endOfDay()];
+            } catch (\Throwable) {
+                // Fallback ke preset period jika format tanggal tidak valid.
+            }
+        }
+
+        $now = now();
+
+        return match ($period) {
+            '7days' => [$now->copy()->subDays(6)->startOfDay(), $now->copy()->endOfDay()],
+            '30days' => [$now->copy()->subDays(29)->startOfDay(), $now->copy()->endOfDay()],
+            'month' => [$now->copy()->startOfMonth()->startOfDay(), $now->copy()->endOfDay()],
+            default => [$now->copy()->startOfDay(), $now->copy()->endOfDay()],
+        };
+    }
+}

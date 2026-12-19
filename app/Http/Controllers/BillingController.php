@@ -49,20 +49,14 @@ class BillingController extends Controller
             ->first();
 
         if ($pendingSubscription?->midtrans_order_id && $pendingSubscription->payment_method) {
-            $statusResponse = $this->midtrans->getTransactionStatus($pendingSubscription->midtrans_order_id);
+            $syncStatus = $this->billing->syncPendingSubscription($pendingSubscription);
 
-            if ($statusResponse) {
-                $transactionStatus = $statusResponse['transaction_status'] ?? '';
+            if ($syncStatus === 'paid') {
+                return redirect()->route('billing.success');
+            }
 
-                if ($transactionStatus === 'settlement' || ($transactionStatus === 'capture' && ($statusResponse['fraud_status'] ?? '') === 'accept')) {
-                    $this->billing->handlePaymentSuccess(
-                        $pendingSubscription->midtrans_order_id,
-                        $statusResponse['transaction_id'] ?? null,
-                        $statusResponse,
-                    );
-
-                    return redirect()->route('billing.success');
-                }
+            if (in_array($syncStatus, ['expired', 'cancelled'], true)) {
+                $pendingSubscription = null;
             }
         }
 

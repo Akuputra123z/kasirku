@@ -5,6 +5,7 @@ import 'providers/auth_provider.dart';
 import 'providers/pos_provider.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'screens/register_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/api_client.dart';
 import 'services/auth_checker.dart';
@@ -76,6 +77,7 @@ class _KasirkuAppState extends State<KasirkuApp> {
       routes: {
         '/home': (_) => const HomeShell(),
         '/login': (_) => const LoginScreen(),
+        '/register': (_) => const RegisterScreen(),
       },
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),

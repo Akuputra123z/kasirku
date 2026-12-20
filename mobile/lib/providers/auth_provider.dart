@@ -77,6 +77,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> register({
     required String serverUrl,
     required String storeName,
+    String? ownerName,
     required String email,
     required String password,
     bool rememberMe = true,
@@ -87,11 +88,13 @@ class AuthProvider extends ChangeNotifier {
     try {
       await api.setBaseUrl(serverUrl);
       final normalizedEmail = email.trim();
+      final trimmedOwner = ownerName?.trim() ?? '';
       final data = await api.post('/auth/register', data: {
         'store_name': storeName.trim(),
+        if (trimmedOwner.isNotEmpty) 'name': trimmedOwner,
         'email': normalizedEmail,
         'password': password,
-        'device_name': 'kasirku-flutter',
+        'device_name': 'mejakas-flutter',
       });
 
       await _persistSession(data, normalizedEmail, rememberMe);

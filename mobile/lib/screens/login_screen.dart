@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../widgets/login_animations.dart' show FadeSlideIn;
+import 'register_screen.dart';
 
 class _P {
   static const green = Color(0xFF1B1F3B); // Mejakas Navy
@@ -100,8 +101,11 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() => _isRegister = !_isRegister);
-    _form.currentState?.reset();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RegisterScreen(initialServerUrl: _server.text),
+      ),
+    );
   }
 
   void _showNotice(String message, {bool isError = false}) {

@@ -70,7 +70,7 @@ class CatalogController extends Controller
             ],
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
+            'image' => ['nullable', 'image', 'max:5120'],
         ]);
 
         $sku = trim((string) ($validated['sku'] ?? ''));
@@ -140,7 +140,7 @@ class CatalogController extends Controller
             ],
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
+            'image' => ['nullable', 'image', 'max:5120'],
             'remove_image' => ['nullable', 'boolean'],
         ]);
 

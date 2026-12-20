@@ -70,7 +70,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('/', [CatalogController::class, 'index'])->name('index');
 
             Route::post('products', [CatalogController::class, 'storeProduct'])->name('products.store');
-            Route::put('products/{product}', [CatalogController::class, 'updateProduct'])->name('products.update');
+            Route::match(['put', 'post'], 'products/{product}', [CatalogController::class, 'updateProduct'])->name('products.update');
             Route::delete('products/{product}', [CatalogController::class, 'destroyProduct'])->name('products.destroy');
 
             Route::post('categories', [CatalogController::class, 'storeCategory'])->name('categories.store');

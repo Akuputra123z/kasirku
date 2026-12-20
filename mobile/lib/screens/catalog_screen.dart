@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -234,7 +232,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
     bool isActive = (editing?.status ?? 'active') == 'active';
     bool saving = false;
     final imagePicker = ImagePicker();
-    XFile? pickedImage;
+    Uint8List? pickedImageBytes;
+    String? pickedImageName;
     bool removeImage = false;
 
     if (selectedCatId != null &&
@@ -271,25 +270,27 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 'status': isActive ? 'active' : 'inactive',
               };
               if (editing == null) {
-                if (pickedImage != null) {
+                if (pickedImageBytes != null) {
                   await api.postMultipart(
                     '/catalog/products',
                     fields: payload,
-                    filePath: pickedImage!.path,
+                    fileBytes: pickedImageBytes,
+                    fileName: pickedImageName,
                   );
                 } else {
                   await api.post('/catalog/products', data: payload);
                 }
               } else {
-                if (pickedImage != null || removeImage) {
+                if (pickedImageBytes != null || removeImage) {
                   await api.postMultipart(
                     '/catalog/products/${editing.id}',
                     fields: {
                       ...payload,
-                      '_method': 'PUT',
-                      if (removeImage) 'remove_image': '1',
+                      if (removeImage && pickedImageBytes == null)
+                        'remove_image': '1',
                     },
-                    filePath: pickedImage?.path,
+                    fileBytes: pickedImageBytes,
+                    fileName: pickedImageName,
                   );
                 } else {
                   await api.put(
@@ -321,8 +322,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 imageQuality: 85,
               );
               if (!ctx.mounted || file == null) return;
+              final bytes = await file.readAsBytes();
+              if (!ctx.mounted || bytes.isEmpty) return;
               setSheetState(() {
-                pickedImage = file;
+                pickedImageBytes = bytes;
+                pickedImageName =
+                    file.name.isNotEmpty ? file.name : 'product.jpg';
                 removeImage = false;
               });
             } catch (e) {
@@ -442,9 +447,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                         width: 72,
                                         height: 72,
                                         color: Colors.white,
-                                        child: pickedImage != null
-                                            ? Image.file(
-                                                File(pickedImage!.path),
+                                        child: pickedImageBytes != null
+                                            ? Image.memory(
+                                                pickedImageBytes!,
                                                 fit: BoxFit.cover,
                                               )
                                             : (!removeImage &&
@@ -533,7 +538,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                               ),
                                             ],
                                           ),
-                                          if (pickedImage != null ||
+                                          if (pickedImageBytes != null ||
                                               (!removeImage &&
                                                   editing?.imageUrl != null &&
                                                   editing!
@@ -541,7 +546,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                             const SizedBox(height: 4),
                                             GestureDetector(
                                               onTap: () => setSheetState(() {
-                                                pickedImage = null;
+                                                pickedImageBytes = null;
+                                                pickedImageName = null;
                                                 removeImage = true;
                                               }),
                                               child: const Text(

@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -32,13 +33,14 @@ class RegisterStoreController extends Controller
                 'google_registered' => ['nullable', 'boolean'],
             ])->validate();
 
-            $isGoogleRegistered = $validated['google_registered'] ?? false;
+            $isGoogleRegistered = (bool) ($validated['google_registered'] ?? false);
 
             $user = null;
+            $createdTenant = null;
 
-            DB::transaction(function () use ($validated, $isGoogleRegistered, &$user) {
-                $storeName = $validated['name'];
-                $slug = Str::slug($storeName);
+            DB::transaction(function () use ($validated, $isGoogleRegistered, &$user, &$createdTenant) {
+                $storeName = trim($validated['name']);
+                $slug = Str::slug($storeName) ?: 'toko';
                 $original = $slug;
                 $i = 1;
                 while (Tenant::where('slug', $slug)->exists()) {
@@ -49,11 +51,16 @@ class RegisterStoreController extends Controller
                     'name' => $storeName,
                     'slug' => $slug,
                 ]);
+                $createdTenant = $tenant;
 
-                $existingUser = User::where('email', $validated['email'])->first();
+                $email = strtolower(trim($validated['email']));
+                $existingUser = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
                 if ($existingUser) {
                     $user = $existingUser;
+                    if ($isGoogleRegistered && ! $user->email_verified_at) {
+                        $user->forceFill(['email_verified_at' => now()])->save();
+                    }
                     TenantUser::create([
                         'user_id' => $user->id,
                         'tenant_id' => $tenant->id,
@@ -61,8 +68,8 @@ class RegisterStoreController extends Controller
                     ]);
                 } else {
                     $user = User::create([
-                        'name' => $validated['name'],
-                        'email' => $validated['email'],
+                        'name' => $storeName,
+                        'email' => $email,
                         'password' => Hash::make($validated['password']),
                         'email_verified_at' => $isGoogleRegistered ? now() : null,
                     ]);
@@ -96,26 +103,40 @@ class RegisterStoreController extends Controller
 
                 app(BillingService::class)->applyTrial($tenant);
 
-                if (! $existingUser) {
-                    DB::afterCommit(fn () => $user->sendEmailVerificationNotification());
+                if (! $existingUser && ! $isGoogleRegistered) {
+                    DB::afterCommit(function () use ($user) {
+                        try {
+                            $user->sendEmailVerificationNotification();
+                        } catch (\Throwable $e) {
+                            Log::warning('Failed to send verification email after store registration', [
+                                'user_id' => $user->id,
+                                'message' => $e->getMessage(),
+                            ]);
+                        }
+                    });
                 }
             });
 
-            if ($isGoogleRegistered) {
-                return redirect('/login');
-            }
+            Auth::guard('web')->login($user, remember: true);
+            $request->session()->regenerate();
 
-            Auth::guard('web')->login($user);
-
-            $tenantUser = TenantUser::where('user_id', $user->id)
-                ->where('role', 'owner')
-                ->first();
-
-            if ($tenantUser) {
-                session(['tenant_id' => $tenantUser->tenant_id]);
+            if ($createdTenant) {
+                session(['tenant_id' => $createdTenant->id]);
             }
 
             $request->session()->save();
+
+            if ($isGoogleRegistered) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'status' => 'success',
+                        'message' => 'Toko berhasil dibuat! Selamat datang di Mejakas.',
+                        'redirect' => '/dashboard',
+                    ]);
+                }
+
+                return redirect('/dashboard');
+            }
 
             $message = 'Kode verifikasi telah dikirim ke email kamu.';
 

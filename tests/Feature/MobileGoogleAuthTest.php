@@ -76,3 +76,20 @@ it('redirects cleanly to login when web google callback has error or missing cod
         ->assertRedirect('/login')
         ->assertSessionHasErrors('email');
 });
+
+it('registers a new store with google_registered and logs directly into dashboard', function () {
+    $response = $this->post('/register/store', [
+        'name' => 'Toko Mejakas Google',
+        'email' => 'toko-google@mejakas.com',
+        'password' => 'password123',
+        'password_confirmation' => 'password123',
+        'google_registered' => true,
+    ]);
+
+    $response->assertRedirect('/dashboard');
+    $this->assertAuthenticated();
+
+    $user = User::where('email', 'toko-google@mejakas.com')->first();
+    expect($user)->not->toBeNull();
+    expect($user->email_verified_at)->not->toBeNull();
+});

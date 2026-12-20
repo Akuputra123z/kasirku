@@ -62,6 +62,18 @@ class SocialiteController extends Controller
         }
 
         if ($isRegistration) {
+            $existingUser = User::whereRaw('LOWER(email) = ?', [$email])->first();
+            if ($existingUser) {
+                if (! $existingUser->email_verified_at) {
+                    $existingUser->forceFill(['email_verified_at' => now()])->save();
+                }
+
+                Auth::login($existingUser, remember: true);
+                $request->session()->regenerate();
+
+                return redirect()->intended(config('fortify.home', '/dashboard'));
+            }
+
             session()->put('google_register', [
                 'name' => $googleUser->getName(),
                 'email' => $email,

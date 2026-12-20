@@ -8,12 +8,12 @@ import '../providers/auth_provider.dart';
 import '../widgets/login_animations.dart' show FadeSlideIn;
 
 class _P {
-  static const green = Color(0xFF0E4A3A);
-  static const saffron = Color(0xFFF2A33A);
-  static const ink = Color(0xFF12241E);
-  static const paper = Color(0xFFF6F1E7);
-  static const border = Color(0xFFE3E6E4);
-  static const muted = Color(0xFF6B7A74);
+  static const green = Color(0xFF1B1F3B); // Mejakas Navy
+  static const saffron = Color(0xFFF5B83D); // Mejakas Amber
+  static const ink = Color(0xFF1E1B4B); // Mejakas Ink
+  static const paper = Color(0xFFFBFAF7); // Mejakas Paper
+  static const border = Color(0xFFE4E6EE);
+  static const muted = Color(0xFF646A82);
   static const danger = Color(0xFFDC2626);
 }
 
@@ -146,6 +146,24 @@ class _LoginScreenState extends State<LoginScreen>
         }
       }
       TextInput.finishAutofillContext();
+    } catch (e) {
+      if (mounted) {
+        _showNotice(e.toString(), isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    try {
+      await context.read<AuthProvider>().loginWithGoogle(
+            serverUrl: _server.text,
+            rememberMe: _remember,
+          );
     } catch (e) {
       if (mounted) {
         _showNotice(e.toString(), isError: true);
@@ -566,10 +584,7 @@ class _LoginScreenState extends State<LoginScreen>
               children: [
                 _Social(
                   label: 'Masuk dengan Google',
-                  onTap: widget.onGoogle ??
-                      () => _showNotice(
-                            'Login Google akan segera tersedia di versi mobile.',
-                          ),
+                  onTap: widget.onGoogle ?? _handleGoogleSignIn,
                   child: const Text(
                     'G',
                     style: TextStyle(
@@ -775,8 +790,8 @@ class _ScenePainter extends CustomPainter {
     }
 
     // Bukit
-    _hill(canvas, size, h * 0.62, 1.2, 0.6, 0.04, const Color(0xFFBFE0D2));
-    _hill(canvas, size, h * 0.72, 1.8, 2.0, 0.035, const Color(0xFF8CC7AD));
+    _hill(canvas, size, h * 0.62, 1.2, 0.6, 0.04, const Color(0xFFD5DAEC));
+    _hill(canvas, size, h * 0.72, 1.8, 2.0, 0.035, const Color(0xFFB3BCD9));
 
     // Deretan toko
     final y0 = h * 0.87;

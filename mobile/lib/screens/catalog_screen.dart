@@ -94,9 +94,9 @@ class CatalogScreen extends StatefulWidget {
 }
 
 class _CatalogScreenState extends State<CatalogScreen> {
-  static const _ink = Color(0xFF12241E);
-  static const _forest = Color(0xFF0E4A3A);
-  static const _paper = Color(0xFFF8F7F4);
+  static const _ink = AppColors.ink;
+  static const _forest = AppColors.navy;
+  static const _paper = AppColors.paper;
 
   late int _tab = widget.initialTab;
   bool _loading = true;
@@ -306,7 +306,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     : 'Produk berhasil diperbarui.',
               );
             } catch (e) {
-              setSheetState(() => saving = false);
+              if (ctx.mounted) setSheetState(() => saving = false);
               _toast(e.toString(), isError: true);
             }
           }
@@ -861,13 +861,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
       ),
     );
 
-    nameCtrl.dispose();
-    priceCtrl.dispose();
-    costCtrl.dispose();
-    stockCtrl.dispose();
-    skuCtrl.dispose();
-    barcodeCtrl.dispose();
-    descCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 500), () {
+      nameCtrl.dispose();
+      priceCtrl.dispose();
+      costCtrl.dispose();
+      stockCtrl.dispose();
+      skuCtrl.dispose();
+      barcodeCtrl.dispose();
+      descCtrl.dispose();
+    });
   }
 
   Future<void> _openTaxonomyForm({
@@ -910,7 +912,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     : '$label berhasil diperbarui.',
               );
             } catch (e) {
-              setSheetState(() => saving = false);
+              if (ctx.mounted) setSheetState(() => saving = false);
               _toast(e.toString(), isError: true);
             }
           }
@@ -1038,8 +1040,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
       ),
     );
 
-    nameCtrl.dispose();
-    descCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 500), () {
+      nameCtrl.dispose();
+      descCtrl.dispose();
+    });
   }
 
   Future<void> _confirmDeleteProduct(_CatalogProduct product) async {
@@ -1631,7 +1635,7 @@ class _SegmentBtn extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected
-                      ? const Color(0xFF12241E)
+                      ? AppColors.ink
                       : AppColors.slate500,
                 ),
               ),
@@ -1642,7 +1646,7 @@ class _SegmentBtn extends StatelessWidget {
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                   color: selected
-                      ? const Color(0xFF0E4A3A)
+                      ? AppColors.navy
                       : AppColors.slate400,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
@@ -1667,7 +1671,7 @@ class _FieldLabel extends StatelessWidget {
           style: const TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF12241E),
+            color: AppColors.ink,
           ),
         ),
       );
@@ -1698,7 +1702,7 @@ class _EmptyState extends StatelessWidget {
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF12241E),
+            color: AppColors.ink,
           ),
         ),
         const SizedBox(height: 6),

@@ -4,16 +4,23 @@ import 'package:flutter/material.dart';
 abstract final class AppColors {
   static const brandName = 'Mejakas';
 
-  static const orange = Color(0xFFFF6600);
-  static const orangeHover = Color(0xFFE65C00);
-  static const orangeSoft = Color(0xFFFFF8F3);
-  static const orangeBorder = Color(0xFFFFE4D1);
-  static const navy = Color(0xFF131B2E);
+  // Official Mejakas brand palette (disinkronkan dengan logo & splash screen)
+  static const navy = Color(0xFF1B1F3B);
+  static const ink = Color(0xFF1E1B4B);
+  static const amber = Color(0xFFF5B83D);
+  static const amberDeep = Color(0xFFD99B26);
+  static const paper = Color(0xFFFBFAF7);
+
+  // Token aksen utama (dipakai oleh tombol utama, badge, dan tab aktif)
+  static const orange = navy;
+  static const orangeHover = ink;
+  static const orangeSoft = Color(0xFFFFF8E7);
+  static const orangeBorder = Color(0xFFF5D88E);
   static const border = Color(0xFFEAEAEA);
-  static const green = Color(0xFF006E2D);
+  static const green = Color(0xFF059669);
   static const greenSoft = Color(0xFFE8F8EE);
-  static const headerTop = Color(0xFF1E293B);
-  static const headerBottom = Color(0xFF0F172A);
+  static const headerTop = navy;
+  static const headerBottom = Color(0xFF131730);
 
   static const slate900 = Color(0xFF0F172A);
   static const slate800 = Color(0xFF1E293B);
@@ -35,8 +42,9 @@ abstract final class AppTheme {
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.orange,
-        primary: AppColors.orange,
+        seedColor: AppColors.navy,
+        primary: AppColors.navy,
+        secondary: AppColors.amber,
         brightness: Brightness.light,
       ),
       scaffoldBackgroundColor: Colors.white,

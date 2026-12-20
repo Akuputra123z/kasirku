@@ -79,7 +79,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
         ],
       ),
     );
-    textCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 500), textCtrl.dispose);
 
     if (result != null && result.isNotEmpty) {
       await _returnCode(result);

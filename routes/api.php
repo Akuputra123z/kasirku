@@ -13,6 +13,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login'])
         ->middleware('throttle:10,1')
         ->name('auth.login');
+    Route::get('auth/google-config', [AuthController::class, 'googleConfig'])
+        ->middleware('throttle:30,1')
+        ->name('auth.google-config');
+    Route::post('auth/google', [AuthController::class, 'googleLogin'])
+        ->middleware('throttle:10,1')
+        ->name('auth.google');
     Route::post('auth/register', [AuthController::class, 'register'])
         ->middleware('throttle:10,10')
         ->name('auth.register');

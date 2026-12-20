@@ -137,7 +137,7 @@ class _MenuGroupSheetContent extends StatelessWidget {
       _MenuTileData(
         icon: Icons.inventory_2_rounded,
         label: 'Kelola Produk',
-        iconColor: const Color(0xFF0E4A3A),
+        iconColor: AppColors.navy,
         bgColor: AppColors.greenSoft,
         onTap: () => _openCatalog(context),
       ),

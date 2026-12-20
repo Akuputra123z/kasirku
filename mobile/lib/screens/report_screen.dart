@@ -321,7 +321,7 @@ class _SummaryHeroCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E4A3A),
+        color: AppColors.navy,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -334,7 +334,7 @@ class _SummaryHeroCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFFB7D6CC),
+                  color: Color(0xFFCBD5E1),
                   letterSpacing: 0.7,
                 ),
               ),
@@ -344,7 +344,7 @@ class _SummaryHeroCard extends StatelessWidget {
                   dateRange,
                   style: const TextStyle(
                     fontSize: 11,
-                    color: Color(0xFFA3C7BC),
+                    color: Color(0xFF94A3B8),
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -413,7 +413,7 @@ class _HeroMetric extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 10.5,
-                color: Color(0xFFB7D6CC),
+                color: Color(0xFFCBD5E1),
               ),
             ),
           ],
@@ -455,9 +455,9 @@ class _RevenueChartCard extends StatefulWidget {
 }
 
 class _RevenueChartCardState extends State<_RevenueChartCard> {
-  static const _ink = Color(0xFF12241E);
-  static const _forest = Color(0xFF0E4A3A);
-  static const _paper = Color(0xFFF8F7F4);
+  static const _ink = AppColors.ink;
+  static const _forest = AppColors.navy;
+  static const _paper = AppColors.paper;
 
   bool _isLineMode = false;
   int? _selectedIndex;
@@ -747,7 +747,7 @@ class _ChartModeBtn extends StatelessWidget {
             icon,
             size: 16,
             color: selected
-                ? const Color(0xFF0E4A3A)
+                ? AppColors.navy
                 : AppColors.slate400,
           ),
         ),
@@ -822,7 +822,7 @@ class _RevenueChartPainter extends CustomPainter {
               ? const Color(0xFFE5E7EB)
               : isSelected
                   ? AppColors.orange
-                  : const Color(0xFF0E4A3A).withValues(alpha: 0.78);
+                  : AppColors.navy.withValues(alpha: 0.82);
         canvas.drawRRect(rect, paint);
       }
     } else {
@@ -854,8 +854,8 @@ class _RevenueChartPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              const Color(0xFF0E4A3A).withValues(alpha: 0.2),
-              const Color(0xFF0E4A3A).withValues(alpha: 0.01),
+              AppColors.navy.withValues(alpha: 0.2),
+              AppColors.navy.withValues(alpha: 0.01),
             ],
           ).createShader(Rect.fromLTWH(0, topPad, chartW, chartH)),
       );
@@ -863,7 +863,7 @@ class _RevenueChartPainter extends CustomPainter {
       canvas.drawPath(
         linePath,
         Paint()
-          ..color = const Color(0xFF0E4A3A)
+          ..color = AppColors.navy
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.4
           ..strokeCap = StrokeCap.round,

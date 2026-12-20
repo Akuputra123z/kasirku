@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
@@ -94,6 +95,64 @@ class AuthProvider extends ChangeNotifier {
       });
 
       await _persistSession(data, normalizedEmail, rememberMe);
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> loginWithGoogle({
+    required String serverUrl,
+    bool rememberMe = true,
+  }) async {
+    loading = true;
+    notifyListeners();
+
+    try {
+      await api.setBaseUrl(serverUrl);
+
+      String? serverClientId = const String.fromEnvironment(
+        'GOOGLE_WEB_CLIENT_ID',
+      );
+      if (serverClientId.isEmpty) {
+        final cfg = await api.get('/auth/google-config');
+        if (cfg['enabled'] != true ||
+            cfg['client_id'] == null ||
+            (cfg['client_id'] as String).isEmpty) {
+          throw ApiException('Login Google belum diaktifkan di server.');
+        }
+        serverClientId = cfg['client_id'] as String;
+      }
+
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: serverClientId,
+      );
+
+      try {
+        await googleSignIn.signOut();
+      } catch (_) {}
+
+      final account = await googleSignIn.signIn();
+      if (account == null) {
+        return false; // Dibatalkan oleh pengguna
+      }
+
+      final googleAuth = await account.authentication;
+      final idToken = googleAuth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw ApiException(
+          'Token Google tidak diterima. Pastikan Android OAuth Client ID & SHA-1 sudah terdaftar di Google Cloud Console.',
+        );
+      }
+
+      final data = await api.post('/auth/google', data: {
+        'id_token': idToken,
+        'device_name': 'mejakas-google-flutter',
+      });
+
+      await _persistSession(data, account.email, rememberMe);
+      return true;
     } finally {
       loading = false;
       notifyListeners();

@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -57,7 +58,98 @@ class AuthController extends Controller
         app()->instance('current.tenant', $tenant);
         config()->set('permission.cache.key', 'spatie.permission.cache.'.$tenant->id);
 
-        $deviceName = $validated['device_name'] ?? 'kasirku-mobile';
+        $deviceName = $validated['device_name'] ?? 'mejakas-mobile';
+        $token = $user->createToken($deviceName)->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user' => $this->formatUser($user, $tenantUser->role),
+            'permissions' => $user->getAllPermissions()->pluck('name')->values(),
+            'store' => $this->formatStore($tenant),
+        ]);
+    }
+
+    public function googleConfig(): JsonResponse
+    {
+        $clientId = trim((string) config('services.google.client_id', ''));
+
+        return response()->json([
+            'enabled' => $clientId !== '',
+            'client_id' => $clientId !== '' ? $clientId : null,
+        ]);
+    }
+
+    public function googleLogin(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id_token' => ['required', 'string'],
+            'device_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $expectedClientId = trim((string) config('services.google.client_id', ''));
+        if ($expectedClientId === '') {
+            return response()->json([
+                'message' => 'Login Google belum dikonfigurasi di server.',
+            ], 503);
+        }
+
+        try {
+            $tokenInfo = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
+                'id_token' => $validated['id_token'],
+            ]);
+        } catch (\Throwable) {
+            return response()->json([
+                'message' => 'Gagal memverifikasi token Google. Coba lagi.',
+            ], 502);
+        }
+
+        if (! $tokenInfo->ok()) {
+            return response()->json([
+                'message' => 'Token Google tidak valid atau sudah kedaluwarsa.',
+            ], 401);
+        }
+
+        $payload = $tokenInfo->json();
+        $aud = (string) ($payload['aud'] ?? '');
+        $email = strtolower(trim((string) ($payload['email'] ?? '')));
+        $emailVerified = filter_var($payload['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if ($aud !== $expectedClientId || $email === '' || ! $emailVerified) {
+            return response()->json([
+                'message' => 'Verifikasi akun Google gagal. Pastikan Client ID sudah sesuai.',
+            ], 401);
+        }
+
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if (! $user) {
+            return response()->json([
+                'message' => 'Email Google ini belum terdaftar. Silakan daftar toko terlebih dahulu.',
+            ], 404);
+        }
+
+        $tenantUser = TenantUser::where('user_id', $user->id)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $tenantUser) {
+            return response()->json([
+                'message' => 'Akun ini tidak terdaftar sebagai staf/pemilik toko aktif.',
+            ], 403);
+        }
+
+        $tenant = Tenant::find($tenantUser->tenant_id);
+
+        if (! $tenant || $tenant->subscription_status !== 'active') {
+            return response()->json([
+                'message' => 'Toko sedang tidak aktif atau disuspend.',
+            ], 403);
+        }
+
+        app()->instance('current.tenant', $tenant);
+        config()->set('permission.cache.key', 'spatie.permission.cache.'.$tenant->id);
+
+        $deviceName = $validated['device_name'] ?? 'mejakas-google-mobile';
         $token = $user->createToken($deviceName)->plainTextToken;
 
         return response()->json([

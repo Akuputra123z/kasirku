@@ -41,6 +41,7 @@ abstract final class AppTheme {
   static ThemeData get light {
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: 'PlusJakartaSans',
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.navy,
         primary: AppColors.navy,

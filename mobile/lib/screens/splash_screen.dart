@@ -10,6 +10,7 @@ const _ink = Color(0xFF1E1B4B);
 const _bg = Color(0xFFFBFAF7);
 
 const _wordStyle = TextStyle(
+  fontFamily: 'PlusJakartaSans',
   fontWeight: FontWeight.w800,
   fontSize: 42,
   letterSpacing: -1.68,

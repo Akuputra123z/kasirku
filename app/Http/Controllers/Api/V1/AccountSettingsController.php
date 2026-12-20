@@ -84,7 +84,7 @@ class AccountSettingsController extends Controller
             'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'receipt_footer' => ['sometimes', 'nullable', 'string', 'max:200'],
             'paper_size' => ['sometimes', 'integer', Rule::in([58, 80])],
-            'logo' => ['sometimes', 'nullable', 'image', 'max:2048'],
+            'logo' => ['sometimes', 'nullable', 'image', 'max:4096'],
             'remove_logo' => ['sometimes', 'boolean'],
         ]);
 

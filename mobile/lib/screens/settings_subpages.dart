@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -537,7 +535,8 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
   late final TextEditingController _addressCtrl;
   late final TextEditingController _phoneCtrl;
 
-  String? _pickedLogoPath;
+  Uint8List? _pickedLogoBytes;
+  String? _pickedLogoName;
   bool _removeLogo = false;
   bool _saving = false;
   bool _qrisBusy = false;
@@ -570,8 +569,15 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
         imageQuality: 85,
       );
       if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      if (bytes.isEmpty) {
+        _showSettingsToast(context, 'File gambar kosong.', isError: true);
+        return;
+      }
       setState(() {
-        _pickedLogoPath = picked.path;
+        _pickedLogoBytes = bytes;
+        _pickedLogoName = picked.name.isNotEmpty ? picked.name : 'logo.jpg';
         _removeLogo = false;
       });
     } catch (e) {
@@ -588,16 +594,17 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
       final pos = context.read<PosProvider>();
 
       final Map<String, dynamic> res;
-      if (_pickedLogoPath != null || _removeLogo) {
+      if (_pickedLogoBytes != null || _removeLogo) {
         res = await auth.api.postMultipart(
           '/store/profile',
           fields: {
             'name': _nameCtrl.text.trim(),
             'address': _addressCtrl.text.trim(),
             'phone': _phoneCtrl.text.trim(),
-            if (_removeLogo && _pickedLogoPath == null) 'remove_logo': '1',
+            if (_removeLogo && _pickedLogoBytes == null) 'remove_logo': '1',
           },
-          filePath: _pickedLogoPath,
+          fileBytes: _pickedLogoBytes,
+          fileName: _pickedLogoName,
           fileField: 'logo',
         );
       } else {
@@ -716,7 +723,7 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
     final store = pos.store ?? auth.store;
     final existingLogoUrl = _removeLogo ? null : store?.logoUrl;
     final hasAnyLogo =
-        _pickedLogoPath != null ||
+        _pickedLogoBytes != null ||
         (existingLogoUrl != null && existingLogoUrl.isNotEmpty);
 
     return _SettingsPageScaffold(
@@ -786,7 +793,8 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
                                     onPressed: _saving
                                         ? null
                                         : () => setState(() {
-                                              _pickedLogoPath = null;
+                                              _pickedLogoBytes = null;
+                                              _pickedLogoName = null;
                                               _removeLogo = true;
                                             }),
                                     style: TextButton.styleFrom(
@@ -980,9 +988,9 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
   }
 
   Widget _buildLogoPreview(String? existingLogoUrl) {
-    if (_pickedLogoPath != null && !kIsWeb) {
-      return Image.file(
-        File(_pickedLogoPath!),
+    if (_pickedLogoBytes != null) {
+      return Image.memory(
+        _pickedLogoBytes!,
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => _logoPlaceholder(),
       );

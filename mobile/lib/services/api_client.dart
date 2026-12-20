@@ -145,6 +145,8 @@ class ApiClient {
     String path, {
     required Map<String, dynamic> fields,
     String? filePath,
+    Uint8List? fileBytes,
+    String? fileName,
     String fileField = 'image',
   }) async {
     try {
@@ -154,14 +156,25 @@ class ApiClient {
           map[key] = value;
         }
       });
-      if (filePath != null && filePath.isNotEmpty) {
-        map[fileField] = await MultipartFile.fromFile(filePath);
+      if (fileBytes != null && fileBytes.isNotEmpty) {
+        final safeName = (fileName != null && fileName.contains('.'))
+            ? fileName
+            : 'upload.jpg';
+        map[fileField] = MultipartFile.fromBytes(
+          fileBytes,
+          filename: safeName,
+        );
+      } else if (filePath != null && filePath.isNotEmpty) {
+        map[fileField] = await MultipartFile.fromFile(
+          filePath,
+          filename: fileName,
+        );
       }
 
       final res = await _dio.post<Map<String, dynamic>>(
         path,
         data: FormData.fromMap(map),
-        options: Options(contentType: 'multipart/form-data'),
+        options: Options(contentType: Headers.multipartFormDataContentType),
       );
       return res.data ?? <String, dynamic>{};
     } on DioException catch (e) {

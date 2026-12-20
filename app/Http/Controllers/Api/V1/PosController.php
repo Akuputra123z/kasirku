@@ -38,7 +38,8 @@ class PosController extends Controller
 
         $products = Product::with(['category:id,name', 'variants:id,product_id,name,sku,additional_price,stock'])
             ->where('status', 'active')
-            ->orderBy('name')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get()
             ->map(fn (Product $p) => [
                 'id' => $p->id,

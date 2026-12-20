@@ -66,3 +66,13 @@ it('rejects google id_token with mismatched audience or unregistered email', fun
         'id_token' => 'unknown-user',
     ])->assertStatus(404);
 });
+
+it('redirects cleanly to login when web google callback has error or missing code', function () {
+    $this->get('/auth/google/callback?error=access_denied')
+        ->assertRedirect('/login')
+        ->assertSessionHasErrors('email');
+
+    $this->get('/auth/google/callback')
+        ->assertRedirect('/login')
+        ->assertSessionHasErrors('email');
+});

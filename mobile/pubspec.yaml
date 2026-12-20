@@ -22,6 +22,7 @@ dependencies:
   google_sign_in: ^6.2.2
   print_bluetooth_thermal: ^1.1.4
   esc_pos_utils_plus: ^2.0.4
+  image: ^4.3.0
 
 dev_dependencies:
   flutter_test:

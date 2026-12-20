@@ -2,7 +2,9 @@
 
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 it('updates user profile, password, and store receipt settings via mobile api', function () {
@@ -53,4 +55,27 @@ it('updates user profile, password, and store receipt settings via mobile api', 
         ->assertJsonPath('store.name', 'Mejakas Coffee')
         ->assertJsonPath('store.receipt_footer', 'Sampai jumpa kembali!')
         ->assertJsonPath('store.paper_size', 80);
+
+    // 4. Upload & hapus logo toko via multipart POST
+    Storage::fake('public');
+    $logo = UploadedFile::fake()->image('store-logo.png', 200, 200);
+
+    $uploadRes = $this->post('/api/v1/store/profile', [
+        'name' => 'Mejakas Coffee',
+        'logo' => $logo,
+    ])->assertOk();
+
+    $tenant->refresh();
+    expect($tenant->logo)->not->toBeNull();
+    Storage::disk('public')->assertExists($tenant->logo);
+    expect($uploadRes->json('store.logo_url'))->not->toBeNull();
+
+    $oldLogo = $tenant->logo;
+    $this->post('/api/v1/store/profile', [
+        'remove_logo' => '1',
+    ])->assertOk()
+        ->assertJsonPath('store.logo_url', null);
+
+    expect($tenant->fresh()->logo)->toBeNull();
+    Storage::disk('public')->assertMissing($oldLogo);
 });

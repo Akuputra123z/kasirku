@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
@@ -150,6 +152,50 @@ class ReceiptPrinterService {
     }
   }
 
+  Future<List<int>> _buildLogoBytes(
+    Generator generator,
+    StoreInfo store,
+  ) async {
+    final url = store.logoUrl;
+    if (url == null || url.isEmpty) return const <int>[];
+
+    try {
+      final res = await Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+          responseType: ResponseType.bytes,
+        ),
+      ).get<List<int>>(url);
+
+      final raw = res.data;
+      if (raw == null || raw.isEmpty) return const <int>[];
+
+      final decoded = img.decodeImage(Uint8List.fromList(raw));
+      if (decoded == null) return const <int>[];
+
+      final targetWidth = store.paperSize >= 80 ? 220 : 160;
+      final resized = decoded.width > targetWidth
+          ? img.copyResize(decoded, width: targetWidth)
+          : decoded;
+
+      // Composite onto white background so transparent PNGs print cleanly.
+      final flattened = img.Image(
+        width: resized.width,
+        height: resized.height,
+      );
+      img.fill(flattened, color: img.ColorRgb8(255, 255, 255));
+      img.compositeImage(flattened, resized);
+
+      return <int>[
+        ...generator.imageRaster(flattened, align: PosAlign.center),
+        ...generator.feed(1),
+      ];
+    } catch (_) {
+      return const <int>[];
+    }
+  }
+
   Future<void> printReceipt({
     required StoreInfo store,
     required TransactionItem transaction,
@@ -163,6 +209,7 @@ class ReceiptPrinterService {
     final bytes = <int>[];
 
     bytes.addAll(generator.reset());
+    bytes.addAll(await _buildLogoBytes(generator, store));
     bytes.addAll(
       generator.text(
         store.name.toUpperCase(),
@@ -324,8 +371,10 @@ class ReceiptPrinterService {
     final paperSize =
         store.paperSize >= 80 ? PaperSize.mm80 : PaperSize.mm58;
     final generator = Generator(paperSize, profile);
+    final logoBytes = await _buildLogoBytes(generator, store);
     final bytes = <int>[
       ...generator.reset(),
+      ...logoBytes,
       ...generator.text(
         store.name.toUpperCase(),
         styles: const PosStyles(align: PosAlign.center, bold: true),

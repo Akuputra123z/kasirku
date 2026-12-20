@@ -40,7 +40,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::put('account/profile', [AccountSettingsController::class, 'updateProfile'])->name('account.profile.update');
         Route::put('account/password', [AccountSettingsController::class, 'updatePassword'])->name('account.password.update');
-        Route::put('store/profile', [AccountSettingsController::class, 'updateStore'])->name('store.profile.update');
+        Route::match(['put', 'post'], 'store/profile', [AccountSettingsController::class, 'updateStore'])->name('store.profile.update');
 
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');

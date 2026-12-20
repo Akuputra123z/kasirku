@@ -1,0 +1,1615 @@
+import 'dart:io';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/models.dart';
+import '../providers/auth_provider.dart';
+import '../providers/pos_provider.dart';
+import '../services/receipt_printer_service.dart';
+import '../theme/app_theme.dart';
+import 'scanner_screen.dart';
+
+const String kNotifTxKey = 'mejakas_notif_tx';
+const String kNotifLowStockKey = 'mejakas_notif_low_stock';
+const String kNotifSoundKey = 'mejakas_notif_sound';
+
+void _showSettingsToast(
+  BuildContext context,
+  String message, {
+  bool isError = false,
+}) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: isError ? AppColors.danger : AppColors.navy,
+      ),
+    );
+}
+
+InputDecoration _pageInputDecoration(String label, {String? hint, Widget? suffix}) {
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    suffixIcon: suffix,
+    filled: true,
+    fillColor: AppColors.paper,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: AppColors.border),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: AppColors.border),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
+    ),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+  );
+}
+
+class _SettingsPageScaffold extends StatelessWidget {
+  final String title;
+  final Widget body;
+
+  const _SettingsPageScaffold({
+    required this.title,
+    required this.body,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.paper,
+      appBar: AppBar(
+        backgroundColor: AppColors.paper,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        foregroundColor: AppColors.ink,
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink,
+          ),
+        ),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: AppColors.border),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: body,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const _SettingsCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(18),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _FieldSectionTitle extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+
+  const _FieldSectionTitle({required this.title, this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 3),
+          Text(
+            subtitle!,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.slate500,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PrimarySaveButton extends StatelessWidget {
+  final String label;
+  final bool loading;
+  final VoidCallback onPressed;
+
+  const _PrimarySaveButton({
+    required this.label,
+    required this.loading,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 48,
+      width: double.infinity,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.navy,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: loading ? null : onPressed,
+        child: loading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1A. FULL PAGE: PROFIL AKUN
+// ═════════════════════════════════════════════════════════════════════════════
+class ProfileSettingsPage extends StatefulWidget {
+  const ProfileSettingsPage({super.key});
+
+  @override
+  State<ProfileSettingsPage> createState() => _ProfileSettingsPageState();
+}
+
+class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _emailCtrl;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = context.read<AuthProvider>().user;
+    _nameCtrl = TextEditingController(text: user?.name ?? '');
+    _emailCtrl = TextEditingController(text: user?.email ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    try {
+      final auth = context.read<AuthProvider>();
+      final res = await auth.api.put(
+        '/account/profile',
+        data: {
+          'name': _nameCtrl.text.trim(),
+          'email': _emailCtrl.text.trim(),
+        },
+      );
+      if (res['user'] is Map<String, dynamic>) {
+        auth.updateUser(
+          UserProfile.fromJson(res['user'] as Map<String, dynamic>),
+        );
+      }
+      if (!mounted) return;
+      _showSettingsToast(
+        context,
+        res['message'] as String? ?? 'Profil berhasil diperbarui.',
+      );
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showSettingsToast(context, e.toString(), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthProvider>().user;
+    final initial = (user?.name.isNotEmpty == true ? user!.name[0] : 'M')
+        .toUpperCase();
+
+    return _SettingsPageScaffold(
+      title: 'Profil Akun',
+      body: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SettingsCard(
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: AppColors.navy,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.amber,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user?.name ?? '-',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          (user?.storeRole ?? 'staff').toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                            color: AppColors.slate500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _SettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _FieldSectionTitle(
+                    title: 'Informasi Akun',
+                    subtitle: 'Nama dan email digunakan untuk masuk ke Mejakas',
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: _pageInputDecoration('Nama Lengkap'),
+                    validator: (v) => (v == null || v.trim().length < 2)
+                        ? 'Nama minimal 2 karakter'
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: _pageInputDecoration('Email'),
+                    validator: (v) => (v == null || !v.contains('@'))
+                        ? 'Format email tidak valid'
+                        : null,
+                  ),
+                  const SizedBox(height: 20),
+                  _PrimarySaveButton(
+                    label: 'Simpan Perubahan',
+                    loading: _saving,
+                    onPressed: _save,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1B. FULL PAGE: UBAH KATA SANDI
+// ═════════════════════════════════════════════════════════════════════════════
+class PasswordSettingsPage extends StatefulWidget {
+  const PasswordSettingsPage({super.key});
+
+  @override
+  State<PasswordSettingsPage> createState() => _PasswordSettingsPageState();
+}
+
+class _PasswordSettingsPageState extends State<PasswordSettingsPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _currentCtrl = TextEditingController();
+  final _newCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _obscureCurrent = true;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _currentCtrl.dispose();
+    _newCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    try {
+      final auth = context.read<AuthProvider>();
+      final res = await auth.api.put(
+        '/account/password',
+        data: {
+          'current_password': _currentCtrl.text,
+          'password': _newCtrl.text,
+          'password_confirmation': _confirmCtrl.text,
+        },
+      );
+      if (!mounted) return;
+      _showSettingsToast(
+        context,
+        res['message'] as String? ?? 'Kata sandi berhasil diperbarui.',
+      );
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showSettingsToast(context, e.toString(), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsPageScaffold(
+      title: 'Ubah Kata Sandi',
+      body: Form(
+        key: _formKey,
+        child: _SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _FieldSectionTitle(
+                title: 'Keamanan Akun',
+                subtitle: 'Gunakan minimal 8 karakter dengan kombinasi huruf & angka',
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _currentCtrl,
+                obscureText: _obscureCurrent,
+                decoration: _pageInputDecoration(
+                  'Kata Sandi Saat Ini',
+                  suffix: IconButton(
+                    icon: Icon(
+                      _obscureCurrent
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 19,
+                      color: AppColors.slate500,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureCurrent = !_obscureCurrent),
+                  ),
+                ),
+                validator: (v) => (v == null || v.isEmpty)
+                    ? 'Kata sandi saat ini wajib diisi'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _newCtrl,
+                obscureText: _obscureNew,
+                decoration: _pageInputDecoration(
+                  'Kata Sandi Baru',
+                  suffix: IconButton(
+                    icon: Icon(
+                      _obscureNew
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 19,
+                      color: AppColors.slate500,
+                    ),
+                    onPressed: () => setState(() => _obscureNew = !_obscureNew),
+                  ),
+                ),
+                validator: (v) => (v == null || v.length < 8)
+                    ? 'Kata sandi baru minimal 8 karakter'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _confirmCtrl,
+                obscureText: _obscureConfirm,
+                decoration: _pageInputDecoration(
+                  'Konfirmasi Kata Sandi Baru',
+                  suffix: IconButton(
+                    icon: Icon(
+                      _obscureConfirm
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 19,
+                      color: AppColors.slate500,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureConfirm = !_obscureConfirm),
+                  ),
+                ),
+                validator: (v) => (v != _newCtrl.text)
+                    ? 'Konfirmasi kata sandi tidak cocok'
+                    : null,
+              ),
+              const SizedBox(height: 20),
+              _PrimarySaveButton(
+                label: 'Perbarui Kata Sandi',
+                loading: _saving,
+                onPressed: _save,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 2A. FULL PAGE: PROFIL TOKO + UPLOAD LOGO + QRIS
+// ═════════════════════════════════════════════════════════════════════════════
+class StoreProfileSettingsPage extends StatefulWidget {
+  const StoreProfileSettingsPage({super.key});
+
+  @override
+  State<StoreProfileSettingsPage> createState() =>
+      _StoreProfileSettingsPageState();
+}
+
+class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _picker = ImagePicker();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _addressCtrl;
+  late final TextEditingController _phoneCtrl;
+
+  String? _pickedLogoPath;
+  bool _removeLogo = false;
+  bool _saving = false;
+  bool _qrisBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final pos = context.read<PosProvider>();
+    final auth = context.read<AuthProvider>();
+    final store = pos.store ?? auth.store;
+    _nameCtrl = TextEditingController(text: store?.name ?? '');
+    _addressCtrl = TextEditingController(text: store?.address ?? '');
+    _phoneCtrl = TextEditingController(text: store?.phone ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _addressCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickLogo() async {
+    try {
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _pickedLogoPath = picked.path;
+        _removeLogo = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showSettingsToast(context, 'Gagal memilih gambar: $e', isError: true);
+    }
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    try {
+      final auth = context.read<AuthProvider>();
+      final pos = context.read<PosProvider>();
+
+      final Map<String, dynamic> res;
+      if (_pickedLogoPath != null || _removeLogo) {
+        res = await auth.api.postMultipart(
+          '/store/profile',
+          fields: {
+            'name': _nameCtrl.text.trim(),
+            'address': _addressCtrl.text.trim(),
+            'phone': _phoneCtrl.text.trim(),
+            if (_removeLogo && _pickedLogoPath == null) 'remove_logo': '1',
+          },
+          filePath: _pickedLogoPath,
+          fileField: 'logo',
+        );
+      } else {
+        res = await auth.api.put(
+          '/store/profile',
+          data: {
+            'name': _nameCtrl.text.trim(),
+            'address': _addressCtrl.text.trim(),
+            'phone': _phoneCtrl.text.trim(),
+          },
+        );
+      }
+
+      if (res['store'] is Map<String, dynamic>) {
+        final updated = StoreInfo.fromJson(res['store'] as Map<String, dynamic>);
+        auth.updateStore(updated);
+        pos.setStore(updated);
+      }
+      if (!mounted) return;
+      _showSettingsToast(
+        context,
+        res['message'] as String? ?? 'Profil toko berhasil disimpan.',
+      );
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showSettingsToast(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _configureQrisViaCamera() async {
+    final scanned = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const ScannerScreen(
+          title: 'Scan QRIS Statis Toko',
+          subtitle: 'Scan kertas/gambar QRIS statis milik toko Anda',
+        ),
+      ),
+    );
+    if (scanned == null || !mounted) return;
+    await _saveQrisPayload(scanned);
+  }
+
+  Future<void> _configureQrisManual() async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tempel Kode QRIS Statis'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: '00020101021126...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Simpan QRIS'),
+          ),
+        ],
+      ),
+    );
+    final payload = ctrl.text;
+    Future<void>.delayed(const Duration(milliseconds: 500), ctrl.dispose);
+    if (ok == true && mounted) {
+      await _saveQrisPayload(payload);
+    }
+  }
+
+  Future<void> _saveQrisPayload(String payload) async {
+    if (payload.trim().isEmpty) return;
+    setState(() => _qrisBusy = true);
+    try {
+      final auth = context.read<AuthProvider>();
+      final pos = context.read<PosProvider>();
+      final res = await auth.api.post(
+        '/store/qris',
+        data: {'qris_static_payload': payload.trim()},
+      );
+      final currentStore = pos.store ?? auth.store;
+      if (currentStore != null) {
+        final updated = currentStore.copyWith(
+          qrisConfigured: res['qris_configured'] == true,
+          qrisMerchantName: res['qris_merchant_name'] as String?,
+          qrisMerchantCity: res['qris_merchant_city'] as String?,
+        );
+        auth.updateStore(updated);
+        pos.setStore(updated);
+      }
+      if (!mounted) return;
+      _showSettingsToast(
+        context,
+        res['message'] as String? ?? 'QRIS berhasil disimpan!',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSettingsToast(context, e.toString(), isError: true);
+    } finally {
+      if (mounted) setState(() => _qrisBusy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pos = context.watch<PosProvider>();
+    final auth = context.watch<AuthProvider>();
+    final store = pos.store ?? auth.store;
+    final existingLogoUrl = _removeLogo ? null : store?.logoUrl;
+    final hasAnyLogo =
+        _pickedLogoPath != null ||
+        (existingLogoUrl != null && existingLogoUrl.isNotEmpty);
+
+    return _SettingsPageScaffold(
+      title: 'Profil Toko',
+      body: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Logo Toko Card ──────────────────────────────────────────────
+            _SettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _FieldSectionTitle(
+                    title: 'Logo Toko',
+                    subtitle: 'Tampil pada struk digital dan struk thermal',
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Container(
+                        width: 78,
+                        height: 78,
+                        decoration: BoxDecoration(
+                          color: AppColors.paper,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: _buildLogoPreview(existingLogoUrl),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: _saving ? null : _pickLogo,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.navy,
+                                    side: const BorderSide(
+                                      color: AppColors.border,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.upload_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    hasAnyLogo ? 'Ganti Logo' : 'Upload Logo',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (hasAnyLogo)
+                                  TextButton(
+                                    onPressed: _saving
+                                        ? null
+                                        : () => setState(() {
+                                              _pickedLogoPath = null;
+                                              _removeLogo = true;
+                                            }),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.danger,
+                                    ),
+                                    child: const Text(
+                                      'Hapus',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Format PNG/JPG, disarankan rasio 1:1 (maks. 2 MB)',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.slate500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // ── Identitas Toko Card ─────────────────────────────────────────
+            _SettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _FieldSectionTitle(
+                    title: 'Identitas Toko',
+                    subtitle: 'Ditampilkan di header struk dan halaman kasir',
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: _pageInputDecoration('Nama Toko'),
+                    validator: (v) => (v == null || v.trim().length < 2)
+                        ? 'Nama toko minimal 2 karakter'
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _addressCtrl,
+                    maxLines: 2,
+                    decoration: _pageInputDecoration('Alamat Toko'),
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: _pageInputDecoration('No. Telepon / WhatsApp'),
+                  ),
+                  const SizedBox(height: 20),
+                  _PrimarySaveButton(
+                    label: 'Simpan Profil Toko',
+                    loading: _saving,
+                    onPressed: _save,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // ── QRIS Statis Card ────────────────────────────────────────────
+            _SettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.qr_code_2_rounded,
+                        size: 20,
+                        color: AppColors.navy,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'QRIS Statis Toko',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (store?.qrisConfigured ?? false)
+                              ? AppColors.greenSoft
+                              : AppColors.orangeSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          (store?.qrisConfigured ?? false)
+                              ? 'Aktif'
+                              : 'Belum diatur',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: (store?.qrisConfigured ?? false)
+                                ? AppColors.green
+                                : AppColors.amberDeep,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (store?.qrisMerchantName != null &&
+                      store!.qrisMerchantName!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '${store.qrisMerchantName}${store.qrisMerchantCity?.isNotEmpty == true ? ' · ${store.qrisMerchantCity}' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _qrisBusy ? null : _configureQrisViaCamera,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.navy,
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.qr_code_scanner_rounded,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Scan QRIS',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _qrisBusy ? null : _configureQrisManual,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.navy,
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          icon: const Icon(Icons.paste_rounded, size: 16),
+                          label: const Text(
+                            'Tempel Kode',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLogoPreview(String? existingLogoUrl) {
+    if (_pickedLogoPath != null && !kIsWeb) {
+      return Image.file(
+        File(_pickedLogoPath!),
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _logoPlaceholder(),
+      );
+    }
+    if (existingLogoUrl != null && existingLogoUrl.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: existingLogoUrl,
+        fit: BoxFit.cover,
+        placeholder: (_, __) => const Center(
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+        errorWidget: (_, __, ___) => _logoPlaceholder(),
+      );
+    }
+    return _logoPlaceholder();
+  }
+
+  Widget _logoPlaceholder() {
+    return const Center(
+      child: Icon(
+        Icons.storefront_outlined,
+        size: 30,
+        color: AppColors.slate400,
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 2B. FULL PAGE: STRUK & PRINTER THERMAL (WITH LIVE RECEIPT PREVIEW)
+// ═════════════════════════════════════════════════════════════════════════════
+class ReceiptSettingsPage extends StatefulWidget {
+  const ReceiptSettingsPage({super.key});
+
+  @override
+  State<ReceiptSettingsPage> createState() => _ReceiptSettingsPageState();
+}
+
+class _ReceiptSettingsPageState extends State<ReceiptSettingsPage> {
+  final _printer = ReceiptPrinterService();
+  late final TextEditingController _footerCtrl;
+  late int _paperSize;
+  String? _savedPrinterName;
+  bool _saving = false;
+  bool _printerBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final pos = context.read<PosProvider>();
+    final auth = context.read<AuthProvider>();
+    final store = pos.store ?? auth.store;
+    _paperSize = store?.paperSize ?? 58;
+    _footerCtrl = TextEditingController(
+      text: store?.receiptFooter ?? 'TERIMA KASIH',
+    );
+    _footerCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _loadPrinter();
+  }
+
+  Future<void> _loadPrinter() async {
+    final name = await _printer.getSavedPrinterName();
+    if (mounted) setState(() => _savedPrinterName = name);
+  }
+
+  @override
+  void dispose() {
+    _footerCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final auth = context.read<AuthProvider>();
+      final pos = context.read<PosProvider>();
+      final res = await auth.api.put(
+        '/store/profile',
+        data: {
+          'paper_size': _paperSize,
+          'receipt_footer': _footerCtrl.text.trim(),
+        },
+      );
+      if (res['store'] is Map<String, dynamic>) {
+        final updated = StoreInfo.fromJson(res['store'] as Map<String, dynamic>);
+        auth.updateStore(updated);
+        pos.setStore(updated);
+      }
+      if (!mounted) return;
+      _showSettingsToast(context, 'Pengaturan struk berhasil disimpan.');
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showSettingsToast(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _selectBluetoothPrinter() async {
+    if (_printerBusy) return;
+    setState(() => _printerBusy = true);
+    try {
+      final devices = await _printer.getPairedPrinters();
+      if (!mounted) return;
+      setState(() => _printerBusy = false);
+
+      if (devices.isEmpty) {
+        _showSettingsToast(
+          context,
+          'Tidak ada printer Bluetooth ter-pair. Pair printer dulu di Pengaturan Bluetooth HP.',
+          isError: true,
+        );
+        return;
+      }
+
+      await showModalBottomSheet<void>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Pilih Printer Bluetooth',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              ...devices.map(
+                (d) => ListTile(
+                  leading: const Icon(Icons.print_rounded),
+                  title: Text(d.name),
+                  subtitle: Text(d.macAdress),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    setState(() => _printerBusy = true);
+                    try {
+                      final ok = await _printer.connectAndSave(d);
+                      if (mounted) {
+                        setState(() {
+                          _printerBusy = false;
+                          if (ok) _savedPrinterName = d.name;
+                        });
+                        _showSettingsToast(
+                          context,
+                          ok
+                              ? 'Printer "${d.name}" terhubung dan disimpan.'
+                              : 'Gagal terhubung ke printer "${d.name}".',
+                          isError: !ok,
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        setState(() => _printerBusy = false);
+                        _showSettingsToast(context, e.toString(), isError: true);
+                      }
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _printerBusy = false);
+        _showSettingsToast(context, e.toString(), isError: true);
+      }
+    }
+  }
+
+  Future<void> _testPrint() async {
+    final pos = context.read<PosProvider>();
+    final auth = context.read<AuthProvider>();
+    final baseStore = pos.store ?? auth.store;
+    if (baseStore == null) {
+      _showSettingsToast(context, 'Data toko belum dimuat.', isError: true);
+      return;
+    }
+    final storeForTest = StoreInfo(
+      id: baseStore.id,
+      slug: baseStore.slug,
+      name: baseStore.name,
+      address: baseStore.address,
+      phone: baseStore.phone,
+      logoUrl: baseStore.logoUrl,
+      receiptFooter: _footerCtrl.text.trim().isNotEmpty
+          ? _footerCtrl.text.trim()
+          : baseStore.receiptFooter,
+      paperSize: _paperSize,
+      qrisConfigured: baseStore.qrisConfigured,
+      qrisMerchantName: baseStore.qrisMerchantName,
+      qrisMerchantCity: baseStore.qrisMerchantCity,
+    );
+    try {
+      await _printer.printTest(storeForTest);
+      if (mounted) {
+        _showSettingsToast(context, 'Tes cetak berhasil dikirim ke printer.');
+      }
+    } catch (e) {
+      if (mounted) {
+        _showSettingsToast(context, e.toString(), isError: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pos = context.watch<PosProvider>();
+    final auth = context.watch<AuthProvider>();
+    final store = pos.store ?? auth.store;
+
+    return _SettingsPageScaffold(
+      title: 'Struk & Printer',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── Live Mini Preview Struk ───────────────────────────────────────
+          _SettingsCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'PREVIEW STRUK',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                      color: AppColors.slate500,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: _paperSize == 80 ? 290 : 235,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      if (store?.logoUrl != null &&
+                          store!.logoUrl!.isNotEmpty) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: CachedNetworkImage(
+                            imageUrl: store.logoUrl!,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.contain,
+                            errorWidget: (_, __, ___) =>
+                                const SizedBox.shrink(),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Text(
+                        (store?.name ?? 'MEJAKAS').toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      if (store != null && store.address.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          store.address,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.slate600,
+                          ),
+                        ),
+                      ],
+                      if (store != null && store.phone.isNotEmpty) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          'Telp: ${store.phone}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.slate600,
+                          ),
+                        ),
+                      ],
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Divider(height: 1, color: AppColors.slate300),
+                      ),
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '1x Kopi Susu',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          Text(
+                            'Rp 18.000',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Divider(height: 1, color: AppColors.slate300),
+                      ),
+                      Text(
+                        _footerCtrl.text.trim().isNotEmpty
+                            ? _footerCtrl.text.trim()
+                            : 'TERIMA KASIH',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // ── Pengaturan Kertas & Footer ────────────────────────────────────
+          _SettingsCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _FieldSectionTitle(
+                  title: 'Format Struk',
+                  subtitle: 'Sesuaikan lebar kertas thermal dan pesan bawah struk',
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Ukuran Kertas Thermal',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [58, 80].map((size) {
+                    final selected = _paperSize == size;
+                    return Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: size == 58 ? 10 : 0),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => setState(() => _paperSize = size),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: BoxDecoration(
+                              color: selected ? AppColors.navy : AppColors.paper,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.navy
+                                    : AppColors.border,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '$size mm',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: selected ? Colors.white : AppColors.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _footerCtrl,
+                  maxLines: 2,
+                  decoration: _pageInputDecoration(
+                    'Pesan Footer Struk',
+                    hint: 'Contoh: Terima kasih telah berbelanja!',
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _PrimarySaveButton(
+                  label: 'Simpan Pengaturan Struk',
+                  loading: _saving,
+                  onPressed: _save,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // ── Printer Bluetooth Thermal ─────────────────────────────────────
+          _SettingsCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _FieldSectionTitle(
+                  title: 'Printer Bluetooth Thermal',
+                  subtitle: 'Hubungkan printer ESC/POS 58mm atau 80mm',
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.print_outlined,
+                        size: 20,
+                        color: AppColors.navy,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _savedPrinterName ?? 'Printer belum dipilih',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _printerBusy ? null : _selectBluetoothPrinter,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.navy,
+                          side: const BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: Text(
+                          _printerBusy ? 'Mencari...' : 'Pilih Printer',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed:
+                            _savedPrinterName == null ? null : _testPrint,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.navy,
+                          side: const BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'Tes Cetak',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 3. FULL PAGE: PREFERENSI → NOTIFIKASI
+// ═════════════════════════════════════════════════════════════════════════════
+class NotificationSettingsPage extends StatefulWidget {
+  const NotificationSettingsPage({super.key});
+
+  @override
+  State<NotificationSettingsPage> createState() =>
+      _NotificationSettingsPageState();
+}
+
+class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
+  bool _notifTx = true;
+  bool _notifLowStock = true;
+  bool _notifSound = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _notifTx = prefs.getBool(kNotifTxKey) ?? true;
+      _notifLowStock = prefs.getBool(kNotifLowStockKey) ?? true;
+      _notifSound = prefs.getBool(kNotifSoundKey) ?? true;
+    });
+  }
+
+  Future<void> _set(String key, bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(key, value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsPageScaffold(
+      title: 'Notifikasi',
+      body: _SettingsCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Column(
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: AppColors.navy,
+              title: const Text(
+                'Notifikasi Transaksi Baru',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+              subtitle: const Text(
+                'Tampilkan pemberitahuan saat transaksi selesai',
+                style: TextStyle(fontSize: 12, color: AppColors.slate500),
+              ),
+              value: _notifTx,
+              onChanged: (v) {
+                setState(() => _notifTx = v);
+                _set(kNotifTxKey, v);
+              },
+            ),
+            const Divider(height: 1, color: AppColors.border),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: AppColors.navy,
+              title: const Text(
+                'Peringatan Stok Menipis',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+              subtitle: const Text(
+                'Tandai produk dengan sisa stok ≤ 5 di beranda',
+                style: TextStyle(fontSize: 12, color: AppColors.slate500),
+              ),
+              value: _notifLowStock,
+              onChanged: (v) {
+                setState(() => _notifLowStock = v);
+                _set(kNotifLowStockKey, v);
+              },
+            ),
+            const Divider(height: 1, color: AppColors.border),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: AppColors.navy,
+              title: const Text(
+                'Suara Scan & Kasir',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+              subtitle: const Text(
+                'Bunyi konfirmasi saat barcode berhasil dipindai',
+                style: TextStyle(fontSize: 12, color: AppColors.slate500),
+              ),
+              value: _notifSound,
+              onChanged: (v) {
+                setState(() => _notifSound = v);
+                _set(kNotifSoundKey, v);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

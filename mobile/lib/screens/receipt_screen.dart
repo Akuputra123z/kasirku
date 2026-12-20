@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
@@ -303,33 +304,68 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                                   bottom: BorderSide(color: AppColors.border),
                                 ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  Text(
-                                    store?.name ?? AppColors.brandName,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.navy,
-                                    ),
-                                  ),
-                                  if (store != null &&
-                                      (store.address.isNotEmpty ||
-                                          store.phone.isNotEmpty)) ...[
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      [
-                                        if (store.address.isNotEmpty)
-                                          store.address,
-                                        if (store.phone.isNotEmpty) store.phone,
-                                      ].join(' • '),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.slate500,
+                                  if (store?.logoUrl != null &&
+                                      store!.logoUrl!.isNotEmpty) ...[
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.paper,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                        ),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: CachedNetworkImage(
+                                        imageUrl: store.logoUrl!,
+                                        fit: BoxFit.cover,
+                                        errorWidget: (_, __, ___) =>
+                                            const Icon(
+                                              Icons.storefront_outlined,
+                                              size: 20,
+                                              color: AppColors.slate400,
+                                            ),
                                       ),
                                     ),
+                                    const SizedBox(width: 12),
                                   ],
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          store?.name ?? AppColors.brandName,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.navy,
+                                          ),
+                                        ),
+                                        if (store != null &&
+                                            (store.address.isNotEmpty ||
+                                                store.phone.isNotEmpty)) ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            [
+                                              if (store.address.isNotEmpty)
+                                                store.address,
+                                              if (store.phone.isNotEmpty)
+                                                store.phone,
+                                            ].join(' • '),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.slate500,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),

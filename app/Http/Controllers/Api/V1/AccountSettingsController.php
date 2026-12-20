@@ -84,6 +84,8 @@ class AccountSettingsController extends Controller
             'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'receipt_footer' => ['sometimes', 'nullable', 'string', 'max:200'],
             'paper_size' => ['sometimes', 'integer', Rule::in([58, 80])],
+            'logo' => ['sometimes', 'nullable', 'image', 'max:2048'],
+            'remove_logo' => ['sometimes', 'boolean'],
         ]);
 
         $settings = is_array($tenant->settings) ? $tenant->settings : [];
@@ -95,10 +97,24 @@ class AccountSettingsController extends Controller
             $settings['printing']['paper_size'] = (int) $validated['paper_size'];
         }
 
+        $logoPath = $tenant->logo;
+        if ($request->hasFile('logo')) {
+            if ($logoPath) {
+                Storage::disk('public')->delete($logoPath);
+            }
+            $logoPath = $request->file('logo')->store('logos/'.$tenant->id, 'public');
+        } elseif ($request->boolean('remove_logo')) {
+            if ($logoPath) {
+                Storage::disk('public')->delete($logoPath);
+            }
+            $logoPath = null;
+        }
+
         $tenant->update([
             'name' => array_key_exists('name', $validated) ? trim($validated['name']) : $tenant->name,
             'address' => array_key_exists('address', $validated) ? trim((string) ($validated['address'] ?? '')) : $tenant->address,
             'phone' => array_key_exists('phone', $validated) ? trim((string) ($validated['phone'] ?? '')) : $tenant->phone,
+            'logo' => $logoPath,
             'settings' => $settings,
         ]);
 

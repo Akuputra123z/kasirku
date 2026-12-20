@@ -294,6 +294,11 @@ class AuthProvider extends ChangeNotifier {
         .toList();
   }
 
+  void updateUser(UserProfile updated) {
+    user = updated;
+    notifyListeners();
+  }
+
   void updateStore(StoreInfo updated) {
     store = updated;
     notifyListeners();

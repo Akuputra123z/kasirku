@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccountSettingsController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\DashboardController;
@@ -36,6 +37,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('sync-state', SyncStateController::class)->name('sync-state');
+
+        Route::put('account/profile', [AccountSettingsController::class, 'updateProfile'])->name('account.profile.update');
+        Route::put('account/password', [AccountSettingsController::class, 'updatePassword'])->name('account.password.update');
+        Route::put('store/profile', [AccountSettingsController::class, 'updateStore'])->name('store.profile.update');
 
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');

@@ -8,10 +8,12 @@ use App\Models\Shift;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
+use App\Notifications\PasswordResetOtpNotification;
 use App\Services\BillingService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -346,6 +348,113 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Kode OTP baru telah dikirim ke email Anda.',
+        ]);
+    }
+
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $cooldownKey = 'mobile-pwd-reset-send:'.$email;
+
+        if (RateLimiter::tooManyAttempts($cooldownKey, 1)) {
+            $seconds = RateLimiter::availableIn($cooldownKey);
+
+            return response()->json([
+                'message' => "Tunggu {$seconds} detik sebelum meminta kode OTP baru.",
+            ], 429);
+        }
+
+        RateLimiter::hit($cooldownKey, 60);
+
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if ($user) {
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            Cache::put(
+                'mobile_pwd_reset:'.$email,
+                [
+                    'code_hash' => Hash::make($code),
+                    'user_id' => $user->id,
+                ],
+                now()->addMinutes(10),
+            );
+
+            try {
+                $user->notify(new PasswordResetOtpNotification($code));
+            } catch (\Throwable $e) {
+                Log::warning('Failed to send mobile password reset OTP email', [
+                    'user_id' => $user->id,
+                    'message' => $e->getMessage(),
+                ]);
+
+                return response()->json([
+                    'message' => 'Gagal mengirim email OTP. Silakan coba lagi sebentar.',
+                ], 502);
+            }
+        }
+
+        return response()->json([
+            'message' => 'Jika email terdaftar, kode OTP 6 digit telah dikirim ke email Anda.',
+        ]);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+            'code' => ['required', 'string', 'size:6'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $attemptKey = 'mobile-pwd-reset-verify:'.$email;
+
+        if (RateLimiter::tooManyAttempts($attemptKey, 5)) {
+            $seconds = RateLimiter::availableIn($attemptKey);
+
+            return response()->json([
+                'message' => "Terlalu banyak percobaan kode OTP salah. Coba lagi dalam {$seconds} detik.",
+            ], 429);
+        }
+
+        $cached = Cache::get('mobile_pwd_reset:'.$email);
+
+        if (
+            ! is_array($cached) ||
+            empty($cached['code_hash']) ||
+            ! Hash::check(trim($validated['code']), (string) $cached['code_hash'])
+        ) {
+            RateLimiter::hit($attemptKey, 600);
+
+            return response()->json([
+                'message' => 'Kode OTP tidak valid atau sudah kedaluwarsa.',
+            ], 422);
+        }
+
+        $user = User::find($cached['user_id'] ?? null);
+        if (! $user) {
+            return response()->json([
+                'message' => 'Akun tidak ditemukan.',
+            ], 404);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'email_verified_at' => $user->email_verified_at ?? now(),
+        ])->save();
+
+        // Revoke existing API tokens for security after password reset.
+        $user->tokens()->delete();
+
+        Cache::forget('mobile_pwd_reset:'.$email);
+        RateLimiter::clear($attemptKey);
+
+        return response()->json([
+            'message' => 'Kata sandi berhasil direset. Silakan masuk dengan kata sandi baru Anda.',
         ]);
     }
 

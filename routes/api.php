@@ -32,6 +32,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('auth/resend-otp', [AuthController::class, 'resendOtp'])
         ->middleware('throttle:5,5')
         ->name('auth.resend-otp');
+    Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])
+        ->middleware('throttle:5,5')
+        ->name('auth.forgot-password');
+    Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])
+        ->middleware('throttle:10,5')
+        ->name('auth.reset-password');
 
     Route::middleware(['auth:sanctum', 'tenant.from-user', 'tenant.active'])->group(function () {
         Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');

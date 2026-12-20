@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../widgets/login_animations.dart' show FadeSlideIn;
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 class _P {
@@ -177,32 +178,39 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  void _openForgotPassword() {
+  Future<void> _openForgotPassword() async {
     if (widget.onForgotPassword != null) {
       widget.onForgotPassword!();
       return;
     }
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Lupa Kata Sandi?',
-          style: TextStyle(fontWeight: FontWeight.w700, color: _P.ink),
+    final result = await Navigator.of(context).push<Map<String, String>>(
+      MaterialPageRoute<Map<String, String>>(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _email.text.trim(),
         ),
-        content: Text(
-          'Untuk mereset kata sandi, buka halaman Lupa Kata Sandi di web ${_server.text}/forgot-password atau hubungi pemilik toko Anda.',
-          style: const TextStyle(fontSize: 14, color: _P.muted),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            style: FilledButton.styleFrom(backgroundColor: _P.green),
-            child: const Text('Mengerti'),
-          ),
-        ],
       ),
     );
+    if (!mounted || result == null) return;
+    final resetEmail = result['email'];
+    final message = result['message'];
+    if (resetEmail != null && resetEmail.isNotEmpty) {
+      _email.text = resetEmail;
+    }
+    _pass.clear();
+    if (message != null && message.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            backgroundColor: _P.green,
+          ),
+        );
+    }
   }
 
   void _openServerConfigSheet() {

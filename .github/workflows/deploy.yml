@@ -45,6 +45,7 @@ jobs:
         run: |
           cat << 'EOF' > .env
           APP_NAME=Mejakas
+          VITE_APP_NAME=Mejakas
           APP_ENV=production
           APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           APP_DEBUG=false

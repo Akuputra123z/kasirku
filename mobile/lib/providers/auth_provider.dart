@@ -129,7 +129,8 @@ class AuthProvider extends ChangeNotifier {
 
       final googleSignIn = GoogleSignIn(
         scopes: const ['email', 'profile'],
-        serverClientId: serverClientId,
+        clientId: kIsWeb ? serverClientId : null,
+        serverClientId: kIsWeb ? null : serverClientId,
       );
 
       try {
@@ -143,15 +144,19 @@ class AuthProvider extends ChangeNotifier {
 
       final googleAuth = await account.authentication;
       final idToken = googleAuth.idToken;
-      if (idToken == null || idToken.isEmpty) {
+      final accessToken = googleAuth.accessToken;
+      if ((idToken == null || idToken.isEmpty) &&
+          (accessToken == null || accessToken.isEmpty)) {
         throw ApiException(
-          'Token Google tidak diterima. Pastikan Android OAuth Client ID & SHA-1 sudah terdaftar di Google Cloud Console.',
+          'Token Google tidak diterima. Pastikan OAuth Client ID sudah terdaftar di Google Cloud Console.',
         );
       }
 
       final data = await api.post('/auth/google', data: {
-        'id_token': idToken,
-        'device_name': 'mejakas-google-flutter',
+        if (idToken != null && idToken.isNotEmpty) 'id_token': idToken,
+        if (accessToken != null && accessToken.isNotEmpty)
+          'access_token': accessToken,
+        'device_name': kIsWeb ? 'mejakas-google-web' : 'mejakas-google-flutter',
       });
 
       await _persistSession(data, account.email, rememberMe);

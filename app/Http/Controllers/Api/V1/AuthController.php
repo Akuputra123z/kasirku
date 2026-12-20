@@ -82,7 +82,8 @@ class AuthController extends Controller
     public function googleLogin(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'id_token' => ['required', 'string'],
+            'id_token' => ['nullable', 'string', 'required_without:access_token'],
+            'access_token' => ['nullable', 'string', 'required_without:id_token'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -93,26 +94,59 @@ class AuthController extends Controller
             ], 503);
         }
 
+        $email = '';
+        $emailVerified = false;
+        $aud = '';
+
         try {
-            $tokenInfo = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
-                'id_token' => $validated['id_token'],
-            ]);
+            if (! empty($validated['id_token'])) {
+                $tokenInfo = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
+                    'id_token' => $validated['id_token'],
+                ]);
+
+                if (! $tokenInfo->ok()) {
+                    return response()->json([
+                        'message' => 'Token Google tidak valid atau sudah kedaluwarsa.',
+                    ], 401);
+                }
+
+                $payload = $tokenInfo->json();
+                $aud = (string) ($payload['aud'] ?? '');
+                $email = strtolower(trim((string) ($payload['email'] ?? '')));
+                $emailVerified = filter_var($payload['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            } else {
+                $tokenInfo = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
+                    'access_token' => $validated['access_token'],
+                ]);
+
+                if (! $tokenInfo->ok()) {
+                    return response()->json([
+                        'message' => 'Access token Google tidak valid atau sudah kedaluwarsa.',
+                    ], 401);
+                }
+
+                $info = $tokenInfo->json();
+                $aud = (string) ($info['aud'] ?? $info['azp'] ?? '');
+                $email = strtolower(trim((string) ($info['email'] ?? '')));
+                $emailVerified = filter_var($info['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                if ($email === '') {
+                    $userInfo = Http::timeout(10)
+                        ->withToken($validated['access_token'])
+                        ->get('https://www.googleapis.com/oauth2/v3/userinfo');
+
+                    if ($userInfo->ok()) {
+                        $u = $userInfo->json();
+                        $email = strtolower(trim((string) ($u['email'] ?? '')));
+                        $emailVerified = filter_var($u['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    }
+                }
+            }
         } catch (\Throwable) {
             return response()->json([
                 'message' => 'Gagal memverifikasi token Google. Coba lagi.',
             ], 502);
         }
-
-        if (! $tokenInfo->ok()) {
-            return response()->json([
-                'message' => 'Token Google tidak valid atau sudah kedaluwarsa.',
-            ], 401);
-        }
-
-        $payload = $tokenInfo->json();
-        $aud = (string) ($payload['aud'] ?? '');
-        $email = strtolower(trim((string) ($payload['email'] ?? '')));
-        $emailVerified = filter_var($payload['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         if ($aud !== $expectedClientId || $email === '' || ! $emailVerified) {
             return response()->json([

@@ -642,75 +642,81 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // ── Operasional Toko ─────────────────────────────────────
+                    // ── Operasional Toko (Berjajar / Grid) ───────────────────
                     const _SectionHeader('OPERASIONAL TOKO'),
-                    const SizedBox(height: 8),
-                    _MenuCard(
-                      children: [
-                        _MenuRow(
-                          icon: Icons.inventory_2_outlined,
-                          title: 'Katalog Produk',
-                          subtitle:
-                              '$totalProducts produk · ${pos.categories.length} kategori',
-                          onTap: _openCatalog,
-                        ),
-                        _MenuRow(
-                          icon: Icons.bar_chart_rounded,
-                          title: 'Laporan & Grafik Penjualan',
-                          subtitle: 'Omzet harian, mingguan, produk terlaris',
-                          onTap: _openReport,
-                        ),
-                        _MenuRow(
-                          icon: Icons.schedule_rounded,
-                          title: 'Shift Kasir',
-                          subtitle: hasActiveShift
-                              ? 'Shift sedang aktif'
-                              : 'Belum ada shift aktif',
-                          trailing: hasActiveShift
-                              ? const _PillBadge(
-                                  text: 'Aktif',
-                                  bg: AppColors.greenSoft,
-                                  fg: AppColors.green,
-                                )
-                              : null,
-                          onTap: widget.onOpenShift,
-                        ),
-                        _MenuRow(
-                          icon: Icons.warning_amber_rounded,
-                          title: 'Stok Menipis',
-                          subtitle: lowStockCount > 0
-                              ? '$lowStockCount produk perlu restok'
-                              : 'Semua stok dalam batas aman',
-                          trailing: lowStockCount > 0
-                              ? _PillBadge(
-                                  text: '$lowStockCount',
-                                  bg: const Color(0xFFFEF2F2),
-                                  fg: AppColors.danger,
-                                )
-                              : null,
-                          onTap: () => _showLowStockSheet(lowStockProducts),
-                        ),
-                        _MenuRow(
-                          icon: Icons.receipt_long_outlined,
-                          title: 'Riwayat Transaksi',
-                          subtitle: 'Detail pesanan & cetak ulang struk',
-                          onTap: widget.onOpenHistory,
-                        ),
-                      ],
+                    const SizedBox(height: 10),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cols = constraints.maxWidth >= 600 ? 6 : 3;
+                        final tiles = <_QuickTileData>[
+                          _QuickTileData(
+                            icon: Icons.inventory_2_outlined,
+                            label: 'Katalog',
+                            meta: '$totalProducts item',
+                            onTap: _openCatalog,
+                          ),
+                          _QuickTileData(
+                            icon: Icons.bar_chart_rounded,
+                            label: 'Laporan',
+                            meta: 'Grafik',
+                            onTap: _openReport,
+                          ),
+                          _QuickTileData(
+                            icon: Icons.schedule_rounded,
+                            label: 'Shift',
+                            meta: hasActiveShift ? 'Aktif' : 'Tutup',
+                            dotColor: hasActiveShift
+                                ? AppColors.green
+                                : AppColors.amber,
+                            onTap: widget.onOpenShift,
+                          ),
+                          _QuickTileData(
+                            icon: Icons.warning_amber_rounded,
+                            label: 'Stok',
+                            meta: lowStockCount > 0
+                                ? '$lowStockCount tipis'
+                                : 'Aman',
+                            badgeText:
+                                lowStockCount > 0 ? '$lowStockCount' : null,
+                            isAlert: lowStockCount > 0,
+                            onTap: () => _showLowStockSheet(lowStockProducts),
+                          ),
+                          _QuickTileData(
+                            icon: Icons.receipt_long_outlined,
+                            label: 'Riwayat',
+                            meta: '$_todayTransactions hari ini',
+                            onTap: widget.onOpenHistory,
+                          ),
+                          _QuickTileData(
+                            icon: Icons.tune_rounded,
+                            label: 'Pengaturan',
+                            meta: 'QRIS & Print',
+                            onTap: widget.onOpenSettings,
+                          ),
+                        ];
+
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: tiles.length,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                            childAspectRatio: cols == 6 ? 0.92 : 1.02,
+                          ),
+                          itemBuilder: (_, i) => _QuickTile(data: tiles[i]),
+                        );
+                      },
                     ),
                     const SizedBox(height: 22),
 
-                    // ── Perangkat & Akun ─────────────────────────────────────
-                    const _SectionHeader('PERANGKAT & AKUN'),
+                    // ── Akun ─────────────────────────────────────────────────
+                    const _SectionHeader('AKUN'),
                     const SizedBox(height: 8),
                     _MenuCard(
                       children: [
-                        _MenuRow(
-                          icon: Icons.tune_rounded,
-                          title: 'Pengaturan Toko, QRIS & Printer',
-                          subtitle: 'QRIS dinamis, ukuran kertas & Bluetooth',
-                          onTap: widget.onOpenSettings,
-                        ),
                         _MenuRow(
                           icon: Icons.logout_rounded,
                           title: 'Keluar dari Akun',
@@ -962,31 +968,137 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
-class _PillBadge extends StatelessWidget {
-  final String text;
-  final Color bg;
-  final Color fg;
+class _QuickTileData {
+  final IconData icon;
+  final String label;
+  final String meta;
+  final String? badgeText;
+  final Color? dotColor;
+  final bool isAlert;
+  final VoidCallback onTap;
 
-  const _PillBadge({
-    required this.text,
-    required this.bg,
-    required this.fg,
+  const _QuickTileData({
+    required this.icon,
+    required this.label,
+    required this.meta,
+    this.badgeText,
+    this.dotColor,
+    this.isAlert = false,
+    required this.onTap,
   });
+}
+
+class _QuickTile extends StatelessWidget {
+  final _QuickTileData data;
+
+  const _QuickTile({required this.data});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: fg,
+    final iconColor = data.isAlert ? AppColors.danger : AppColors.navy;
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: data.onTap,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: data.isAlert
+                  ? AppColors.danger.withValues(alpha: 0.25)
+                  : AppColors.border,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: data.isAlert
+                          ? const Color(0xFFFEF2F2)
+                          : AppColors.paper,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: data.isAlert
+                            ? AppColors.danger.withValues(alpha: 0.15)
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: Icon(data.icon, size: 19, color: iconColor),
+                  ),
+                  if (data.badgeText != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.danger,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        data.badgeText!,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    )
+                  else if (data.dotColor != null)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(top: 4, right: 2),
+                      decoration: BoxDecoration(
+                        color: data.dotColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    data.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    data.meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: data.isAlert
+                          ? AppColors.danger
+                          : AppColors.slate500,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

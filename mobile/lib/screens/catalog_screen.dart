@@ -1414,6 +1414,40 @@ class _CatalogScreenState extends State<CatalogScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: _paper,
+                      border: Border.all(color: AppColors.border),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: p.imageUrl != null && p.imageUrl!.isNotEmpty
+                        ? CachedNetworkImage(
+                            imageUrl: p.imageUrl!,
+                            fit: BoxFit.cover,
+                            memCacheWidth: 160,
+                            placeholder: (_, __) => const Icon(
+                              Icons.image_outlined,
+                              size: 22,
+                              color: AppColors.slate300,
+                            ),
+                            errorWidget: (_, __, ___) => const Icon(
+                              Icons.broken_image_outlined,
+                              size: 22,
+                              color: AppColors.slate400,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.inventory_2_outlined,
+                            size: 22,
+                            color: AppColors.slate300,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

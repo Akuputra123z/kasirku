@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
-import '../widgets/menu_group_sheet.dart';
 import 'active_order_screen.dart';
 import 'history_screen.dart';
+import 'home_menu_screen.dart';
 import 'pos_screen.dart';
 import 'settings_screen.dart';
 import 'shift_screen.dart';
@@ -18,8 +18,8 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  // 0: Home, 1: Kasir, 2: Pesanan, 3: Riwayat
   int _index = 0;
-  bool _menuSheetOpen = false;
   Timer? _syncTimer;
   bool _isForeground = true;
 
@@ -62,26 +62,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _goToTab(int tab) {
-    if (tab == 3) {
-      _openGroupMenu();
-      return;
-    }
     if (_index == tab) return;
     setState(() => _index = tab);
-  }
-
-  Future<void> _openGroupMenu() async {
-    if (_menuSheetOpen) return;
-    setState(() => _menuSheetOpen = true);
-    try {
-      await showMenuGroupSheet(
-        context,
-        onOpenShift: _openShiftScreen,
-        onOpenSettings: _openStoreSettings,
-      );
-    } finally {
-      if (mounted) setState(() => _menuSheetOpen = false);
-    }
   }
 
   void _openShiftScreen() {
@@ -102,7 +84,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final isTabletLandscape = size.width >= 900 && size.width > size.height;
 
     if (isTabletLandscape) {
-      final isHistoryTab = _index == 2;
+      // Di Tablet Landscape: 0 = Home, 1 = Kasir (Split-Screen), 2 = Riwayat
+      final railIndex = _index == 0
+          ? 0
+          : _index == 3
+              ? 2
+              : 1;
       final cartWidth = (size.width * 0.34).clamp(360.0, 440.0);
 
       return Scaffold(
@@ -110,9 +97,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         body: Row(
           children: [
             _TabletNavRail(
-              currentIndex: isHistoryTab ? 2 : 0,
-              menuSheetOpen: _menuSheetOpen,
-              onTap: _goToTab,
+              currentIndex: railIndex,
+              onTap: (target) {
+                if (target == 0) {
+                  _goToTab(0);
+                } else if (target == 1) {
+                  _goToTab(1);
+                } else {
+                  _goToTab(3);
+                }
+              },
             ),
             const VerticalDivider(
               width: 1,
@@ -121,8 +115,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
             Expanded(
               child: IndexedStack(
-                index: isHistoryTab ? 1 : 0,
+                index: railIndex,
                 children: [
+                  HomeMenuScreen(
+                    isActive: railIndex == 0,
+                    onOpenPos: () => _goToTab(1),
+                    onOpenHistory: () => _goToTab(3),
+                    onOpenShift: _openShiftScreen,
+                    onOpenSettings: _openStoreSettings,
+                  ),
                   Row(
                     children: [
                       Expanded(
@@ -148,7 +149,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       ),
                     ],
                   ),
-                  HistoryScreen(isActive: isHistoryTab),
+                  HistoryScreen(isActive: railIndex == 2),
                 ],
               ),
             ),
@@ -158,17 +159,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
 
     final screens = [
+      HomeMenuScreen(
+        isActive: _index == 0,
+        onOpenPos: () => _goToTab(1),
+        onOpenHistory: () => _goToTab(3),
+        onOpenShift: _openShiftScreen,
+        onOpenSettings: _openStoreSettings,
+      ),
       PosScreen(
-        onOpenActiveOrderTab: () => _goToTab(1),
+        onOpenActiveOrderTab: () => _goToTab(2),
         onOpenShiftTab: _openShiftScreen,
         onOpenProfileTab: _openStoreSettings,
       ),
       ActiveOrderScreen(
-        onOpenCatalogTab: () => _goToTab(0),
+        onOpenCatalogTab: () => _goToTab(1),
         onOpenShiftTab: _openShiftScreen,
         onOpenProfile: _openStoreSettings,
       ),
-      HistoryScreen(isActive: _index == 2),
+      HistoryScreen(isActive: _index == 3),
     ];
 
     return Scaffold(
@@ -176,7 +184,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       body: IndexedStack(index: _index, children: screens),
       bottomNavigationBar: _CrispBottomNavBar(
         currentIndex: _index,
-        menuSheetOpen: _menuSheetOpen,
         onTap: _goToTab,
       ),
     );
@@ -185,12 +192,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
 class _TabletNavRail extends StatelessWidget {
   final int currentIndex;
-  final bool menuSheetOpen;
   final ValueChanged<int> onTap;
 
   const _TabletNavRail({
     required this.currentIndex,
-    required this.menuSheetOpen,
     required this.onTap,
   });
 
@@ -219,40 +224,55 @@ class _TabletNavRail extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
               alignment: Alignment.center,
-              child: const Text(
-                'M',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text(
+                    'M',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Container(
+                    width: 18,
+                    height: 2.5,
+                    decoration: BoxDecoration(
+                      color: AppColors.amber,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 24),
             _RailItem(
+              icon: Icons.home_outlined,
+              activeIcon: Icons.home_rounded,
+              label: 'Home',
+              selected: currentIndex == 0,
+              showAlertDot: shiftNeedsOpening,
+              onTap: () => onTap(0),
+            ),
+            const SizedBox(height: 12),
+            _RailItem(
               icon: Icons.point_of_sale_outlined,
               activeIcon: Icons.point_of_sale_rounded,
               label: 'Kasir',
-              selected: !menuSheetOpen && currentIndex == 0,
+              selected: currentIndex == 1,
               badgeCount: cartBadgeCount > 0 ? cartBadgeCount : null,
-              onTap: () => onTap(0),
+              onTap: () => onTap(1),
             ),
             const SizedBox(height: 12),
             _RailItem(
               icon: Icons.receipt_long_outlined,
               activeIcon: Icons.receipt_long_rounded,
               label: 'Riwayat',
-              selected: !menuSheetOpen && currentIndex == 2,
+              selected: currentIndex == 2,
               onTap: () => onTap(2),
-            ),
-            const SizedBox(height: 12),
-            _RailItem(
-              icon: Icons.grid_view_outlined,
-              activeIcon: Icons.grid_view_rounded,
-              label: 'Menu',
-              selected: menuSheetOpen,
-              showAlertDot: shiftNeedsOpening,
-              onTap: () => onTap(3),
             ),
           ],
         ),
@@ -361,12 +381,10 @@ class _RailItem extends StatelessWidget {
 
 class _CrispBottomNavBar extends StatelessWidget {
   final int currentIndex;
-  final bool menuSheetOpen;
   final ValueChanged<int> onTap;
 
   const _CrispBottomNavBar({
     required this.currentIndex,
-    required this.menuSheetOpen,
     required this.onTap,
   });
 
@@ -392,33 +410,33 @@ class _CrispBottomNavBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _NavItem(
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home_rounded,
+                label: 'Home',
+                selected: currentIndex == 0,
+                showAlertDot: shiftNeedsOpening,
+                onTap: () => onTap(0),
+              ),
+              _NavItem(
                 icon: Icons.point_of_sale_outlined,
                 activeIcon: Icons.point_of_sale_rounded,
                 label: 'Kasir',
-                selected: !menuSheetOpen && currentIndex == 0,
-                onTap: () => onTap(0),
+                selected: currentIndex == 1,
+                onTap: () => onTap(1),
               ),
               _NavItem(
                 icon: Icons.shopping_basket_outlined,
                 activeIcon: Icons.shopping_basket_rounded,
                 label: 'Pesanan',
-                selected: !menuSheetOpen && currentIndex == 1,
+                selected: currentIndex == 2,
                 badgeCount: cartBadgeCount > 0 ? cartBadgeCount : null,
-                onTap: () => onTap(1),
+                onTap: () => onTap(2),
               ),
               _NavItem(
                 icon: Icons.receipt_long_outlined,
                 activeIcon: Icons.receipt_long_rounded,
                 label: 'Riwayat',
-                selected: !menuSheetOpen && currentIndex == 2,
-                onTap: () => onTap(2),
-              ),
-              _NavItem(
-                icon: Icons.grid_view_outlined,
-                activeIcon: Icons.grid_view_rounded,
-                label: 'Menu',
-                selected: menuSheetOpen,
-                showAlertDot: shiftNeedsOpening,
+                selected: currentIndex == 3,
                 onTap: () => onTap(3),
               ),
             ],
@@ -450,12 +468,12 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.orange : AppColors.slate500;
+    final color = selected ? AppColors.navy : AppColors.slate500;
 
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        splashColor: AppColors.orange.withValues(alpha: 0.08),
+        splashColor: AppColors.navy.withValues(alpha: 0.08),
         highlightColor: Colors.transparent,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -477,7 +495,7 @@ class _NavItem extends StatelessWidget {
                       height: 16,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
-                        color: AppColors.orange,
+                        color: AppColors.navy,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       alignment: Alignment.center,
@@ -499,7 +517,7 @@ class _NavItem extends StatelessWidget {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: AppColors.orange,
+                        color: AppColors.amber,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 1.4),
                       ),

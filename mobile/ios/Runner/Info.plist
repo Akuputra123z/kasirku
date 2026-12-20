@@ -9,7 +9,9 @@
 	<key>CFBundleDisplayName</key>
 	<string>Mejakas</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Mejakas membutuhkan akses kamera untuk scan barcode produk dan QRIS statis toko.</string>
+	<string>Mejakas membutuhkan akses kamera untuk scan barcode produk dan foto produk.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Mejakas membutuhkan akses galeri foto untuk mengunggah foto produk.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Mejakas membutuhkan akses Bluetooth untuk mencetak struk ke printer thermal.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -19,6 +21,21 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>GIDClientID</key>
+	<string>291181749520-ch0fiq68v35t6b1e5hgtsbi554o23vgh.apps.googleusercontent.com</string>
+	<key>GIDServerClientID</key>
+	<string>291181749520-isf0tqg1vunpem6odd30gpo1otkhievf.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.291181749520-ch0fiq68v35t6b1e5hgtsbi554o23vgh</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

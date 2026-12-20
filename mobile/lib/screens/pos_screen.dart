@@ -14,12 +14,14 @@ class PosScreen extends StatefulWidget {
   final VoidCallback? onOpenActiveOrderTab;
   final VoidCallback? onOpenShiftTab;
   final VoidCallback? onOpenProfileTab;
+  final bool hideFloatingCartBar;
 
   const PosScreen({
     super.key,
     this.onOpenActiveOrderTab,
     this.onOpenShiftTab,
     this.onOpenProfileTab,
+    this.hideFloatingCartBar = false,
   });
 
   @override
@@ -405,11 +407,12 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                 ],
               ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: PosFloatingCartBar(
+              if (!widget.hideFloatingCartBar)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: PosFloatingCartBar(
                   onCheckoutTap: () {
                     if (widget.onOpenActiveOrderTab != null) {
                       widget.onOpenActiveOrderTab!();

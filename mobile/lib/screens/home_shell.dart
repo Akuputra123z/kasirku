@@ -98,6 +98,65 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final isTabletLandscape = size.width >= 900 && size.width > size.height;
+
+    if (isTabletLandscape) {
+      final isHistoryTab = _index == 2;
+      final cartWidth = (size.width * 0.34).clamp(360.0, 440.0);
+
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: Row(
+          children: [
+            _TabletNavRail(
+              currentIndex: isHistoryTab ? 2 : 0,
+              menuSheetOpen: _menuSheetOpen,
+              onTap: _goToTab,
+            ),
+            const VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: AppColors.border,
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: isHistoryTab ? 1 : 0,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: PosScreen(
+                          hideFloatingCartBar: true,
+                          onOpenActiveOrderTab: () {},
+                          onOpenShiftTab: _openShiftScreen,
+                          onOpenProfileTab: _openStoreSettings,
+                        ),
+                      ),
+                      const VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: AppColors.border,
+                      ),
+                      SizedBox(
+                        width: cartWidth,
+                        child: ActiveOrderScreen(
+                          onOpenCatalogTab: () {},
+                          onOpenShiftTab: _openShiftScreen,
+                          onOpenProfile: _openStoreSettings,
+                        ),
+                      ),
+                    ],
+                  ),
+                  HistoryScreen(isActive: isHistoryTab),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final screens = [
       PosScreen(
         onOpenActiveOrderTab: () => _goToTab(1),
@@ -119,6 +178,182 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         currentIndex: _index,
         menuSheetOpen: _menuSheetOpen,
         onTap: _goToTab,
+      ),
+    );
+  }
+}
+
+class _TabletNavRail extends StatelessWidget {
+  final int currentIndex;
+  final bool menuSheetOpen;
+  final ValueChanged<int> onTap;
+
+  const _TabletNavRail({
+    required this.currentIndex,
+    required this.menuSheetOpen,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cartBadgeCount = context.select<PosProvider, int>(
+      (p) => p.totalItems > 0 ? p.totalItems : p.heldOrders.length,
+    );
+    final shiftNeedsOpening = context.select<PosProvider, bool>(
+      (p) => !p.loading && p.activeShift == null,
+    );
+
+    return Container(
+      width: 82,
+      color: AppColors.paper,
+      child: SafeArea(
+        right: false,
+        child: Column(
+          children: [
+            const SizedBox(height: 16),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.navy,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.center,
+              child: const Text(
+                'M',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            _RailItem(
+              icon: Icons.point_of_sale_outlined,
+              activeIcon: Icons.point_of_sale_rounded,
+              label: 'Kasir',
+              selected: !menuSheetOpen && currentIndex == 0,
+              badgeCount: cartBadgeCount > 0 ? cartBadgeCount : null,
+              onTap: () => onTap(0),
+            ),
+            const SizedBox(height: 12),
+            _RailItem(
+              icon: Icons.receipt_long_outlined,
+              activeIcon: Icons.receipt_long_rounded,
+              label: 'Riwayat',
+              selected: !menuSheetOpen && currentIndex == 2,
+              onTap: () => onTap(2),
+            ),
+            const SizedBox(height: 12),
+            _RailItem(
+              icon: Icons.grid_view_outlined,
+              activeIcon: Icons.grid_view_rounded,
+              label: 'Menu',
+              selected: menuSheetOpen,
+              showAlertDot: shiftNeedsOpening,
+              onTap: () => onTap(3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool selected;
+  final int? badgeCount;
+  final bool showAlertDot;
+  final VoidCallback onTap;
+
+  const _RailItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.selected,
+    this.badgeCount,
+    this.showAlertDot = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? AppColors.navy : AppColors.slate500;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Material(
+        color: selected ? AppColors.orangeSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: SizedBox(
+            width: double.infinity,
+            height: 62,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(selected ? activeIcon : icon, size: 22, color: fg),
+                    if (badgeCount != null)
+                      Positioned(
+                        top: -5,
+                        right: -10,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 16),
+                          height: 16,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.navy,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '$badgeCount',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (showAlertDot)
+                      Positioned(
+                        top: -1,
+                        right: -2,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: AppColors.amber,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.4),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

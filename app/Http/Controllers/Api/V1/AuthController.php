@@ -15,6 +15,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -204,13 +206,282 @@ class AuthController extends Controller
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
+        $email = strtolower(trim($validated['email']));
+        [$user] = $this->provisionStoreAccount(
+            storeName: trim($validated['store_name']),
+            ownerName: trim((string) ($validated['name'] ?? '')) ?: trim($validated['store_name']),
+            email: $email,
+            password: $validated['password'],
+            verified: false,
+            billing: $billing,
+        );
+
+        try {
+            $user->sendEmailVerificationNotification();
+        } catch (\Throwable $e) {
+            Log::warning('Failed to send mobile registration OTP email', [
+                'user_id' => $user->id,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'Kode OTP 6 digit telah dikirim ke email Anda. Silakan verifikasi untuk masuk.',
+            'requires_verification' => true,
+            'email' => $user->email,
+        ], 201);
+    }
+
+    public function verifyOtp(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+            'code' => ['required', 'string', 'size:6'],
+            'device_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $attemptKey = 'mobile-otp-verify:'.$email;
+
+        if (RateLimiter::tooManyAttempts($attemptKey, 5)) {
+            $seconds = RateLimiter::availableIn($attemptKey);
+
+            return response()->json([
+                'message' => "Terlalu banyak percobaan kode OTP salah. Coba lagi dalam {$seconds} detik.",
+            ], 429);
+        }
+
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if (! $user) {
+            RateLimiter::hit($attemptKey, 600);
+
+            return response()->json([
+                'message' => 'Kode OTP tidak valid atau sudah kedaluwarsa.',
+            ], 422);
+        }
+
+        if (
+            ! $user->email_verification_code ||
+            ! hash_equals((string) $user->email_verification_code, trim($validated['code'])) ||
+            ! $user->email_verification_code_expires_at ||
+            $user->email_verification_code_expires_at->isPast()
+        ) {
+            RateLimiter::hit($attemptKey, 600);
+
+            return response()->json([
+                'message' => 'Kode OTP tidak valid atau sudah kedaluwarsa. Silakan minta kode baru.',
+            ], 422);
+        }
+
+        RateLimiter::clear($attemptKey);
+
+        $user->forceFill([
+            'email_verified_at' => now(),
+            'email_verification_code' => null,
+            'email_verification_code_expires_at' => null,
+        ])->save();
+
+        $tenantUser = TenantUser::where('user_id', $user->id)
+            ->where('is_active', true)
+            ->first();
+
+        $tenant = $tenantUser ? Tenant::find($tenantUser->tenant_id) : null;
+
+        if (! $tenantUser || ! $tenant || $tenant->subscription_status !== 'active') {
+            return response()->json([
+                'message' => 'Email terverifikasi, namun akun belum terhubung ke toko aktif.',
+            ], 403);
+        }
+
+        app()->instance('current.tenant', $tenant);
+        config()->set('permission.cache.key', 'spatie.permission.cache.'.$tenant->id);
+
+        $deviceName = $validated['device_name'] ?? 'mejakas-mobile';
+        $token = $user->createToken($deviceName)->plainTextToken;
+
+        return response()->json([
+            'message' => 'Verifikasi berhasil! Selamat datang di Mejakas.',
+            'token' => $token,
+            'user' => $this->formatUser($user, $tenantUser->role),
+            'permissions' => $user->getAllPermissions()->pluck('name')->values(),
+            'store' => $this->formatStore($tenant),
+        ]);
+    }
+
+    public function resendOtp(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $cooldownKey = 'mobile-otp-resend:'.$email;
+
+        if (RateLimiter::tooManyAttempts($cooldownKey, 1)) {
+            $seconds = RateLimiter::availableIn($cooldownKey);
+
+            return response()->json([
+                'message' => "Tunggu {$seconds} detik sebelum mengirim ulang kode OTP.",
+            ], 429);
+        }
+
+        RateLimiter::hit($cooldownKey, 60);
+
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($user && ! $user->hasVerifiedEmail()) {
+            try {
+                $user->sendEmailVerificationNotification();
+            } catch (\Throwable $e) {
+                Log::warning('Failed to resend mobile OTP email', [
+                    'user_id' => $user->id,
+                    'message' => $e->getMessage(),
+                ]);
+
+                return response()->json([
+                    'message' => 'Gagal mengirim email OTP. Silakan coba lagi sebentar.',
+                ], 502);
+            }
+        }
+
+        return response()->json([
+            'message' => 'Kode OTP baru telah dikirim ke email Anda.',
+        ]);
+    }
+
+    public function googleRegister(Request $request, BillingService $billing): JsonResponse
+    {
+        $validated = $request->validate([
+            'store_name' => ['required', 'string', 'min:2', 'max:120'],
+            'id_token' => ['nullable', 'string', 'required_without:access_token'],
+            'access_token' => ['nullable', 'string', 'required_without:id_token'],
+            'device_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $expectedClientId = trim((string) config('services.google.client_id', ''));
+        if ($expectedClientId === '') {
+            return response()->json([
+                'message' => 'Login Google belum dikonfigurasi di server.',
+            ], 503);
+        }
+
+        $email = '';
+        $name = '';
+        $emailVerified = false;
+        $aud = '';
+
+        try {
+            if (! empty($validated['id_token'])) {
+                $tokenInfo = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
+                    'id_token' => $validated['id_token'],
+                ]);
+
+                if (! $tokenInfo->ok()) {
+                    return response()->json(['message' => 'Token Google tidak valid.'], 401);
+                }
+
+                $payload = $tokenInfo->json();
+                $aud = (string) ($payload['aud'] ?? '');
+                $email = strtolower(trim((string) ($payload['email'] ?? '')));
+                $name = trim((string) ($payload['name'] ?? ''));
+                $emailVerified = filter_var($payload['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            } else {
+                $tokenInfo = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
+                    'access_token' => $validated['access_token'],
+                ]);
+
+                if (! $tokenInfo->ok()) {
+                    return response()->json(['message' => 'Access token Google tidak valid.'], 401);
+                }
+
+                $info = $tokenInfo->json();
+                $aud = (string) ($info['aud'] ?? $info['azp'] ?? '');
+                $email = strtolower(trim((string) ($info['email'] ?? '')));
+                $emailVerified = filter_var($info['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                $userInfo = Http::timeout(10)
+                    ->withToken($validated['access_token'])
+                    ->get('https://www.googleapis.com/oauth2/v3/userinfo');
+
+                if ($userInfo->ok()) {
+                    $u = $userInfo->json();
+                    $email = $email ?: strtolower(trim((string) ($u['email'] ?? '')));
+                    $name = trim((string) ($u['name'] ?? ''));
+                    $emailVerified = $emailVerified || filter_var($u['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                }
+            }
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Gagal memverifikasi akun Google.'], 502);
+        }
+
+        if ($aud !== $expectedClientId || $email === '' || ! $emailVerified) {
+            return response()->json(['message' => 'Verifikasi akun Google gagal.'], 401);
+        }
+
+        $existingUser = User::whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($existingUser) {
+            $tenantUser = TenantUser::where('user_id', $existingUser->id)->where('is_active', true)->first();
+            $tenant = $tenantUser ? Tenant::find($tenantUser->tenant_id) : null;
+
+            if ($tenantUser && $tenant && $tenant->subscription_status === 'active') {
+                if (! $existingUser->email_verified_at) {
+                    $existingUser->forceFill(['email_verified_at' => now()])->save();
+                }
+
+                app()->instance('current.tenant', $tenant);
+                config()->set('permission.cache.key', 'spatie.permission.cache.'.$tenant->id);
+                $token = $existingUser->createToken($validated['device_name'] ?? 'mejakas-google-mobile')->plainTextToken;
+
+                return response()->json([
+                    'message' => 'Akun Google sudah terdaftar. Berhasil masuk!',
+                    'token' => $token,
+                    'user' => $this->formatUser($existingUser, $tenantUser->role),
+                    'permissions' => $existingUser->getAllPermissions()->pluck('name')->values(),
+                    'store' => $this->formatStore($tenant),
+                ]);
+            }
+
+            return response()->json([
+                'message' => 'Email Google ini sudah terdaftar namun tidak memiliki toko aktif.',
+            ], 422);
+        }
+
+        $storeName = trim($validated['store_name']);
+        [$user, $tenant] = $this->provisionStoreAccount(
+            storeName: $storeName,
+            ownerName: $name !== '' ? $name : $storeName,
+            email: $email,
+            password: Str::password(32),
+            verified: true,
+            billing: $billing,
+        );
+
+        $token = $user->createToken($validated['device_name'] ?? 'mejakas-google-mobile')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Akun toko berhasil dibuat dengan Google.',
+            'token' => $token,
+            'user' => $this->formatUser($user, 'owner'),
+            'permissions' => $user->getAllPermissions()->pluck('name')->values(),
+            'store' => $this->formatStore($tenant->fresh()),
+        ], 201);
+    }
+
+    /**
+     * @return array{0: User, 1: Tenant}
+     */
+    protected function provisionStoreAccount(
+        string $storeName,
+        string $ownerName,
+        string $email,
+        string $password,
+        bool $verified,
+        BillingService $billing,
+    ): array {
         $user = null;
         $tenant = null;
 
-        DB::transaction(function () use ($validated, $billing, &$user, &$tenant) {
-            $storeName = trim($validated['store_name']);
-            $ownerName = trim((string) ($validated['name'] ?? '')) ?: $storeName;
-
+        DB::transaction(function () use ($storeName, $ownerName, $email, $password, $verified, $billing, &$user, &$tenant) {
             $slug = Str::slug($storeName) ?: 'toko';
             $original = $slug;
             $i = 1;
@@ -226,9 +497,9 @@ class AuthController extends Controller
 
             $user = User::create([
                 'name' => $ownerName,
-                'email' => strtolower(trim($validated['email'])),
-                'password' => Hash::make($validated['password']),
-                'email_verified_at' => now(),
+                'email' => $email,
+                'password' => Hash::make($password),
+                'email_verified_at' => $verified ? now() : null,
             ]);
 
             TenantUser::create([
@@ -269,16 +540,7 @@ class AuthController extends Controller
             $billing->applyTrial($tenant);
         });
 
-        $deviceName = $validated['device_name'] ?? 'kasirku-mobile';
-        $token = $user->createToken($deviceName)->plainTextToken;
-
-        return response()->json([
-            'message' => 'Akun toko berhasil dibuat.',
-            'token' => $token,
-            'user' => $this->formatUser($user, 'owner'),
-            'permissions' => $user->getAllPermissions()->pluck('name')->values(),
-            'store' => $this->formatStore($tenant->fresh()),
-        ], 201);
+        return [$user, $tenant];
     }
 
     public function me(Request $request): JsonResponse

@@ -2,7 +2,9 @@
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\EmailOtpVerification;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 
 it('returns google client config for mobile sign-in', function () {
     config()->set('services.google.client_id', 'test-google-client-id.apps.googleusercontent.com');
@@ -91,5 +93,68 @@ it('registers a new store with google_registered and logs directly into dashboar
 
     $user = User::where('email', 'toko-google@mejakas.com')->first();
     expect($user)->not->toBeNull();
+    expect($user->email_verified_at)->not->toBeNull();
+});
+
+it('requires 6-digit gmail otp verification for manual mobile registration', function () {
+    Notification::fake();
+
+    $registerRes = $this->postJson('/api/v1/auth/register', [
+        'store_name' => 'Warung OTP Mejakas',
+        'name' => 'Budi Owner',
+        'email' => 'budi-otp@mejakas.com',
+        'password' => 'rahasia123',
+    ])->assertCreated();
+
+    expect($registerRes->json('requires_verification'))->toBeTrue();
+    expect($registerRes->json('token'))->toBeNull();
+
+    $user = User::where('email', 'budi-otp@mejakas.com')->firstOrFail();
+    expect($user->email_verified_at)->toBeNull();
+    expect($user->email_verification_code)->toHaveLength(6);
+
+    Notification::assertSentTo($user, EmailOtpVerification::class);
+
+    // Tolak OTP salah
+    $this->postJson('/api/v1/auth/verify-otp', [
+        'email' => 'budi-otp@mejakas.com',
+        'code' => '000000',
+    ])->assertStatus(422);
+
+    // Terima OTP benar → keluarkan token Sanctum
+    $verifyRes = $this->postJson('/api/v1/auth/verify-otp', [
+        'email' => 'budi-otp@mejakas.com',
+        'code' => $user->email_verification_code,
+    ])->assertOk();
+
+    expect($verifyRes->json('token'))->toBeString()->not->toBeEmpty();
+    expect($verifyRes->json('store.name'))->toBe('Warung OTP Mejakas');
+
+    $user->refresh();
+    expect($user->email_verified_at)->not->toBeNull();
+    expect($user->email_verification_code)->toBeNull();
+});
+
+it('registers a new verified store immediately via mobile google-register', function () {
+    config()->set('services.google.client_id', 'test-google-client-id.apps.googleusercontent.com');
+
+    Http::fake([
+        'https://oauth2.googleapis.com/tokeninfo*' => Http::response([
+            'aud' => 'test-google-client-id.apps.googleusercontent.com',
+            'email' => 'baru-google@mejakas.com',
+            'email_verified' => 'true',
+            'name' => 'Siti Google',
+        ], 200),
+    ]);
+
+    $res = $this->postJson('/api/v1/auth/google-register', [
+        'store_name' => 'Kopi Siti Google',
+        'id_token' => 'valid-google-token',
+    ])->assertCreated();
+
+    expect($res->json('token'))->toBeString()->not->toBeEmpty();
+    expect($res->json('store.name'))->toBe('Kopi Siti Google');
+
+    $user = User::where('email', 'baru-google@mejakas.com')->firstOrFail();
     expect($user->email_verified_at)->not->toBeNull();
 });

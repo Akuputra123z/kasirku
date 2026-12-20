@@ -74,7 +74,8 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> register({
+  /// Mengembalikan `true` jika server mewajibkan verifikasi OTP email.
+  Future<bool> register({
     required String serverUrl,
     required String storeName,
     String? ownerName,
@@ -97,7 +98,106 @@ class AuthProvider extends ChangeNotifier {
         'device_name': 'mejakas-flutter',
       });
 
+      if (data['requires_verification'] == true) {
+        return true;
+      }
+
       await _persistSession(data, normalizedEmail, rememberMe);
+      return false;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> verifyRegistrationOtp({
+    required String email,
+    required String code,
+    bool rememberMe = true,
+  }) async {
+    loading = true;
+    notifyListeners();
+
+    try {
+      final normalizedEmail = email.trim();
+      final data = await api.post('/auth/verify-otp', data: {
+        'email': normalizedEmail,
+        'code': code.trim(),
+        'device_name': kIsWeb ? 'mejakas-web' : 'mejakas-flutter',
+      });
+
+      await _persistSession(data, normalizedEmail, rememberMe);
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> resendRegistrationOtp({required String email}) async {
+    await api.post('/auth/resend-otp', data: {
+      'email': email.trim(),
+    });
+  }
+
+  Future<bool> registerWithGoogle({
+    required String serverUrl,
+    required String storeName,
+    bool rememberMe = true,
+  }) async {
+    loading = true;
+    notifyListeners();
+
+    try {
+      await api.setBaseUrl(serverUrl);
+
+      String? serverClientId = const String.fromEnvironment(
+        'GOOGLE_WEB_CLIENT_ID',
+      );
+      if (serverClientId.isEmpty) {
+        final cfg = await api.get('/auth/google-config');
+        if (cfg['enabled'] != true ||
+            cfg['client_id'] == null ||
+            (cfg['client_id'] as String).isEmpty) {
+          throw ApiException('Daftar dengan Google belum diaktifkan di server.');
+        }
+        serverClientId = cfg['client_id'] as String;
+      }
+
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        clientId: kIsWeb ? serverClientId : null,
+        serverClientId: kIsWeb ? null : serverClientId,
+      );
+
+      try {
+        await googleSignIn.signOut();
+      } catch (_) {}
+
+      final account = await googleSignIn.signIn();
+      if (account == null) {
+        return false;
+      }
+
+      final googleAuth = await account.authentication;
+      final idToken = googleAuth.idToken;
+      final accessToken = googleAuth.accessToken;
+      if ((idToken == null || idToken.isEmpty) &&
+          (accessToken == null || accessToken.isEmpty)) {
+        throw ApiException(
+          'Token Google tidak diterima. Pastikan OAuth Client ID sudah terdaftar.',
+        );
+      }
+
+      final data = await api.post('/auth/google-register', data: {
+        'store_name': storeName.trim(),
+        if (idToken != null && idToken.isNotEmpty) 'id_token': idToken,
+        if (accessToken != null && accessToken.isNotEmpty)
+          'access_token': accessToken,
+        'device_name': kIsWeb ? 'mejakas-google-web' : 'mejakas-google-flutter',
+      });
+
+      await _persistSession(data, account.email, rememberMe);
+      return true;
     } finally {
       loading = false;
       notifyListeners();

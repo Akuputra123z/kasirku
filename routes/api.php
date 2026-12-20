@@ -19,9 +19,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('auth/google', [AuthController::class, 'googleLogin'])
         ->middleware('throttle:10,1')
         ->name('auth.google');
+    Route::post('auth/google-register', [AuthController::class, 'googleRegister'])
+        ->middleware('throttle:5,10')
+        ->name('auth.google-register');
     Route::post('auth/register', [AuthController::class, 'register'])
-        ->middleware('throttle:10,10')
+        ->middleware('throttle:5,10')
         ->name('auth.register');
+    Route::post('auth/verify-otp', [AuthController::class, 'verifyOtp'])
+        ->middleware('throttle:10,1')
+        ->name('auth.verify-otp');
+    Route::post('auth/resend-otp', [AuthController::class, 'resendOtp'])
+        ->middleware('throttle:5,5')
+        ->name('auth.resend-otp');
 
     Route::middleware(['auth:sanctum', 'tenant.from-user', 'tenant.active'])->group(function () {
         Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');

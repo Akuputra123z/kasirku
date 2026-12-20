@@ -197,7 +197,9 @@ test('alur lengkap mobile POS API: login, shift, bootstrap, QRIS, transaksi, riw
         ->assertOk();
 });
 
-test('daftar toko baru lewat /api/v1/auth/register langsung membuat toko, metode bayar, dan token POS aktif', function () {
+test('daftar toko baru lewat /api/v1/auth/register wajib verifikasi OTP lalu membuat token POS aktif', function () {
+    \Illuminate\Support\Facades\Notification::fake();
+
     $res = $this->postJson('/api/v1/auth/register', [
         'store_name' => 'Warung Kopi Baru',
         'email' => 'owner-baru@kasirku.test',
@@ -205,10 +207,21 @@ test('daftar toko baru lewat /api/v1/auth/register langsung membuat toko, metode
         'device_name' => 'Pixel 8',
     ])->assertCreated();
 
-    $token = $res->json('token');
+    expect($res->json('requires_verification'))->toBeTrue();
+    expect($res->json('token'))->toBeNull();
+
+    $newUser = User::where('email', 'owner-baru@kasirku.test')->firstOrFail();
+
+    $verify = $this->postJson('/api/v1/auth/verify-otp', [
+        'email' => 'owner-baru@kasirku.test',
+        'code' => $newUser->email_verification_code,
+        'device_name' => 'Pixel 8',
+    ])->assertOk();
+
+    $token = $verify->json('token');
     expect($token)->not->toBeEmpty();
-    expect($res->json('store.name'))->toBe('Warung Kopi Baru');
-    expect($res->json('user.store_role'))->toBe('owner');
+    expect($verify->json('store.name'))->toBe('Warung Kopi Baru');
+    expect($verify->json('user.store_role'))->toBe('owner');
 
     $this->withHeaders(['Authorization' => "Bearer {$token}"])
         ->getJson('/api/v1/pos/bootstrap')

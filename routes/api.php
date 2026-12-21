@@ -3,8 +3,10 @@
 use App\Http\Controllers\Api\V1\AccountSettingsController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\PosController;
+use App\Http\Controllers\Api\V1\PromoController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ShiftController;
 use App\Http\Controllers\Api\V1\SyncStateController;
@@ -65,6 +67,21 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::get('transactions', [PosController::class, 'transactions'])->name('transactions.index');
         Route::get('transactions/{transaction}', [PosController::class, 'showTransaction'])->name('transactions.show');
+
+        Route::prefix('customers')->name('customers.')->group(function () {
+            Route::get('/', [CustomerController::class, 'index'])->name('index');
+            Route::get('transactions', [CustomerController::class, 'transactions'])->name('transactions');
+            Route::post('/', [CustomerController::class, 'store'])->name('store');
+            Route::put('{customer}', [CustomerController::class, 'update'])->name('update');
+            Route::delete('{customer}', [CustomerController::class, 'destroy'])->name('destroy');
+        });
+
+        Route::prefix('promos')->name('promos.')->group(function () {
+            Route::get('/', [PromoController::class, 'index'])->name('index');
+            Route::post('/', [PromoController::class, 'store'])->name('store');
+            Route::put('{voucher}', [PromoController::class, 'update'])->name('update');
+            Route::delete('{voucher}', [PromoController::class, 'destroy'])->name('destroy');
+        });
 
         Route::prefix('catalog')->name('catalog.')->group(function () {
             Route::get('/', [CatalogController::class, 'index'])->name('index');

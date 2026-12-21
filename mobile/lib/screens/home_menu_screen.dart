@@ -9,6 +9,8 @@ import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import 'catalog_screen.dart';
+import 'customer_screen.dart';
+import 'promo_screen.dart';
 import 'report_screen.dart';
 
 class HomeMenuScreen extends StatefulWidget {
@@ -99,6 +101,18 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
       MaterialPageRoute<void>(
         builder: (_) => const ReportScreen(initialPeriod: 'today', initialTab: 0),
       ),
+    );
+  }
+
+  void _openCustomers() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const CustomerScreen()),
+    );
+  }
+
+  void _openPromos() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PromoScreen()),
     );
   }
 
@@ -647,7 +661,8 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     const SizedBox(height: 10),
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final cols = constraints.maxWidth >= 600 ? 6 : 3;
+                        final isWide = constraints.maxWidth >= 600;
+                        final cols = constraints.maxWidth < 340 ? 3 : 4;
                         final tiles = <_QuickTileData>[
                           _QuickTileData(
                             icon: Icons.inventory_2_outlined,
@@ -671,6 +686,18 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                             onTap: widget.onOpenShift,
                           ),
                           _QuickTileData(
+                            icon: Icons.people_outline_rounded,
+                            label: 'Pelanggan',
+                            meta: 'Daftar & Trx',
+                            onTap: _openCustomers,
+                          ),
+                          _QuickTileData(
+                            icon: Icons.local_offer_outlined,
+                            label: 'Promo',
+                            meta: 'Voucher',
+                            onTap: _openPromos,
+                          ),
+                          _QuickTileData(
                             icon: Icons.warning_amber_rounded,
                             label: 'Stok',
                             meta: lowStockCount > 0
@@ -690,7 +717,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                           _QuickTileData(
                             icon: Icons.tune_rounded,
                             label: 'Pengaturan',
-                            meta: 'QRIS & Print',
+                            meta: 'Toko & Struk',
                             onTap: widget.onOpenSettings,
                           ),
                         ];
@@ -704,7 +731,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                             crossAxisCount: cols,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
-                            childAspectRatio: cols == 6 ? 0.92 : 1.02,
+                            childAspectRatio: isWide ? 1.18 : 0.86,
                           ),
                           itemBuilder: (_, i) => _QuickTile(data: tiles[i]),
                         );

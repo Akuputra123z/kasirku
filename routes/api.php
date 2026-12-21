@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\PosController;
+use App\Http\Controllers\Api\V1\PpobController;
 use App\Http\Controllers\Api\V1\PromoController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ShiftController;
@@ -90,6 +91,17 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/', [StaffController::class, 'store'])->name('store');
             Route::put('{user}', [StaffController::class, 'update'])->name('update');
             Route::delete('{user}', [StaffController::class, 'destroy'])->name('destroy');
+        });
+
+        Route::prefix('ppob')->name('ppob.')->group(function () {
+            Route::get('settings', [PpobController::class, 'settings'])->name('settings');
+            Route::put('settings', [PpobController::class, 'updateSettings'])->name('settings.update');
+            Route::post('sync', [PpobController::class, 'sync'])->name('sync');
+            Route::get('products', [PpobController::class, 'products'])->name('products');
+            Route::post('inquiry-pln', [PpobController::class, 'inquiryPln'])->name('inquiry-pln');
+            Route::post('purchase', [PpobController::class, 'purchase'])->name('purchase');
+            Route::get('transactions', [PpobController::class, 'transactions'])->name('transactions');
+            Route::post('transactions/{order}/refresh', [PpobController::class, 'refreshTransaction'])->name('transactions.refresh');
         });
 
         Route::prefix('catalog')->name('catalog.')->group(function () {

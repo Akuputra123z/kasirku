@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import 'catalog_screen.dart';
 import 'customer_screen.dart';
+import 'ppob_screen.dart';
 import 'promo_screen.dart';
 import 'report_screen.dart';
 import 'staff_screen.dart';
@@ -120,6 +121,12 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   void _openStaff() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const StaffScreen()),
+    );
+  }
+
+  void _openPpob() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PpobScreen()),
     );
   }
 
@@ -724,6 +731,12 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                             label: 'Karyawan',
                             meta: 'Staf & Akses',
                             onTap: _openStaff,
+                          ),
+                          _QuickTileData(
+                            icon: Icons.bolt_rounded,
+                            label: 'Pulsa & PPOB',
+                            meta: 'Digiflazz',
+                            onTap: _openPpob,
                           ),
                           _QuickTileData(
                             icon: Icons.warning_amber_rounded,

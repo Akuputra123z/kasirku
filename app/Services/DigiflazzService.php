@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\PpobProduct;
+use App\Models\Tenant;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -14,22 +16,73 @@ class DigiflazzService
 
     protected string $baseUrl;
 
-    public function __construct()
-    {
-        if (config('digiflazz.is_development')) {
-            $this->username = config('digiflazz.username');
-            $this->secretKey = config('digiflazz.secret_key');
-        } else {
-            $this->username = config('digiflazz.production.username') ?? config('digiflazz.username');
-            $this->secretKey = config('digiflazz.production.secret_key') ?? config('digiflazz.secret_key');
-        }
-        $this->baseUrl = rtrim((string) config('digiflazz.base_url'), '/');
+    protected bool $isDevelopment;
 
-        Log::info('Digiflazz service initialized', [
-            'mode' => config('digiflazz.is_development') ? 'development' : 'production',
-            'base_url' => $this->baseUrl,
-            'username' => $this->username,
+    public function __construct(
+        ?string $username = null,
+        ?string $secretKey = null,
+        ?bool $isDevelopment = null,
+    ) {
+        $this->isDevelopment = $isDevelopment ?? (bool) config('digiflazz.is_development');
+
+        if ($username !== null && $secretKey !== null) {
+            $this->username = $username;
+            $this->secretKey = $secretKey;
+        } elseif ($this->isDevelopment) {
+            $this->username = (string) config('digiflazz.username', '');
+            $this->secretKey = (string) config('digiflazz.secret_key', '');
+        } else {
+            $this->username = (string) (config('digiflazz.production.username') ?? config('digiflazz.username', ''));
+            $this->secretKey = (string) (config('digiflazz.production.secret_key') ?? config('digiflazz.secret_key', ''));
+        }
+        $this->baseUrl = rtrim((string) config('digiflazz.base_url', 'https://api.digiflazz.com'), '/');
+    }
+
+    public static function forTenant(Tenant $tenant): ?self
+    {
+        $cfg = $tenant->settings['digiflazz'] ?? null;
+        if (! is_array($cfg) || empty($cfg['username']) || empty($cfg['api_key_encrypted'])) {
+            return null;
+        }
+
+        try {
+            $apiKey = Crypt::decryptString((string) $cfg['api_key_encrypted']);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return new self(
+            username: (string) $cfg['username'],
+            secretKey: $apiKey,
+            isDevelopment: (bool) ($cfg['is_development'] ?? true),
+        );
+    }
+
+    public function checkBalance(): ?array
+    {
+        $sign = md5($this->username.$this->secretKey.'depo');
+
+        $response = Http::timeout(15)
+            ->connectTimeout(8)
+            ->post($this->baseUrl.'/v1/cek-saldo', [
+                'cmd' => 'deposit',
+                'username' => $this->username,
+                'sign' => $sign,
+            ]);
+
+        if ($response->successful()) {
+            $data = $response->json('data');
+            if (is_array($data)) {
+                return $data;
+            }
+        }
+
+        Log::warning('Digiflazz check-balance error', [
+            'status' => $response->status(),
+            'body' => $response->body(),
         ]);
+
+        return null;
     }
 
     public function getPriceList(): ?array
@@ -196,16 +249,22 @@ class DigiflazzService
     {
         $sign = md5($this->username.$this->secretKey.$refId);
 
+        $payload = [
+            'username' => $this->username,
+            'buyer_sku_code' => $buyerSkuCode,
+            'customer_no' => $customerNo,
+            'ref_id' => $refId,
+            'sign' => $sign,
+        ];
+
+        if ($this->isDevelopment) {
+            $payload['testing'] = true;
+        }
+
         $response = Http::timeout(30)
             ->connectTimeout(10)
             ->retry(2, 1000)
-            ->post($this->baseUrl.'/v1/transaction', [
-                'username' => $this->username,
-                'customer_no' => $customerNo,
-                'buyer_sku_code' => $buyerSkuCode,
-                'ref_id' => $refId,
-                'sign' => $sign,
-            ]);
+            ->post($this->baseUrl.'/v1/transaction', $payload);
 
         if ($response->successful()) {
             return $response->json('data');

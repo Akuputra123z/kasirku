@@ -66,6 +66,12 @@ class AccountSettingsController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
+        // Revoke other active device tokens for security after password change.
+        $currentTokenId = $user->currentAccessToken()?->id;
+        $user->tokens()
+            ->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))
+            ->delete();
+
         return response()->json([
             'message' => 'Kata sandi berhasil diperbarui.',
         ]);
@@ -76,6 +82,17 @@ class AccountSettingsController extends Controller
         $tenant = tenant();
         if (! $tenant) {
             return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
+        }
+
+        $isManager = TenantUser::where('user_id', $request->user()->id)
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('role', ['owner', 'admin'])
+            ->exists();
+
+        if (! $isManager) {
+            return response()->json([
+                'message' => 'Hanya pemilik atau admin toko yang dapat mengubah profil toko.',
+            ], 403);
         }
 
         $validated = $request->validate([

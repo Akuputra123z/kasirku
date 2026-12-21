@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1614,6 +1615,293 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                 setState(() => _notifSound = v);
                 _set(kNotifSoundKey, v);
               },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 4. FULL PAGE: KEBIJAKAN PRIVASI (IN-APP PLAY STORE COMPLIANCE)
+// ═════════════════════════════════════════════════════════════════════════════
+class PrivacyPolicyPage extends StatelessWidget {
+  const PrivacyPolicyPage({super.key});
+
+  static const _webUrl = 'https://mejakas.com/privacy-policy';
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsPageScaffold(
+      title: 'Kebijakan Privasi',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingsCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _FieldSectionTitle(
+                  title: 'Kebijakan Privasi Mejakas',
+                  subtitle: 'Aplikasi Web & Mobile (com.mejakas.pos)',
+                ),
+                const SizedBox(height: 14),
+                const _PolicyBlock(
+                  heading: '1. Data yang Kami Kumpulkan',
+                  body:
+                      'Kami mengumpulkan informasi akun (nama, email, peran pengguna, serta profil dasar jika masuk dengan Google Sign-In) dan data operasional toko Anda (produk, foto produk, logo toko, pelanggan, promo, shift, serta transaksi POS).',
+                ),
+                const _PolicyBlock(
+                  heading: '2. Penggunaan Izin Perangkat',
+                  body:
+                      '• Kamera: khusus untuk memindai barcode produk, QRIS statis toko, dan foto produk atas perintah pengguna.\n'
+                      '• Galeri: khusus saat pengguna memilih foto produk atau logo toko.\n'
+                      '• Bluetooth: khusus untuk koneksi ke printer struk thermal ESC/POS.\n'
+                      '• Internet: untuk sinkronisasi aman (HTTPS/TLS) dengan server Mejakas.',
+                ),
+                const _PolicyBlock(
+                  heading: '3. Keamanan & Perlindungan Data',
+                  body:
+                      'Seluruh komunikasi dilindungi enkripsi HTTPS/TLS, kata sandi di-hash dengan bcrypt, token login disimpan pada penyimpanan aman perangkat (Keystore/Keychain), dan data setiap toko terisolasi ketat. Kami tidak pernah menjual data Anda kepada pihak ketiga.',
+                ),
+                const _PolicyBlock(
+                  heading: '4. Hak Pengguna & Kontak',
+                  body:
+                      'Anda dapat memperbarui profil atau menghapus akun secara permanen kapan saja melalui menu Pengaturan → Hapus Akun, atau melalui email support@mejakas.com.',
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(const ClipboardData(text: _webUrl));
+                    if (context.mounted) {
+                      _showSettingsToast(
+                        context,
+                        'Tautan $_webUrl disalin ke clipboard.',
+                      );
+                    }
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.navy,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text(
+                    'Salin Tautan Kebijakan Privasi Web',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PolicyBlock extends StatelessWidget {
+  final String heading;
+  final String body;
+
+  const _PolicyBlock({required this.heading, required this.body});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            heading,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            body,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.55,
+              color: AppColors.slate600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 5. FULL PAGE: HAPUS AKUN PERMANEN (IN-APP PLAY STORE COMPLIANCE)
+// ═════════════════════════════════════════════════════════════════════════════
+class DeleteAccountPage extends StatefulWidget {
+  const DeleteAccountPage({super.key});
+
+  @override
+  State<DeleteAccountPage> createState() => _DeleteAccountPageState();
+}
+
+class _DeleteAccountPageState extends State<DeleteAccountPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _confirmCtrl = TextEditingController();
+  final _reasonCtrl = TextEditingController();
+  bool _deleting = false;
+
+  @override
+  void dispose() {
+    _confirmCtrl.dispose();
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitDelete() async {
+    if (!(_formKey.currentState?.validate() ?? false) || _deleting) return;
+    setState(() => _deleting = true);
+    try {
+      final auth = context.read<AuthProvider>();
+      final res = await auth.api.post(
+        '/account/delete',
+        data: {
+          'confirmation': _confirmCtrl.text.trim().toUpperCase(),
+          'reason': _reasonCtrl.text.trim(),
+        },
+      );
+      if (!mounted) return;
+      _showSettingsToast(
+        context,
+        res['message'] as String? ?? 'Akun Anda berhasil dihapus.',
+      );
+      await auth.logout();
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      _showSettingsToast(context, e.toString(), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthProvider>().user;
+
+    return _SettingsPageScaffold(
+      title: 'Hapus Akun',
+      body: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 20,
+                        color: AppColors.danger,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Tindakan Permanen',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Menghapus akun akan mencabut seluruh sesi login, menghapus profil akun, dan menghapus akses Anda ke toko Mejakas secara permanen. Tindakan ini tidak dapat dibatalkan.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: Color(0xFF991B1B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _SettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _FieldSectionTitle(
+                    title: 'Konfirmasi Penghapusan',
+                    subtitle: user != null
+                        ? 'Akun: ${user.email}'
+                        : 'Masukkan konfirmasi untuk melanjutkan',
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _reasonCtrl,
+                    maxLines: 2,
+                    decoration: _pageInputDecoration(
+                      'Alasan (Opsional)',
+                      hint: 'Masukan Anda membantu kami berkembang',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _confirmCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: _pageInputDecoration(
+                      'Ketik "HAPUS" untuk konfirmasi',
+                      hint: 'HAPUS',
+                    ),
+                    validator: (v) =>
+                        (v?.trim().toUpperCase() != 'HAPUS')
+                            ? 'Ketik HAPUS dengan benar untuk melanjutkan'
+                            : null,
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.danger,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _deleting ? null : _submitDelete,
+                      child: _deleting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Hapus Akun Permanen',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

@@ -78,4 +78,16 @@ it('updates user profile, password, and store receipt settings via mobile api', 
 
     expect($tenant->fresh()->logo)->toBeNull();
     Storage::disk('public')->assertMissing($oldLogo);
+
+    // 5. Hapus akun permanen in-app (tolak konfirmasi salah, terima HAPUS)
+    $this->postJson('/api/v1/account/delete', [
+        'confirmation' => 'SALAH',
+    ])->assertStatus(422);
+
+    $this->postJson('/api/v1/account/delete', [
+        'confirmation' => 'HAPUS',
+        'reason' => 'Tutup toko',
+    ])->assertOk();
+
+    expect(User::find($user->id))->toBeNull();
 });

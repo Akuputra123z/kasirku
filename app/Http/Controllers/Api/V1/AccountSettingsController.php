@@ -7,6 +7,7 @@ use App\Models\TenantUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -74,6 +75,30 @@ class AccountSettingsController extends Controller
 
         return response()->json([
             'message' => 'Kata sandi berhasil diperbarui.',
+        ]);
+    }
+
+    public function deleteAccount(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'confirmation' => ['required', 'string', Rule::in(['HAPUS'])],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        Log::info('In-app account deletion executed', [
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'reason' => $validated['reason'] ?? null,
+        ]);
+
+        $user->tokens()->delete();
+        TenantUser::where('user_id', $user->id)->delete();
+        $user->delete();
+
+        return response()->json([
+            'message' => 'Akun Anda berhasil dihapus secara permanen.',
         ]);
     }
 

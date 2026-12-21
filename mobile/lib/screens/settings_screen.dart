@@ -102,6 +102,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         subtitle: 'Perbarui kata sandi keamanan akun',
                         onTap: () => _openPage(const PasswordSettingsPage()),
                       ),
+                      _SettingsItem(
+                        icon: Icons.delete_forever_outlined,
+                        title: 'Hapus Akun',
+                        subtitle: 'Hapus akun & data Anda secara permanen',
+                        isDanger: true,
+                        onTap: () => _openPage(const DeleteAccountPage()),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 22),
@@ -144,6 +151,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : 'Semua notifikasi dimatikan',
                         onTap: () =>
                             _openPage(const NotificationSettingsPage()),
+                      ),
+                      _SettingsItem(
+                        icon: Icons.privacy_tip_outlined,
+                        title: 'Kebijakan Privasi',
+                        subtitle: 'Perlindungan data & izin perangkat Mejakas',
+                        onTap: () => _openPage(const PrivacyPolicyPage()),
                       ),
                     ],
                   ),
@@ -213,17 +226,21 @@ class _SettingsItem extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final bool isDanger;
   final VoidCallback onTap;
 
   const _SettingsItem({
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.isDanger = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final accent = isDanger ? AppColors.danger : AppColors.navy;
+
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -234,11 +251,15 @@ class _SettingsItem extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: AppColors.paper,
+                color: isDanger ? const Color(0xFFFEF2F2) : AppColors.paper,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(
+                  color: isDanger
+                      ? AppColors.danger.withValues(alpha: 0.2)
+                      : AppColors.border,
+                ),
               ),
-              child: Icon(icon, size: 19, color: AppColors.navy),
+              child: Icon(icon, size: 19, color: accent),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -247,10 +268,10 @@ class _SettingsItem extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
+                      color: isDanger ? AppColors.danger : AppColors.ink,
                     ),
                   ),
                   const SizedBox(height: 2),

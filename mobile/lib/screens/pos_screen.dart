@@ -358,11 +358,13 @@ class _PosScreenState extends State<PosScreen> {
                                     )
                                   else
                                     SliverPadding(
-                                      padding: const EdgeInsets.fromLTRB(
+                                      padding: EdgeInsets.fromLTRB(
                                         horizontalPad,
                                         8,
                                         horizontalPad,
-                                        110,
+                                        110 +
+                                            MediaQuery.paddingOf(context)
+                                                .bottom,
                                       ),
                                       sliver: SliverGrid.builder(
                                         gridDelegate:
@@ -411,7 +413,7 @@ class _PosScreenState extends State<PosScreen> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 0,
+                  bottom: MediaQuery.paddingOf(context).bottom,
                   child: PosFloatingCartBar(
                   onCheckoutTap: () {
                     if (widget.onOpenActiveOrderTab != null) {

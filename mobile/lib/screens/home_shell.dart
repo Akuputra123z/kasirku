@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/pos_provider.dart';
@@ -180,9 +181,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ];
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.paper,
+      extendBody: true,
       body: IndexedStack(index: _index, children: screens),
-      bottomNavigationBar: _CrispBottomNavBar(
+      bottomNavigationBar: _FloatingPillBottomNavBar(
         currentIndex: _index,
         onTap: _goToTab,
       ),
@@ -379,11 +381,11 @@ class _RailItem extends StatelessWidget {
   }
 }
 
-class _CrispBottomNavBar extends StatelessWidget {
+class _FloatingPillBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
-  const _CrispBottomNavBar({
+  const _FloatingPillBottomNavBar({
     required this.currentIndex,
     required this.onTap,
   });
@@ -397,49 +399,79 @@ class _CrispBottomNavBar extends StatelessWidget {
       (p) => !p.loading && p.activeShift == null,
     );
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 64,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _NavItem(
-                icon: Icons.home_outlined,
-                activeIcon: Icons.home_rounded,
-                label: 'Home',
-                selected: currentIndex == 0,
-                showAlertDot: shiftNeedsOpening,
-                onTap: () => onTap(0),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x330B0E1D),
+                    blurRadius: 24,
+                    offset: Offset(0, 10),
+                  ),
+                ],
               ),
-              _NavItem(
-                icon: Icons.point_of_sale_outlined,
-                activeIcon: Icons.point_of_sale_rounded,
-                label: 'Kasir',
-                selected: currentIndex == 1,
-                onTap: () => onTap(1),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Container(
+                    height: 64,
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xD915182B),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        _NavItem(
+                          icon: Icons.home_outlined,
+                          activeIcon: Icons.home_rounded,
+                          label: 'Home',
+                          selected: currentIndex == 0,
+                          showAlertDot: shiftNeedsOpening,
+                          onTap: () => onTap(0),
+                        ),
+                        _NavItem(
+                          icon: Icons.point_of_sale_outlined,
+                          activeIcon: Icons.point_of_sale_rounded,
+                          label: 'Kasir',
+                          selected: currentIndex == 1,
+                          onTap: () => onTap(1),
+                        ),
+                        _NavItem(
+                          icon: Icons.shopping_basket_outlined,
+                          activeIcon: Icons.shopping_basket_rounded,
+                          label: 'Pesanan',
+                          selected: currentIndex == 2,
+                          badgeCount:
+                              cartBadgeCount > 0 ? cartBadgeCount : null,
+                          onTap: () => onTap(2),
+                        ),
+                        _NavItem(
+                          icon: Icons.receipt_long_outlined,
+                          activeIcon: Icons.receipt_long_rounded,
+                          label: 'Riwayat',
+                          selected: currentIndex == 3,
+                          onTap: () => onTap(3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              _NavItem(
-                icon: Icons.shopping_basket_outlined,
-                activeIcon: Icons.shopping_basket_rounded,
-                label: 'Pesanan',
-                selected: currentIndex == 2,
-                badgeCount: cartBadgeCount > 0 ? cartBadgeCount : null,
-                onTap: () => onTap(2),
-              ),
-              _NavItem(
-                icon: Icons.receipt_long_outlined,
-                activeIcon: Icons.receipt_long_rounded,
-                label: 'Riwayat',
-                selected: currentIndex == 3,
-                onTap: () => onTap(3),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -468,73 +500,99 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.navy : AppColors.slate500;
+    final fg = selected ? Colors.white : const Color(0xFFA8AEC0);
 
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        splashColor: AppColors.navy.withValues(alpha: 0.08),
-        highlightColor: Colors.transparent,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          splashColor: Colors.white.withValues(alpha: 0.10),
+          highlightColor: Colors.transparent,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              color: selected
+                  ? const Color(0xCC4B5164)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              border: selected
+                  ? Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      width: 0.8,
+                    )
+                  : null,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  selected ? activeIcon : icon,
-                  size: 22,
-                  color: color,
-                ),
-                if (badgeCount != null)
-                  Positioned(
-                    top: -4,
-                    right: -10,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 16),
-                      height: 16,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '$badgeCount',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      selected ? activeIcon : icon,
+                      size: 21,
+                      color: fg,
+                    ),
+                    if (badgeCount != null)
+                      Positioned(
+                        top: -4,
+                        right: -11,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 16),
+                          height: 16,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.amber,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '$badgeCount',
+                            style: const TextStyle(
+                              color: AppColors.navy,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (showAlertDot)
+                      Positioned(
+                        top: -1,
+                        right: -2,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: AppColors.amber,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF15182B),
+                              width: 1.5,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                else if (showAlertDot)
-                  Positioned(
-                    top: -1,
-                    right: -2,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: AppColors.amber,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.4),
-                      ),
-                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: fg,
                   ),
+                ),
               ],
             ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: color,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

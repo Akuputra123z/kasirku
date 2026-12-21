@@ -1,6 +1,10 @@
 <?php
 
+use App\Models\PaymentMethod;
+use App\Models\Product;
 use App\Models\Tenant;
+use App\Models\Transaction;
+use App\Models\TransactionDetail;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 
@@ -35,9 +39,47 @@ it('manages customers, customer transactions, and promos via mobile api', functi
     ])->assertOk()
         ->assertJsonPath('customer.name', 'Budi Wijaya');
 
+    $pm = PaymentMethod::create([
+        'tenant_id' => $tenant->id,
+        'name' => 'Tunai',
+        'type' => 'cash',
+        'is_active' => true,
+    ]);
+    $product = Product::factory()->create([
+        'tenant_id' => $tenant->id,
+        'name' => 'Kopi Susu',
+        'price' => 20000,
+    ]);
+    $trx = Transaction::create([
+        'tenant_id' => $tenant->id,
+        'transaction_code' => 'TRX-CUST-001',
+        'user_id' => $user->id,
+        'customer_id' => $customerId,
+        'payment_method_id' => $pm->id,
+        'subtotal_amount' => 20000,
+        'discount_amount' => 0,
+        'tax_amount' => 0,
+        'total_amount' => 20000,
+        'paid_amount' => 20000,
+        'change_amount' => 0,
+        'status' => 'completed',
+    ]);
+    TransactionDetail::create([
+        'tenant_id' => $tenant->id,
+        'transaction_id' => $trx->id,
+        'product_id' => $product->id,
+        'product_name' => 'Kopi Susu',
+        'variant_name' => 'Large',
+        'quantity' => 1,
+        'price' => 20000,
+        'subtotal' => 20000,
+    ]);
+
     $this->getJson("/api/v1/customers/transactions?customer_id={$customerId}")
         ->assertOk()
-        ->assertJsonStructure(['transactions']);
+        ->assertJsonCount(1, 'transactions')
+        ->assertJsonPath('transactions.0.items.0.product_name', 'Kopi Susu')
+        ->assertJsonPath('transactions.0.items.0.variant_name', 'Large');
 
     $this->deleteJson("/api/v1/customers/{$customerId}")
         ->assertOk();

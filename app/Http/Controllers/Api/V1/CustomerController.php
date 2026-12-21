@@ -128,7 +128,6 @@ class CustomerController extends Controller
                 'user:id,name',
                 'paymentMethod:id,name',
                 'details.product:id,name',
-                'details.variant:id,name',
             ])
             ->when($customerId !== null && $customerId !== '', fn ($q) => $q->where('customer_id', (int) $customerId))
             ->when($search !== '', function ($q) use ($search) {
@@ -157,8 +156,8 @@ class CustomerController extends Controller
                 'status' => $t->status ?? 'completed',
                 'created_at' => $t->created_at?->toIso8601String(),
                 'items' => $t->details->map(fn ($d) => [
-                    'product_name' => $d->product?->name ?? 'Produk',
-                    'variant_name' => $d->variant?->name,
+                    'product_name' => $d->product_name ?: ($d->product?->name ?? 'Produk'),
+                    'variant_name' => $d->variant_name,
                     'quantity' => (int) $d->quantity,
                     'price' => (float) $d->price,
                     'subtotal' => (float) $d->subtotal,

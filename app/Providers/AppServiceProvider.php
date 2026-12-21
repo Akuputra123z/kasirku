@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Conversation;
+use App\Models\Customer;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -13,6 +14,7 @@ use App\Models\StockMovement;
 use App\Models\StoreCustomer;
 use App\Models\Tenant;
 use App\Models\Transaction;
+use App\Models\Voucher;
 use App\Policies\ConversationPolicy;
 use App\Services\TenantSyncService;
 use Carbon\CarbonImmutable;
@@ -90,6 +92,21 @@ class AppServiceProvider extends ServiceProvider
         $watchTenantModel(Shift::class, 'shifts');
         $watchTenantModel(PaymentMethod::class, 'store');
         $watchTenantModel(StoreCustomer::class, 'store');
+        $watchTenantModel(Voucher::class, 'store');
+
+        $touchCustomerTenants = static function (Customer $customer) use ($touch): void {
+            $tenantIds = StoreCustomer::where('customer_id', $customer->id)
+                ->pluck('tenant_id')
+                ->all();
+            if (empty($tenantIds) && function_exists('tenant_id') && tenant_id()) {
+                $tenantIds = [tenant_id()];
+            }
+            foreach ($tenantIds as $tid) {
+                $touch($tid, 'store');
+            }
+        };
+        Customer::saved($touchCustomerTenants);
+        Customer::deleted($touchCustomerTenants);
 
         ProductVariant::saved(static fn (ProductVariant $variant) => $touch($variant->product?->tenant_id, 'catalog'));
         ProductVariant::deleted(static fn (ProductVariant $variant) => $touch($variant->product?->tenant_id, 'catalog'));

@@ -19,7 +19,33 @@ use App\Http\Controllers\Marketplace\RajaOngkirController;
 use App\Http\Controllers\Marketplace\ReviewController as MarketplaceReviewController;
 use App\Http\Controllers\RegisterStoreController;
 use App\Http\Controllers\Webhook\MidtransController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+
+// ─── Public Legal Pages (Google Play Store Compliance) ─────────────────
+
+Route::view('/privacy-policy', 'legal.privacy-policy')->name('legal.privacy-policy');
+Route::view('/delete-account', 'legal.delete-account')->name('legal.delete-account');
+Route::post('/delete-account', function (Request $request) {
+    $validated = $request->validate([
+        'email' => ['required', 'email', 'max:255'],
+        'store_name' => ['nullable', 'string', 'max:160'],
+        'reason' => ['nullable', 'string', 'max:1000'],
+    ]);
+
+    Log::info('Account deletion request submitted', [
+        'email' => strtolower(trim($validated['email'])),
+        'store_name' => $validated['store_name'] ?? null,
+        'reason' => $validated['reason'] ?? null,
+        'ip' => $request->ip(),
+    ]);
+
+    return back()->with(
+        'status',
+        'Permintaan penghapusan akun untuk '.$validated['email'].' telah diterima. Tim Mejakas akan memverifikasi dan memprosesnya maksimal dalam 7 hari kerja.',
+    );
+})->middleware('throttle:5,10')->name('legal.delete-account.store');
 
 // ─── Marketplace Routes (tenant context cleared) ───────────────────────
 

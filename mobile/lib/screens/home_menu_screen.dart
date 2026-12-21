@@ -488,16 +488,21 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 )
-                              : Text(
-                                  formatRupiah(_todayRevenue),
-                                  style: const TextStyle(
-                                    fontSize: 31,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                    letterSpacing: -0.8,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                              : FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    formatRupiah(_todayRevenue),
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 31,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                      letterSpacing: -0.8,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                                   ),
                                 ),
                           const SizedBox(height: 12),
@@ -599,55 +604,63 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.navy,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.navy,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
                               ),
-                              onPressed: widget.onOpenPos,
-                              icon: const Icon(
-                                Icons.point_of_sale_rounded,
-                                size: 18,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
-                              label: const Text(
-                                'Buka Kasir',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                            ),
+                            onPressed: widget.onOpenPos,
+                            icon: const Icon(
+                              Icons.point_of_sale_rounded,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Buka Kasir',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: AppColors.ink,
-                                side: const BorderSide(color: AppColors.border),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.ink,
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
                               ),
-                              onPressed: _openCatalog,
-                              icon: const Icon(
-                                Icons.add_box_outlined,
-                                size: 18,
+                              side: const BorderSide(color: AppColors.border),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
-                              label: const Text(
-                                'Kelola Produk',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                            ),
+                            onPressed: _openCatalog,
+                            icon: const Icon(
+                              Icons.add_box_outlined,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Kelola Produk',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -661,8 +674,10 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     const SizedBox(height: 10),
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final isWide = constraints.maxWidth >= 600;
-                        final cols = constraints.maxWidth < 340 ? 3 : 4;
+                        final isWide = constraints.maxWidth >= 560;
+                        final cols = isWide
+                            ? 4
+                            : (constraints.maxWidth < 280 ? 2 : 3);
                         final tiles = <_QuickTileData>[
                           _QuickTileData(
                             icon: Icons.inventory_2_outlined,
@@ -731,7 +746,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                             crossAxisCount: cols,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
-                            childAspectRatio: isWide ? 1.18 : 0.86,
+                            mainAxisExtent: isWide ? 114 : 108,
                           ),
                           itemBuilder: (_, i) => _QuickTile(data: tiles[i]),
                         );
@@ -1031,7 +1046,7 @@ class _QuickTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: data.onTap,
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(11),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(

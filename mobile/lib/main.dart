@@ -74,6 +74,11 @@ class _KasirkuAppState extends State<KasirkuApp> {
       title: AppColors.brandName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: 0.9,
+        maxScaleFactor: 1.12,
+        child: child ?? const SizedBox.shrink(),
+      ),
       routes: {
         '/home': (_) => const HomeShell(),
         '/login': (_) => const LoginScreen(),

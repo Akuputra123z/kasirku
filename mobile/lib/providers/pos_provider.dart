@@ -27,6 +27,20 @@ class PosProvider extends ChangeNotifier {
   CustomerItem? selectedCustomer;
   bool memberPromoActive = false;
   double manualDiscount = 0;
+
+  // Diskon Transaksi (toggle ON/OFF + persentase/nominal)
+  bool transactionDiscountEnabled = false;
+  String transactionDiscountType = 'percentage'; // 'percentage' | 'fixed'
+  double transactionDiscountValue = 10;
+
+  // Biaya Tambahan (Pajak, Ongkos Kirim, Kemasan)
+  bool taxFeeEnabled = false;
+  double taxFeePercent = 11;
+  bool shippingFeeEnabled = false;
+  double shippingFeeAmount = 0;
+  bool packagingFeeEnabled = false;
+  double packagingFeeAmount = 0;
+
   late String activeOrderCode = _nextOrderCode();
 
   PosProvider(this.api);
@@ -39,14 +53,76 @@ class PosProvider extends ChangeNotifier {
   double get subtotal => cart.fold(0, (sum, item) => sum + item.subtotal);
 
   double get discount {
+    if (transactionDiscountEnabled) {
+      if (transactionDiscountType == 'percentage') {
+        return (subtotal * transactionDiscountValue.clamp(0, 100) / 100)
+            .roundToDouble();
+      }
+      return transactionDiscountValue.clamp(0, subtotal);
+    }
     if (memberPromoActive) {
       return (subtotal * 0.15).roundToDouble();
     }
     return manualDiscount.clamp(0, subtotal);
   }
 
-  double get total => (subtotal - discount).clamp(0, double.infinity);
+  double get taxFeeAmount {
+    if (!taxFeeEnabled) return 0;
+    final taxable = (subtotal - discount).clamp(0, double.infinity);
+    return (taxable * taxFeePercent.clamp(0, 100) / 100).roundToDouble();
+  }
+
+  double get extraFeesTotal =>
+      taxFeeAmount +
+      (shippingFeeEnabled ? shippingFeeAmount.clamp(0, double.infinity) : 0) +
+      (packagingFeeEnabled ? packagingFeeAmount.clamp(0, double.infinity) : 0);
+
+  int get activeExtraFeeCount =>
+      (taxFeeEnabled ? 1 : 0) +
+      (shippingFeeEnabled && shippingFeeAmount > 0 ? 1 : 0) +
+      (packagingFeeEnabled && packagingFeeAmount > 0 ? 1 : 0);
+
+  double get total =>
+      ((subtotal - discount).clamp(0, double.infinity)) + extraFeesTotal;
   int get totalItems => cart.fold(0, (sum, item) => sum + item.quantity);
+
+  void setTransactionDiscountEnabled(bool enabled) {
+    transactionDiscountEnabled = enabled;
+    if (enabled) memberPromoActive = false;
+    notifyListeners();
+  }
+
+  void setTransactionDiscount({
+    required String type,
+    required double value,
+  }) {
+    transactionDiscountType = type;
+    transactionDiscountValue = value.clamp(0, double.infinity);
+    transactionDiscountEnabled = transactionDiscountValue > 0;
+    if (transactionDiscountEnabled) memberPromoActive = false;
+    notifyListeners();
+  }
+
+  void setExtraFees({
+    bool? taxEnabled,
+    double? taxPercent,
+    bool? shippingEnabled,
+    double? shippingAmount,
+    bool? packagingEnabled,
+    double? packagingAmount,
+  }) {
+    if (taxEnabled != null) taxFeeEnabled = taxEnabled;
+    if (taxPercent != null) taxFeePercent = taxPercent.clamp(0, 100);
+    if (shippingEnabled != null) shippingFeeEnabled = shippingEnabled;
+    if (shippingAmount != null) {
+      shippingFeeAmount = shippingAmount.clamp(0, double.infinity);
+    }
+    if (packagingEnabled != null) packagingFeeEnabled = packagingEnabled;
+    if (packagingAmount != null) {
+      packagingFeeAmount = packagingAmount.clamp(0, double.infinity);
+    }
+    notifyListeners();
+  }
 
   int quantityForProduct(int productId) {
     var sum = 0;
@@ -204,6 +280,12 @@ class PosProvider extends ChangeNotifier {
     selectedCustomer = null;
     memberPromoActive = false;
     manualDiscount = 0;
+    transactionDiscountEnabled = false;
+    taxFeeEnabled = false;
+    shippingFeeEnabled = false;
+    shippingFeeAmount = 0;
+    packagingFeeEnabled = false;
+    packagingFeeAmount = 0;
     activeOrderCode = _nextOrderCode();
     notifyListeners();
   }
@@ -337,7 +419,7 @@ class PosProvider extends ChangeNotifier {
                   'quantity': item.quantity,
                 })
             .toList(),
-        'tax_amount': 0,
+        'tax_amount': extraFeesTotal,
         'discount_amount': discount,
         'paid_amount': paidAmount,
         'payment_method_id': paymentMethodId,

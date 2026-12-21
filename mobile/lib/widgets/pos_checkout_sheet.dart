@@ -296,9 +296,11 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            pos.memberPromoActive
-                                ? 'Diskon Member (15%)'
-                                : 'Diskon',
+                            pos.transactionDiscountEnabled
+                                ? 'Diskon Transaksi'
+                                : pos.memberPromoActive
+                                    ? 'Diskon Member (15%)'
+                                    : 'Diskon',
                             style: const TextStyle(
                               fontSize: 13,
                               color: AppColors.green,
@@ -310,6 +312,30 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                             style: const TextStyle(
                               fontSize: 13,
                               color: AppColors.green,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (pos.extraFeesTotal > 0) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Biaya Tambahan',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.slate600,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '+${formatRupiah(pos.extraFeesTotal)}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.navy,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

@@ -22,6 +22,498 @@ class ActiveOrderScreen extends StatelessWidget {
     required this.onOpenProfile,
   });
 
+  Future<void> _openDiscountSheet(BuildContext context, PosProvider pos) async {
+    String type = pos.transactionDiscountType;
+    final ctrl = TextEditingController(
+      text: pos.transactionDiscountValue > 0
+          ? pos.transactionDiscountValue.toStringAsFixed(0)
+          : '',
+    );
+    const pctPresets = [5, 10, 15, 20];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 520,
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
+              ),
+              child: Material(
+                color: Colors.white,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.slate300,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Atur Diskon Transaksi',
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              size: 20,
+                              color: AppColors.slate500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        18,
+                        20,
+                        MediaQuery.of(ctx).viewInsets.bottom + 24,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _ChoiceBtn(
+                                  label: 'Persentase (%)',
+                                  selected: type == 'percentage',
+                                  onTap: () =>
+                                      setSheetState(() => type = 'percentage'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _ChoiceBtn(
+                                  label: 'Nominal (Rp)',
+                                  selected: type == 'fixed',
+                                  onTap: () =>
+                                      setSheetState(() => type = 'fixed'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: ctrl,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: InputDecoration(
+                              labelText: type == 'percentage'
+                                  ? 'Persentase Diskon (%)'
+                                  : 'Nominal Diskon (Rp)',
+                              prefixText: type == 'fixed' ? 'Rp ' : null,
+                              suffixText: type == 'percentage' ? '%' : null,
+                              filled: true,
+                              fillColor: AppColors.paper,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide:
+                                    const BorderSide(color: AppColors.border),
+                              ),
+                            ),
+                            onChanged: (_) => setSheetState(() {}),
+                          ),
+                          if (type == 'percentage') ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              children: pctPresets.map((p) {
+                                final active =
+                                    (int.tryParse(ctrl.text.trim()) ?? -1) == p;
+                                return ChoiceChip(
+                                  label: Text('$p%'),
+                                  selected: active,
+                                  selectedColor: AppColors.navy,
+                                  labelStyle: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color:
+                                        active ? Colors.white : AppColors.ink,
+                                  ),
+                                  onSelected: (_) {
+                                    ctrl.text = '$p';
+                                    setSheetState(() {});
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            height: 48,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.navy,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () {
+                                final val =
+                                    double.tryParse(ctrl.text.trim()) ?? 0;
+                                pos.setTransactionDiscount(
+                                  type: type,
+                                  value: type == 'percentage'
+                                      ? val.clamp(0, 100)
+                                      : val,
+                                );
+                                Navigator.pop(ctx);
+                              },
+                              child: const Text(
+                                'Terapkan Diskon',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    Future<void>.delayed(const Duration(milliseconds: 500), ctrl.dispose);
+  }
+
+  Future<void> _openExtraFeesSheet(
+    BuildContext context,
+    PosProvider pos,
+  ) async {
+    bool taxOn = pos.taxFeeEnabled;
+    bool shippingOn = pos.shippingFeeEnabled;
+    bool packagingOn = pos.packagingFeeEnabled;
+
+    final taxCtrl = TextEditingController(
+      text: pos.taxFeePercent.toStringAsFixed(0),
+    );
+    final shippingCtrl = TextEditingController(
+      text: pos.shippingFeeAmount > 0
+          ? pos.shippingFeeAmount.toStringAsFixed(0)
+          : '',
+    );
+    final packagingCtrl = TextEditingController(
+      text: pos.packagingFeeAmount > 0
+          ? pos.packagingFeeAmount.toStringAsFixed(0)
+          : '',
+    );
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 520,
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
+              ),
+              child: Material(
+                color: Colors.white,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.slate300,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Biaya Tambahan',
+                                  style: TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Pilih Pajak, Ongkos Kirim, atau Kemasan',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.slate500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              size: 20,
+                              color: AppColors.slate500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          16,
+                          20,
+                          MediaQuery.of(ctx).viewInsets.bottom + 24,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // 1. Pajak
+                            _ExtraFeeCard(
+                              icon: Icons.account_balance_outlined,
+                              title: 'Pajak (PPN)',
+                              subtitle: 'Persentase dari subtotal setelah diskon',
+                              enabled: taxOn,
+                              onToggle: (v) => setSheetState(() => taxOn = v),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TextField(
+                                    controller: taxCtrl,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: InputDecoration(
+                                      labelText: 'Tarif Pajak (%)',
+                                      suffixText: '%',
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [10, 11].map((p) {
+                                      return ActionChip(
+                                        label: Text('$p%'),
+                                        onPressed: () {
+                                          taxCtrl.text = '$p';
+                                          setSheetState(() {});
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // 2. Ongkos Kirim
+                            _ExtraFeeCard(
+                              icon: Icons.local_shipping_outlined,
+                              title: 'Ongkos Kirim',
+                              subtitle: 'Biaya antar / kurir pesanan',
+                              enabled: shippingOn,
+                              onToggle: (v) =>
+                                  setSheetState(() => shippingOn = v),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TextField(
+                                    controller: shippingCtrl,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: InputDecoration(
+                                      labelText: 'Nominal Ongkir',
+                                      prefixText: 'Rp ',
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [5000, 10000, 15000].map((v) {
+                                      return ActionChip(
+                                        label: Text(formatRupiah(v)),
+                                        onPressed: () {
+                                          shippingCtrl.text = '$v';
+                                          setSheetState(() {});
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // 3. Kemasan
+                            _ExtraFeeCard(
+                              icon: Icons.inventory_2_outlined,
+                              title: 'Kemasan',
+                              subtitle: 'Biaya kantong, box, atau bubble wrap',
+                              enabled: packagingOn,
+                              onToggle: (v) =>
+                                  setSheetState(() => packagingOn = v),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TextField(
+                                    controller: packagingCtrl,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: InputDecoration(
+                                      labelText: 'Nominal Kemasan',
+                                      prefixText: 'Rp ',
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [1000, 2000, 5000].map((v) {
+                                      return ActionChip(
+                                        label: Text(formatRupiah(v)),
+                                        onPressed: () {
+                                          packagingCtrl.text = '$v';
+                                          setSheetState(() {});
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            SizedBox(
+                              height: 48,
+                              child: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppColors.navy,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  pos.setExtraFees(
+                                    taxEnabled: taxOn,
+                                    taxPercent:
+                                        double.tryParse(taxCtrl.text.trim()) ??
+                                            11,
+                                    shippingEnabled: shippingOn,
+                                    shippingAmount: double.tryParse(
+                                          shippingCtrl.text.trim(),
+                                        ) ??
+                                        0,
+                                    packagingEnabled: packagingOn,
+                                    packagingAmount: double.tryParse(
+                                          packagingCtrl.text.trim(),
+                                        ) ??
+                                        0,
+                                  );
+                                  Navigator.pop(ctx);
+                                },
+                                child: const Text(
+                                  'Simpan Biaya Tambahan',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    Future<void>.delayed(const Duration(milliseconds: 500), () {
+      taxCtrl.dispose();
+      shippingCtrl.dispose();
+      packagingCtrl.dispose();
+    });
+  }
+
   void _showToast(BuildContext context, String message,
       {bool isError = false}) {
     ScaffoldMessenger.of(context)
@@ -636,70 +1128,209 @@ class ActiveOrderScreen extends StatelessWidget {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 12),
+                          const Divider(height: 1, color: AppColors.border),
                           const SizedBox(height: 10),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: pos.toggleMemberPromo,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Diskon Member (15%)',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: pos.memberPromoActive
-                                            ? AppColors.green
-                                            : AppColors.slate500,
-                                        fontWeight: pos.memberPromoActive
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                      ),
+
+                          // Diskon Transaksi (ON/OFF Switch + Atur Nominal/%)
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.discount_outlined,
+                                size: 18,
+                                color: AppColors.navy,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => _openDiscountSheet(context, pos),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 2,
                                     ),
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: pos.memberPromoActive
-                                            ? AppColors.greenSoft
-                                            : AppColors.orangeSoft,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        pos.memberPromoActive
-                                            ? 'Aktif'
-                                            : 'Terapkan',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                          color: pos.memberPromoActive
-                                              ? AppColors.green
-                                              : AppColors.orange,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            const Text(
+                                              'Diskon Transaksi',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.ink,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: pos.transactionDiscountEnabled
+                                                    ? AppColors.greenSoft
+                                                    : AppColors.paper,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: pos.transactionDiscountEnabled
+                                                      ? AppColors.green
+                                                          .withValues(
+                                                              alpha: 0.25)
+                                                      : AppColors.border,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                pos.transactionDiscountType ==
+                                                        'percentage'
+                                                    ? '${pos.transactionDiscountValue.toStringAsFixed(0)}%'
+                                                    : formatRupiah(
+                                                        pos.transactionDiscountValue,
+                                                      ),
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: pos.transactionDiscountEnabled
+                                                      ? AppColors.green
+                                                      : AppColors.slate600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ),
+                                        if (pos.discount > 0)
+                                          Text(
+                                            '-${formatRupiah(pos.discount)} · Ketuk untuk ubah',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.green,
+                                            ),
+                                          )
+                                        else
+                                          const Text(
+                                            'Aktifkan atau ketuk untuk atur',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: AppColors.slate500,
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                Text(
-                                  pos.discount > 0
-                                      ? '-${formatRupiah(pos.discount)}'
-                                      : 'Rp 0',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: pos.discount > 0
-                                        ? AppColors.green
-                                        : AppColors.slate400,
                                   ),
                                 ),
-                              ],
+                              ),
+                              Switch(
+                                value: pos.transactionDiscountEnabled,
+                                activeThumbColor: AppColors.navy,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onChanged: pos.setTransactionDiscountEnabled,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          const Divider(height: 1, color: AppColors.border),
+                          const SizedBox(height: 8),
+
+                          // Biaya Tambahan (Pajak, Ongkos Kirim, Kemasan)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => _openExtraFeesSheet(context, pos),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.add_circle_outline_rounded,
+                                    size: 18,
+                                    color: AppColors.navy,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Biaya Tambahan',
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.ink,
+                                          ),
+                                        ),
+                                        Text(
+                                          pos.activeExtraFeeCount > 0
+                                              ? [
+                                                  if (pos.taxFeeEnabled)
+                                                    'Pajak ${pos.taxFeePercent.toStringAsFixed(0)}%',
+                                                  if (pos.shippingFeeEnabled &&
+                                                      pos.shippingFeeAmount > 0)
+                                                    'Ongkir',
+                                                  if (pos.packagingFeeEnabled &&
+                                                      pos.packagingFeeAmount >
+                                                          0)
+                                                    'Kemasan',
+                                                ].join(' · ')
+                                              : 'Pajak, Ongkos Kirim, Kemasan',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.slate500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    pos.extraFeesTotal > 0
+                                        ? '+${formatRupiah(pos.extraFeesTotal)}'
+                                        : 'Pilih',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: pos.extraFeesTotal > 0
+                                          ? AppColors.navy
+                                          : AppColors.slate500,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 18,
+                                    color: AppColors.slate400,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
+                          if (pos.extraFeesTotal > 0) ...[
+                            const SizedBox(height: 6),
+                            if (pos.taxFeeEnabled && pos.taxFeeAmount > 0)
+                              _SummaryDetailRow(
+                                label:
+                                    'Pajak (${pos.taxFeePercent.toStringAsFixed(0)}%)',
+                                value: '+${formatRupiah(pos.taxFeeAmount)}',
+                              ),
+                            if (pos.shippingFeeEnabled &&
+                                pos.shippingFeeAmount > 0)
+                              _SummaryDetailRow(
+                                label: 'Ongkos Kirim',
+                                value:
+                                    '+${formatRupiah(pos.shippingFeeAmount)}',
+                              ),
+                            if (pos.packagingFeeEnabled &&
+                                pos.packagingFeeAmount > 0)
+                              _SummaryDetailRow(
+                                label: 'Kemasan',
+                                value:
+                                    '+${formatRupiah(pos.packagingFeeAmount)}',
+                              ),
+                          ],
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 12),
                             child: Divider(height: 1, color: AppColors.border),
@@ -1033,6 +1664,160 @@ class _HeldOrdersStrip extends StatelessWidget {
                   ),
                 );
               },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class _ChoiceBtn extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ChoiceBtn({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.navy : AppColors.paper,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.navy : AppColors.border,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : AppColors.ink,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExtraFeeCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool enabled;
+  final ValueChanged<bool> onToggle;
+  final Widget child;
+
+  const _ExtraFeeCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.enabled,
+    required this.onToggle,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: enabled
+              ? AppColors.navy.withValues(alpha: 0.35)
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 19, color: AppColors.navy),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: enabled,
+                activeThumbColor: AppColors.navy,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onChanged: onToggle,
+              ),
+            ],
+          ),
+          if (enabled) ...[
+            const SizedBox(height: 12),
+            child,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryDetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _SummaryDetailRow({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 26, top: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.slate500,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.slate700,
             ),
           ),
         ],

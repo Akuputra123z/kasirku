@@ -843,7 +843,12 @@ class ActiveOrderScreen extends StatelessWidget {
           ),
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            18,
+            16,
+            MediaQuery.paddingOf(context).bottom + 28,
+          ),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),

@@ -338,7 +338,12 @@ class _HistoryScreenState extends State<HistoryScreen>
                             onRefresh: () => _load(silent: true),
                             child: ListView.separated(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                4,
+                                16,
+                                MediaQuery.paddingOf(context).bottom + 24,
+                              ),
                               itemCount: _items.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: 10),

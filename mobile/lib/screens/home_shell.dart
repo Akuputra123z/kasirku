@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/pos_provider.dart';
@@ -182,7 +181,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     return Scaffold(
       backgroundColor: AppColors.paper,
-      extendBody: true,
       body: IndexedStack(index: _index, children: screens),
       bottomNavigationBar: _FloatingPillBottomNavBar(
         currentIndex: _index,
@@ -399,76 +397,64 @@ class _FloatingPillBottomNavBar extends StatelessWidget {
       (p) => !p.loading && p.activeShift == null,
     );
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x330B0E1D),
-                    blurRadius: 24,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                  child: Container(
-                    height: 64,
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xD915182B),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
-                        width: 1,
-                      ),
+    return ColoredBox(
+      color: AppColors.paper,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                height: 62,
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.border, width: 1),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x141B1F3B),
+                      blurRadius: 20,
+                      offset: Offset(0, 6),
                     ),
-                    child: Row(
-                      children: [
-                        _NavItem(
-                          icon: Icons.home_outlined,
-                          activeIcon: Icons.home_rounded,
-                          label: 'Home',
-                          selected: currentIndex == 0,
-                          showAlertDot: shiftNeedsOpening,
-                          onTap: () => onTap(0),
-                        ),
-                        _NavItem(
-                          icon: Icons.point_of_sale_outlined,
-                          activeIcon: Icons.point_of_sale_rounded,
-                          label: 'Kasir',
-                          selected: currentIndex == 1,
-                          onTap: () => onTap(1),
-                        ),
-                        _NavItem(
-                          icon: Icons.shopping_basket_outlined,
-                          activeIcon: Icons.shopping_basket_rounded,
-                          label: 'Pesanan',
-                          selected: currentIndex == 2,
-                          badgeCount:
-                              cartBadgeCount > 0 ? cartBadgeCount : null,
-                          onTap: () => onTap(2),
-                        ),
-                        _NavItem(
-                          icon: Icons.receipt_long_outlined,
-                          activeIcon: Icons.receipt_long_rounded,
-                          label: 'Riwayat',
-                          selected: currentIndex == 3,
-                          onTap: () => onTap(3),
-                        ),
-                      ],
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    _NavItem(
+                      icon: Icons.home_outlined,
+                      activeIcon: Icons.home_rounded,
+                      label: 'Home',
+                      selected: currentIndex == 0,
+                      showAlertDot: shiftNeedsOpening,
+                      onTap: () => onTap(0),
                     ),
-                  ),
+                    _NavItem(
+                      icon: Icons.point_of_sale_outlined,
+                      activeIcon: Icons.point_of_sale_rounded,
+                      label: 'Kasir',
+                      selected: currentIndex == 1,
+                      onTap: () => onTap(1),
+                    ),
+                    _NavItem(
+                      icon: Icons.shopping_basket_outlined,
+                      activeIcon: Icons.shopping_basket_rounded,
+                      label: 'Pesanan',
+                      selected: currentIndex == 2,
+                      badgeCount: cartBadgeCount > 0 ? cartBadgeCount : null,
+                      onTap: () => onTap(2),
+                    ),
+                    _NavItem(
+                      icon: Icons.receipt_long_outlined,
+                      activeIcon: Icons.receipt_long_rounded,
+                      label: 'Riwayat',
+                      selected: currentIndex == 3,
+                      onTap: () => onTap(3),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -500,7 +486,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : const Color(0xFFA8AEC0);
+    final fg = selected ? AppColors.navy : AppColors.slate500;
 
     return Expanded(
       child: Material(
@@ -508,23 +494,15 @@ class _NavItem extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
-          splashColor: Colors.white.withValues(alpha: 0.10),
+          splashColor: AppColors.navy.withValues(alpha: 0.08),
           highlightColor: Colors.transparent,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
             height: double.infinity,
             decoration: BoxDecoration(
-              color: selected
-                  ? const Color(0xCC4B5164)
-                  : Colors.transparent,
+              color: selected ? const Color(0xFFF1F3F7) : Colors.transparent,
               borderRadius: BorderRadius.circular(999),
-              border: selected
-                  ? Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      width: 0.8,
-                    )
-                  : null,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -546,14 +524,14 @@ class _NavItem extends StatelessWidget {
                           height: 16,
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           decoration: BoxDecoration(
-                            color: AppColors.amber,
+                            color: AppColors.navy,
                             borderRadius: BorderRadius.circular(999),
                           ),
                           alignment: Alignment.center,
                           child: Text(
                             '$badgeCount',
                             style: const TextStyle(
-                              color: AppColors.navy,
+                              color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                             ),
@@ -571,7 +549,7 @@ class _NavItem extends StatelessWidget {
                             color: AppColors.amber,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: const Color(0xFF15182B),
+                              color: Colors.white,
                               width: 1.5,
                             ),
                           ),

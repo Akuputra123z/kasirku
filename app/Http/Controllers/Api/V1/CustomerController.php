@@ -126,7 +126,7 @@ class CustomerController extends Controller
             ->with([
                 'customer:id,name,phone',
                 'user:id,name',
-                'paymentMethod:id,name,code',
+                'paymentMethod:id,name',
                 'details.product:id,name',
                 'details.variant:id,name',
             ])

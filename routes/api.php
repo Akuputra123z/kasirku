@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\PosController;
 use App\Http\Controllers\Api\V1\PromoController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ShiftController;
+use App\Http\Controllers\Api\V1\StaffController;
 use App\Http\Controllers\Api\V1\SyncStateController;
 use Illuminate\Support\Facades\Route;
 
@@ -81,6 +82,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/', [PromoController::class, 'store'])->name('store');
             Route::put('{voucher}', [PromoController::class, 'update'])->name('update');
             Route::delete('{voucher}', [PromoController::class, 'destroy'])->name('destroy');
+        });
+
+        Route::prefix('staff')->name('staff.')->group(function () {
+            Route::get('/', [StaffController::class, 'index'])->name('index');
+            Route::post('/', [StaffController::class, 'store'])->name('store');
+            Route::put('{user}', [StaffController::class, 'update'])->name('update');
+            Route::delete('{user}', [StaffController::class, 'destroy'])->name('destroy');
         });
 
         Route::prefix('catalog')->name('catalog.')->group(function () {

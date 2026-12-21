@@ -12,6 +12,7 @@ import 'catalog_screen.dart';
 import 'customer_screen.dart';
 import 'promo_screen.dart';
 import 'report_screen.dart';
+import 'staff_screen.dart';
 
 class HomeMenuScreen extends StatefulWidget {
   final bool isActive;
@@ -113,6 +114,12 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   void _openPromos() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const PromoScreen()),
+    );
+  }
+
+  void _openStaff() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const StaffScreen()),
     );
   }
 
@@ -711,6 +718,12 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                             label: 'Promo',
                             meta: 'Voucher',
                             onTap: _openPromos,
+                          ),
+                          _QuickTileData(
+                            icon: Icons.badge_outlined,
+                            label: 'Karyawan',
+                            meta: 'Staf & Akses',
+                            onTap: _openStaff,
                           ),
                           _QuickTileData(
                             icon: Icons.warning_amber_rounded,

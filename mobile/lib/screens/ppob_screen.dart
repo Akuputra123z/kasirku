@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -14,7 +15,6 @@ class _PpobProduct {
   final String brand;
   final double sellerPrice;
   final double sellingPrice;
-  final String description;
 
   const _PpobProduct({
     required this.id,
@@ -24,7 +24,6 @@ class _PpobProduct {
     required this.brand,
     required this.sellerPrice,
     required this.sellingPrice,
-    required this.description,
   });
 
   factory _PpobProduct.fromJson(Map<String, dynamic> j) => _PpobProduct(
@@ -35,7 +34,6 @@ class _PpobProduct {
         brand: (j['brand'] ?? '') as String,
         sellerPrice: (j['seller_price'] as num?)?.toDouble() ?? 0,
         sellingPrice: (j['selling_price'] as num?)?.toDouble() ?? 0,
-        description: (j['description'] ?? '') as String,
       );
 }
 
@@ -90,6 +88,44 @@ class _PpobTx {
       );
 }
 
+class _WalletLedger {
+  final int id;
+  final String type; // topup | debit | refund | adjustment
+  final double amount;
+  final double balanceAfter;
+  final String status; // pending | completed | failed
+  final String? paymentMethod;
+  final Map<String, dynamic>? paymentPayload;
+  final String? notes;
+  final String? createdAt;
+
+  const _WalletLedger({
+    required this.id,
+    required this.type,
+    required this.amount,
+    required this.balanceAfter,
+    required this.status,
+    this.paymentMethod,
+    this.paymentPayload,
+    this.notes,
+    this.createdAt,
+  });
+
+  factory _WalletLedger.fromJson(Map<String, dynamic> j) => _WalletLedger(
+        id: (j['id'] as num).toInt(),
+        type: (j['type'] ?? 'debit') as String,
+        amount: (j['amount'] as num?)?.toDouble() ?? 0,
+        balanceAfter: (j['balance_after'] as num?)?.toDouble() ?? 0,
+        status: (j['status'] ?? 'completed') as String,
+        paymentMethod: j['payment_method'] as String?,
+        paymentPayload: j['payment_payload'] is Map<String, dynamic>
+            ? j['payment_payload'] as Map<String, dynamic>
+            : null,
+        notes: j['notes'] as String?,
+        createdAt: j['created_at'] as String?,
+      );
+}
+
 class PpobScreen extends StatefulWidget {
   const PpobScreen({super.key});
 
@@ -100,19 +136,14 @@ class PpobScreen extends StatefulWidget {
 class _PpobScreenState extends State<PpobScreen> {
   static const _tabular = [FontFeature.tabularFigures()];
 
-  int _tab = 0; // 0: Beli, 1: Riwayat
+  int _tab = 0; // 0: Beli, 1: Riwayat, 2: Mutasi Saldo
   bool _loading = true;
-  bool _syncing = false;
   bool _checkingPln = false;
   String? _error;
 
-  bool _configured = false;
   bool _canManage = false;
-  bool _isDevelopment = true;
-  String _username = '';
   int _markupAmount = 1500;
-  String _plnInquirySku = '';
-  double? _balance;
+  double _walletBalance = 0;
 
   String _selectedCategory = 'Pulsa';
   String _selectedBrand = 'Semua';
@@ -124,6 +155,7 @@ class _PpobScreenState extends State<PpobScreen> {
   List<String> _brands = const [];
   List<_PpobProduct> _products = const [];
   List<_PpobTx> _transactions = const [];
+  List<_WalletLedger> _ledgers = const [];
 
   final _targetCtrl = TextEditingController();
 
@@ -205,11 +237,13 @@ class _PpobScreenState extends State<PpobScreen> {
           },
         ),
         api.get('/ppob/transactions'),
+        api.get('/ppob/wallet/ledgers'),
       ]);
 
       final cfg = results[0];
       final prodRes = results[1];
       final txRes = results[2];
+      final ledgerRes = results[3];
 
       final cats = ((prodRes['categories'] as List?) ?? [])
           .map((e) => e.toString())
@@ -227,13 +261,9 @@ class _PpobScreenState extends State<PpobScreen> {
 
       if (!mounted) return;
       setState(() {
-        _configured = cfg['configured'] == true;
         _canManage = cfg['can_manage'] == true;
-        _username = (cfg['username'] ?? '') as String;
-        _isDevelopment = cfg['is_development'] != false;
         _markupAmount = (cfg['markup_amount'] as num?)?.toInt() ?? 1500;
-        _plnInquirySku = (cfg['pln_inquiry_sku'] ?? '') as String;
-        _balance = (cfg['balance'] as num?)?.toDouble();
+        _walletBalance = (cfg['wallet_balance'] as num?)?.toDouble() ?? 0;
 
         _categories = mergedCats;
         _brands = ((prodRes['brands'] as List?) ?? [])
@@ -244,6 +274,9 @@ class _PpobScreenState extends State<PpobScreen> {
             .toList();
         _transactions = ((txRes['transactions'] as List?) ?? [])
             .map((e) => _PpobTx.fromJson(e as Map<String, dynamic>))
+            .toList();
+        _ledgers = ((ledgerRes['ledgers'] as List?) ?? [])
+            .map((e) => _WalletLedger.fromJson(e as Map<String, dynamic>))
             .toList();
         _loading = false;
         _error = null;
@@ -278,20 +311,6 @@ class _PpobScreenState extends State<PpobScreen> {
       });
     } catch (e) {
       _toast(e.toString(), isError: true);
-    }
-  }
-
-  Future<void> _syncPrices() async {
-    if (_syncing) return;
-    setState(() => _syncing = true);
-    try {
-      final res = await context.read<AuthProvider>().api.post('/ppob/sync');
-      await _loadAll(silent: true);
-      _toast(res['message'] as String? ?? 'Daftar harga Digiflazz diperbarui.');
-    } catch (e) {
-      _toast(e.toString(), isError: true);
-    } finally {
-      if (mounted) setState(() => _syncing = false);
     }
   }
 
@@ -338,6 +357,19 @@ class _PpobScreenState extends State<PpobScreen> {
     }
   }
 
+  Future<void> _syncTopUp(_WalletLedger ledger) async {
+    try {
+      final res = await context
+          .read<AuthProvider>()
+          .api
+          .post('/ppob/wallet/topup/${ledger.id}/sync');
+      await _loadAll(silent: true);
+      _toast(res['message'] as String? ?? 'Status pembayaran diperbarui.');
+    } catch (e) {
+      _toast(e.toString(), isError: true);
+    }
+  }
+
   InputDecoration _inputDec(String label, {String? hint, String? prefixText}) {
     return InputDecoration(
       labelText: label,
@@ -361,13 +393,8 @@ class _PpobScreenState extends State<PpobScreen> {
     );
   }
 
-  Future<void> _openDigiflazzConfigSheet() async {
-    final formKey = GlobalKey<FormState>();
-    final userCtrl = TextEditingController(text: _username);
-    final keyCtrl = TextEditingController();
+  Future<void> _openMarginSheet() async {
     final markupCtrl = TextEditingController(text: '$_markupAmount');
-    final plnSkuCtrl = TextEditingController(text: _plnInquirySku);
-    bool isDev = _isDevelopment;
     bool saving = false;
 
     await showModalBottomSheet<void>(
@@ -378,25 +405,18 @@ class _PpobScreenState extends State<PpobScreen> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           Future<void> save() async {
-            if (!(formKey.currentState?.validate() ?? false) || saving) return;
+            if (saving) return;
             setSheetState(() => saving = true);
             try {
               final res = await context.read<AuthProvider>().api.put(
                 '/ppob/settings',
                 data: {
-                  'username': userCtrl.text.trim(),
-                  if (keyCtrl.text.trim().isNotEmpty)
-                    'api_key': keyCtrl.text.trim(),
-                  'is_development': isDev,
                   'markup_amount': int.tryParse(markupCtrl.text.trim()) ?? 1500,
-                  'pln_inquiry_sku': plnSkuCtrl.text.trim(),
                 },
               );
               if (ctx.mounted) Navigator.pop(ctx);
               await _loadAll(silent: true);
-              _toast(
-                res['message'] as String? ?? 'Akun Digiflazz tersimpan.',
-              );
+              _toast(res['message'] as String? ?? 'Margin tersimpan.');
             } catch (e) {
               if (ctx.mounted) setSheetState(() => saving = false);
               _toast(e.toString(), isError: true);
@@ -404,118 +424,340 @@ class _PpobScreenState extends State<PpobScreen> {
           }
 
           return _SheetWrap(
-            title: 'Pengaturan Digiflazz Toko',
-            subtitle: 'Kredensial disimpan terenkripsi khusus toko Anda',
-            child: Form(
-              key: formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextFormField(
-                    controller: userCtrl,
-                    decoration: _inputDec(
-                      'Username Digiflazz',
-                      hint: 'Dari menu Atur Koneksi → API',
-                    ),
-                    validator: (v) => (v == null || v.trim().length < 3)
-                        ? 'Username Digiflazz wajib diisi'
-                        : null,
+            title: 'Margin Keuntungan Toko',
+            subtitle: 'Tambahan keuntungan otomatis di atas harga modal PPOB',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: markupCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: _inputDec(
+                    'Untung per Transaksi',
+                    prefixText: 'Rp ',
+                    hint: '1500',
                   ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: keyCtrl,
-                    obscureText: true,
-                    decoration: _inputDec(
-                      _configured
-                          ? 'API Key Baru (Kosongkan jika tetap)'
-                          : 'API Key Digiflazz (Production / Dev)',
-                      hint: 'Salin dari dashboard Digiflazz',
-                    ),
-                    validator: (v) {
-                      if (!_configured && (v == null || v.trim().length < 6)) {
-                        return 'API Key wajib diisi';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: markupCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: _inputDec(
-                      'Margin Keuntungan Default',
-                      prefixText: 'Rp ',
-                      hint: '1500',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: plnSkuCtrl,
-                    decoration: _inputDec(
-                      'SKU Cek ID PLN Berbayar (Opsional)',
-                      hint: 'Contoh: cekpln (fallback jika cek gratis gangguan)',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeThumbColor: AppColors.navy,
-                    title: const Text(
-                      'Mode Sandbox / Development',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [1000, 1500, 2000, 2500, 3000].map((v) {
+                    return ActionChip(
+                      label: Text(formatRupiah(v)),
+                      onPressed: () {
+                        markupCtrl.text = '$v';
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.navy,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    subtitle: const Text(
-                      'Matikan jika memakai Production Key untuk transaksi nyata',
-                      style: TextStyle(fontSize: 12, color: AppColors.slate500),
-                    ),
-                    value: isDev,
-                    onChanged: (v) => setSheetState(() => isDev = v),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.navy,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: saving ? null : save,
-                      child: saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Simpan & Uji Koneksi',
-                              style: TextStyle(fontWeight: FontWeight.w700),
+                    onPressed: saving ? null : save,
+                    child: saving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
                             ),
-                    ),
+                          )
+                        : const Text(
+                            'Simpan Margin',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         },
       ),
     );
 
-    Future<void>.delayed(const Duration(milliseconds: 500), () {
-      userCtrl.dispose();
-      keyCtrl.dispose();
-      markupCtrl.dispose();
-      plnSkuCtrl.dispose();
-    });
+    Future<void>.delayed(const Duration(milliseconds: 500), markupCtrl.dispose);
+  }
+
+  Future<void> _openTopUpSheet() async {
+    final amountCtrl = TextEditingController(text: '100000');
+    String method = 'qris'; // qris | bank_transfer
+    String bank = 'bca';
+    bool submitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> submit() async {
+            if (submitting) return;
+            final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
+            if (amount < 10000) {
+              _toast('Minimal isi saldo Rp 10.000.', isError: true);
+              return;
+            }
+            setSheetState(() => submitting = true);
+            try {
+              final res = await context.read<AuthProvider>().api.post(
+                '/ppob/wallet/topup',
+                data: {
+                  'amount': amount,
+                  'payment_method': method,
+                  if (method == 'bank_transfer') 'bank': bank,
+                },
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+              await _loadAll(silent: true);
+              if (res['topup'] is Map<String, dynamic> && mounted) {
+                _showTopUpInstructionSheet(
+                  _WalletLedger.fromJson(res['topup'] as Map<String, dynamic>),
+                );
+              }
+            } catch (e) {
+              if (ctx.mounted) setSheetState(() => submitting = false);
+              _toast(e.toString(), isError: true);
+            }
+          }
+
+          return _SheetWrap(
+            title: 'Isi Saldo Dompet PPOB',
+            subtitle: 'Saldo langsung masuk otomatis setelah pembayaran',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                    fontFeatures: _tabular,
+                  ),
+                  decoration: _inputDec('Nominal Isi Saldo', prefixText: 'Rp '),
+                  onChanged: (_) => setSheetState(() {}),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [50000, 100000, 200000, 500000].map((v) {
+                    return ActionChip(
+                      label: Text(formatRupiah(v)),
+                      onPressed: () {
+                        amountCtrl.text = '$v';
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ChoicePill(
+                        label: 'QRIS Instan',
+                        selected: method == 'qris',
+                        onTap: () => setSheetState(() => method = 'qris'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ChoicePill(
+                        label: 'Transfer VA',
+                        selected: method == 'bank_transfer',
+                        onTap: () =>
+                            setSheetState(() => method = 'bank_transfer'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (method == 'bank_transfer') ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    children: ['bca', 'bni', 'bri', 'mandiri'].map((b) {
+                      final active = bank == b;
+                      return ChoiceChip(
+                        label: Text(b.toUpperCase()),
+                        selected: active,
+                        selectedColor: AppColors.navy,
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: active ? Colors.white : AppColors.ink,
+                        ),
+                        onSelected: (_) => setSheetState(() => bank = b),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.navy,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: submitting ? null : submit,
+                    child: submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Buat Tagihan Isi Saldo',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    Future<void>.delayed(const Duration(milliseconds: 500), amountCtrl.dispose);
+  }
+
+  void _showTopUpInstructionSheet(_WalletLedger topup) {
+    final payload = topup.paymentPayload ?? const <String, dynamic>{};
+    final qrUrl = payload['qr_url'] as String?;
+    final vaNumber = payload['va_number'] as String?;
+    final vaBank = payload['va_bank'] as String?;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _SheetWrap(
+        title: 'Selesaikan Pembayaran',
+        subtitle:
+            '${topup.paymentMethod ?? 'Midtrans'} · ${formatRupiah(topup.amount)}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (qrUrl != null && qrUrl.isNotEmpty) ...[
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: CachedNetworkImage(
+                    imageUrl: qrUrl,
+                    width: 220,
+                    height: 220,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Scan kode QRIS di atas memakai aplikasi e-wallet atau mobile banking Anda.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: AppColors.slate500),
+              ),
+            ],
+            if (vaNumber != null && vaNumber.isNotEmpty) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.paper,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'VIRTUAL ACCOUNT ${(vaBank ?? '').toUpperCase()}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SelectableText(
+                            vaNumber,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                              fontFeatures: _tabular,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: vaNumber),
+                            );
+                            if (ctx.mounted) {
+                              _toast('Nomor VA disalin.');
+                            }
+                          },
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.navy,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _syncTopUp(topup);
+                },
+                child: const Text(
+                  'Saya Sudah Bayar · Cek Status',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _openPurchaseSheet(_PpobProduct product) async {
@@ -525,11 +767,22 @@ class _PpobScreenState extends State<PpobScreen> {
       return;
     }
 
+    if (_walletBalance < product.sellerPrice) {
+      _toast(
+        'Saldo Dompet PPOB kurang (${formatRupiah(_walletBalance)}). Silakan isi saldo dulu.',
+        isError: true,
+      );
+      _openTopUpSheet();
+      return;
+    }
+
     final priceCtrl = TextEditingController(
       text: product.sellingPrice.toStringAsFixed(0),
     );
     String paymentMethod = 'Tunai';
     bool submitting = false;
+    final idempotencyKey =
+        '${DateTime.now().millisecondsSinceEpoch}-${product.sku}';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -546,7 +799,7 @@ class _PpobScreenState extends State<PpobScreen> {
             if (submitting) return;
             if (sellPrice < product.sellerPrice) {
               _toast(
-                'Harga jual tidak boleh lebih rendah dari modal (${formatRupiah(product.sellerPrice)}).',
+                'Harga jual tidak boleh kurang dari modal (${formatRupiah(product.sellerPrice)}).',
                 isError: true,
               );
               return;
@@ -562,15 +815,15 @@ class _PpobScreenState extends State<PpobScreen> {
                     'customer_name': _plnCustomerName,
                   'selling_price': sellPrice,
                   'payment_method': paymentMethod,
+                  'idempotency_key': idempotencyKey,
                 },
               );
               if (ctx.mounted) Navigator.pop(ctx);
               await _loadAll(silent: true);
               if (res['transaction'] is Map<String, dynamic> && mounted) {
-                final tx = _PpobTx.fromJson(
-                  res['transaction'] as Map<String, dynamic>,
+                _showTxDetailSheet(
+                  _PpobTx.fromJson(res['transaction'] as Map<String, dynamic>),
                 );
-                _showTxDetailSheet(tx);
               } else {
                 _toast(res['message'] as String? ?? 'Transaksi diproses.');
               }
@@ -606,7 +859,7 @@ class _PpobScreenState extends State<PpobScreen> {
                         ),
                       ],
                       const SizedBox(height: 6),
-                      _KvRow('Harga Modal', formatRupiah(product.sellerPrice)),
+                      _KvRow('Potong Saldo PPOB', formatRupiah(product.sellerPrice)),
                     ],
                   ),
                 ),
@@ -620,7 +873,7 @@ class _PpobScreenState extends State<PpobScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Estimasi keuntungan: ${formatRupiah(profit.clamp(0, double.infinity))}',
+                  'Keuntungan toko: ${formatRupiah(profit.clamp(0, double.infinity))}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -635,28 +888,10 @@ class _PpobScreenState extends State<PpobScreen> {
                     return Expanded(
                       child: Padding(
                         padding: EdgeInsets.only(right: m == 'Transfer' ? 0 : 8),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
+                        child: _ChoicePill(
+                          label: m,
+                          selected: active,
                           onTap: () => setSheetState(() => paymentMethod = m),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: active ? AppColors.navy : AppColors.paper,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: active ? AppColors.navy : AppColors.border,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              m,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: active ? Colors.white : AppColors.ink,
-                              ),
-                            ),
-                          ),
                         ),
                       ),
                     );
@@ -874,9 +1109,9 @@ class _PpobScreenState extends State<PpobScreen> {
         actions: [
           if (_canManage)
             IconButton(
-              tooltip: 'Pengaturan Digiflazz',
-              icon: const Icon(Icons.settings_outlined, size: 21),
-              onPressed: _openDigiflazzConfigSheet,
+              tooltip: 'Atur Margin Toko',
+              icon: const Icon(Icons.tune_rounded, size: 21),
+              onPressed: _openMarginSheet,
             ),
         ],
         bottom: const PreferredSize(
@@ -918,10 +1153,10 @@ class _PpobScreenState extends State<PpobScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _buildBalanceCard(),
+                              _buildWalletHeroCard(),
                               const SizedBox(height: 16),
 
-                              // ── Segmented Tabs ──────────────────────────────
+                              // ── 3 Clean Segmented Tabs ──────────────────────
                               Container(
                                 padding: const EdgeInsets.all(4),
                                 decoration: BoxDecoration(
@@ -932,15 +1167,19 @@ class _PpobScreenState extends State<PpobScreen> {
                                 child: Row(
                                   children: [
                                     _TabBtn(
-                                      label: 'Beli Produk',
+                                      label: 'Beli',
                                       selected: _tab == 0,
                                       onTap: () => setState(() => _tab = 0),
                                     ),
                                     _TabBtn(
-                                      label:
-                                          'Riwayat (${_transactions.length})',
+                                      label: 'Riwayat',
                                       selected: _tab == 1,
                                       onTap: () => setState(() => _tab = 1),
+                                    ),
+                                    _TabBtn(
+                                      label: 'Mutasi',
+                                      selected: _tab == 2,
+                                      onTap: () => setState(() => _tab = 2),
                                     ),
                                   ],
                                 ),
@@ -949,8 +1188,10 @@ class _PpobScreenState extends State<PpobScreen> {
 
                               if (_tab == 0)
                                 _buildBuySection(isPln)
+                              else if (_tab == 1)
+                                _buildHistorySection()
                               else
-                                _buildHistorySection(),
+                                _buildLedgerSection(),
                             ],
                           ),
                         ),
@@ -961,66 +1202,7 @@ class _PpobScreenState extends State<PpobScreen> {
     );
   }
 
-  Widget _buildBalanceCard() {
-    if (!_configured) {
-      return Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.bolt_rounded, color: AppColors.navy, size: 22),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Hubungkan Akun Digiflazz Toko',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Masukkan Username & API Key Digiflazz milik toko Anda untuk menjual Pulsa, Paket Data, dan Token PLN langsung dari kasir.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.slate500),
-            ),
-            const SizedBox(height: 14),
-            if (_canManage)
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.navy,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: _openDigiflazzConfigSheet,
-                icon: const Icon(Icons.link_rounded, size: 18),
-                label: const Text('Hubungkan Digiflazz'),
-              )
-            else
-              const Text(
-                'Minta Pemilik / Admin toko untuk menghubungkan akun Digiflazz.',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.amberDeep,
-                ),
-              ),
-          ],
-        ),
-      );
-    }
-
+  Widget _buildWalletHeroCard() {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -1033,7 +1215,7 @@ class _PpobScreenState extends State<PpobScreen> {
           Row(
             children: [
               const Text(
-                'SALDO DIGIFLAZZ',
+                'SALDO DOMPET PPOB',
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
@@ -1049,10 +1231,10 @@ class _PpobScreenState extends State<PpobScreen> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  _isDevelopment ? 'SANDBOX' : 'PRODUCTION',
+                  'Margin +${formatRupiah(_markupAmount)}',
                   style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.amber,
                   ),
                 ),
@@ -1060,44 +1242,36 @@ class _PpobScreenState extends State<PpobScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            _balance != null ? formatRupiah(_balance!) : '—',
-            style: const TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              fontFeatures: _tabular,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              formatRupiah(_walletBalance),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+                fontFeatures: _tabular,
+              ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _syncing ? null : _syncPrices,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+                child: FilledButton.icon(
+                  onPressed: _openTopUpSheet,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.amber,
+                    foregroundColor: AppColors.navy,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  icon: _syncing
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.sync_rounded, size: 16),
-                  label: Text(
-                    _syncing ? 'Menyinkron...' : 'Sync Harga',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
+                  label: const Text(
+                    'Isi Saldo',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
@@ -1105,7 +1279,7 @@ class _PpobScreenState extends State<PpobScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _openDigiflazzConfigSheet,
+                    onPressed: _openMarginSheet,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: BorderSide(
@@ -1117,7 +1291,7 @@ class _PpobScreenState extends State<PpobScreen> {
                     ),
                     icon: const Icon(Icons.tune_rounded, size: 16),
                     label: const Text(
-                      'Atur Akun',
+                      'Atur Margin',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1137,7 +1311,6 @@ class _PpobScreenState extends State<PpobScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Category chips
         SizedBox(
           height: 38,
           child: ListView.separated(
@@ -1184,7 +1357,6 @@ class _PpobScreenState extends State<PpobScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Target Number Card
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -1210,7 +1382,7 @@ class _PpobScreenState extends State<PpobScreen> {
                       ),
                       decoration: _inputDec(
                         isPln ? 'Nomor Meter / ID Pelanggan PLN' : 'Nomor HP Tujuan',
-                        hint: isPln ? 'Contoh: 530000000001' : '0812xxxxxxxx',
+                        hint: isPln ? 'Contoh: 32121533296' : '0812xxxxxxxx',
                       ),
                       onChanged: (v) {
                         if (!isPln) {
@@ -1290,7 +1462,6 @@ class _PpobScreenState extends State<PpobScreen> {
           ),
         ),
 
-        // Brand filter chips
         if (_brands.isNotEmpty) ...[
           const SizedBox(height: 12),
           SizedBox(
@@ -1336,7 +1507,6 @@ class _PpobScreenState extends State<PpobScreen> {
         ],
         const SizedBox(height: 14),
 
-        // Product list
         if (_products.isEmpty)
           Container(
             padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
@@ -1345,27 +1515,17 @@ class _PpobScreenState extends State<PpobScreen> {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.border),
             ),
-            child: Column(
+            child: const Column(
               children: [
-                const Icon(
-                  Icons.bolt_outlined,
-                  size: 34,
-                  color: AppColors.slate400,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Belum ada daftar produk PPOB',
+                Icon(Icons.bolt_outlined, size: 34, color: AppColors.slate400),
+                SizedBox(height: 8),
+                Text(
+                  'Produk kategori ini belum tersedia',
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.ink,
                   ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Tekan "Sync Harga" di atas setelah akun Digiflazz terhubung untuk menarik daftar Pulsa, Data & PLN.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: AppColors.slate500),
                 ),
               ],
             ),
@@ -1592,6 +1752,115 @@ class _PpobScreenState extends State<PpobScreen> {
       ),
     );
   }
+
+  Widget _buildLedgerSection() {
+    if (_ledgers.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Column(
+          children: [
+            Icon(Icons.account_balance_wallet_outlined,
+                size: 32, color: AppColors.slate400),
+            SizedBox(height: 8),
+            Text(
+              'Belum ada mutasi saldo PPOB',
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < _ledgers.length; i++) ...[
+            if (i > 0)
+              const Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: AppColors.border,
+              ),
+            _buildLedgerRow(_ledgers[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLedgerRow(_WalletLedger l) {
+    final isCredit = l.type == 'topup' || l.type == 'refund';
+    final isPending = l.status == 'pending';
+
+    return InkWell(
+      onTap: (l.type == 'topup' && isPending)
+          ? () => _showTopUpInstructionSheet(l)
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.notes ?? l.type.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${formatDateTime(l.createdAt)} · ${isPending ? 'Menunggu Bayar' : (l.status == 'failed' ? 'Gagal' : 'Saldo ${formatRupiah(l.balanceAfter)}')}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.slate500,
+                      fontFeatures: _tabular,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              '${isCredit ? '+' : '-'}${formatRupiah(l.amount)}',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                fontFeatures: _tabular,
+                color: isPending
+                    ? AppColors.amberDeep
+                    : isCredit
+                        ? AppColors.green
+                        : AppColors.danger,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _TabBtn extends StatelessWidget {
@@ -1626,6 +1895,45 @@ class _TabBtn extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: selected ? Colors.white : AppColors.slate600,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChoicePill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ChoicePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.navy : AppColors.paper,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? AppColors.navy : AppColors.border,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : AppColors.ink,
           ),
         ),
       ),

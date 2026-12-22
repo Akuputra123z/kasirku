@@ -96,12 +96,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::prefix('ppob')->name('ppob.')->group(function () {
             Route::get('settings', [PpobController::class, 'settings'])->name('settings');
             Route::put('settings', [PpobController::class, 'updateSettings'])->name('settings.update');
-            Route::post('sync', [PpobController::class, 'sync'])->name('sync');
+            Route::post('sync', [PpobController::class, 'sync'])->middleware('throttle:3,2')->name('sync');
             Route::get('products', [PpobController::class, 'products'])->name('products');
-            Route::post('inquiry-pln', [PpobController::class, 'inquiryPln'])->name('inquiry-pln');
-            Route::post('purchase', [PpobController::class, 'purchase'])->name('purchase');
+            Route::post('inquiry-pln', [PpobController::class, 'inquiryPln'])->middleware('throttle:30,1')->name('inquiry-pln');
+            Route::post('purchase', [PpobController::class, 'purchase'])->middleware('throttle:20,1')->name('purchase');
             Route::get('transactions', [PpobController::class, 'transactions'])->name('transactions');
             Route::post('transactions/{order}/refresh', [PpobController::class, 'refreshTransaction'])->name('transactions.refresh');
+            Route::get('wallet/ledgers', [PpobController::class, 'walletLedgers'])->name('wallet.ledgers');
+            Route::post('wallet/topup', [PpobController::class, 'createTopUp'])->middleware('throttle:10,5')->name('wallet.topup');
+            Route::post('wallet/topup/{ledger}/sync', [PpobController::class, 'syncTopUp'])->name('wallet.topup.sync');
         });
 
         Route::prefix('catalog')->name('catalog.')->group(function () {

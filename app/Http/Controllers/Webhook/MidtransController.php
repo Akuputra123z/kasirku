@@ -8,6 +8,7 @@ use App\Models\Subscription;
 use App\Services\BillingService;
 use App\Services\MidtransService;
 use App\Services\OrderPaymentSyncService;
+use App\Services\PpobWalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -18,6 +19,7 @@ class MidtransController extends Controller
         MidtransService $midtrans,
         BillingService $billing,
         OrderPaymentSyncService $paymentSync,
+        PpobWalletService $ppobWallet,
     ) {
         $payload = $request->all();
         $orderId = $payload['order_id'] ?? null;
@@ -70,6 +72,32 @@ class MidtransController extends Controller
             }
 
             Log::info('Midtrans webhook: subscription diproses', [
+                'order_id' => $orderId,
+                'transaction_status' => $transactionStatus,
+            ]);
+
+            return response()->json(['message' => 'OK']);
+        }
+
+        if (str_starts_with($orderId, 'TOPUP-')) {
+            $statusResponse = $midtrans->getTransactionStatus($orderId);
+
+            if (! $statusResponse) {
+                Log::error('Midtrans webhook: gagal ambil status top-up PPOB', ['order_id' => $orderId]);
+
+                return response()->json(['message' => 'Failed to get status'], 500);
+            }
+
+            $transactionStatus = (string) ($statusResponse['transaction_status'] ?? '');
+            $fraudStatus = (string) ($statusResponse['fraud_status'] ?? '');
+
+            if ($transactionStatus === 'settlement' || ($transactionStatus === 'capture' && ($fraudStatus === 'accept' || $fraudStatus === ''))) {
+                $ppobWallet->handleTopUpSuccess($orderId, $statusResponse['transaction_id'] ?? null);
+            } elseif (in_array($transactionStatus, ['deny', 'cancel', 'expire'], true)) {
+                $ppobWallet->handleTopUpFailure($orderId, $transactionStatus);
+            }
+
+            Log::info('Midtrans webhook: top-up PPOB diproses', [
                 'order_id' => $orderId,
                 'transaction_status' => $transactionStatus,
             ]);

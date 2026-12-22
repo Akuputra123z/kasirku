@@ -38,6 +38,7 @@ class Order extends Model
         'ppob_customer_name',
         'ppob_seller_price',
         'ppob_markup',
+        'ppob_platform_margin',
         'shipping_courier',
         'shipping_service',
         'tracking_number',

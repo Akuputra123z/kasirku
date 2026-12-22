@@ -35,6 +35,7 @@ class Tenant extends Model
         'subscription_status',
         'subscription_tier',
         'subscription_expires_at',
+        'ppob_balance',
         'settings',
         'city',
         'province',
@@ -52,6 +53,7 @@ class Tenant extends Model
             'subscription_expires_at' => 'datetime',
             'settings' => 'array',
             'shipping_cost' => 'float',
+            'ppob_balance' => 'float',
         ];
     }
 

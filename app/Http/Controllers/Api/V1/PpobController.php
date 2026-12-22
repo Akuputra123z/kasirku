@@ -6,16 +6,23 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PpobProduct;
-use App\Models\Tenant;
+use App\Models\PpobWalletLedger;
 use App\Models\TenantUser;
 use App\Services\DigiflazzService;
+use App\Services\PpobWalletService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use RuntimeException;
 
 class PpobController extends Controller
 {
+    public function __construct(
+        private PpobWalletService $wallet,
+    ) {}
+
     public function settings(Request $request): JsonResponse
     {
         $tenant = tenant();
@@ -23,34 +30,17 @@ class PpobController extends Controller
             return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
         }
 
+        $tenant->refresh();
         $cfg = is_array($tenant->settings['digiflazz'] ?? null)
             ? $tenant->settings['digiflazz']
             : [];
-        $configured = ! empty($cfg['username']) && ! empty($cfg['api_key_encrypted']);
-        $balance = null;
-        $balanceError = null;
-
-        if ($configured && $request->boolean('with_balance', true)) {
-            $service = DigiflazzService::forTenant($tenant);
-            if ($service) {
-                $res = $service->checkBalance();
-                if (is_array($res) && array_key_exists('deposit', $res)) {
-                    $balance = (float) $res['deposit'];
-                } else {
-                    $balanceError = $res['message'] ?? 'Gagal mengecek saldo Digiflazz.';
-                }
-            }
-        }
 
         return response()->json([
-            'configured' => $configured,
-            'username' => $cfg['username'] ?? '',
-            'is_development' => (bool) ($cfg['is_development'] ?? true),
+            'configured' => true,
+            'wallet_balance' => (float) ($tenant->ppob_balance ?? 0),
             'markup_amount' => (int) ($cfg['markup_amount'] ?? 1500),
-            'pln_inquiry_sku' => (string) ($cfg['pln_inquiry_sku'] ?? ''),
+            'platform_margin' => $this->wallet->platformMarginForTenant($tenant),
             'can_manage' => $this->isManager($request->user()->id, $tenant->id),
-            'balance' => $balance,
-            'balance_error' => $balanceError,
         ]);
     }
 
@@ -63,93 +53,44 @@ class PpobController extends Controller
 
         if (! $this->isManager($request->user()->id, $tenant->id)) {
             return response()->json([
-                'message' => 'Hanya pemilik atau admin toko yang dapat mengatur akun Digiflazz.',
+                'message' => 'Hanya pemilik atau admin toko yang dapat mengatur margin PPOB.',
             ], 403);
         }
 
-        $existingCfg = is_array($tenant->settings['digiflazz'] ?? null)
-            ? $tenant->settings['digiflazz']
-            : [];
-
         $validated = $request->validate([
-            'username' => ['required', 'string', 'min:3', 'max:100'],
-            'api_key' => [
-                empty($existingCfg['api_key_encrypted']) ? 'required' : 'nullable',
-                'string',
-                'min:6',
-                'max:255',
-            ],
-            'is_development' => ['required', 'boolean'],
-            'markup_amount' => ['nullable', 'integer', 'min:0', 'max:500000'],
-            'pln_inquiry_sku' => ['nullable', 'string', 'max:50'],
+            'markup_amount' => ['required', 'integer', 'min:0', 'max:500000'],
         ]);
 
-        $plainApiKey = trim((string) ($validated['api_key'] ?? ''));
-        $encryptedKey = $plainApiKey !== ''
-            ? Crypt::encryptString($plainApiKey)
-            : ($existingCfg['api_key_encrypted'] ?? '');
-
         $settings = is_array($tenant->settings) ? $tenant->settings : [];
-        $settings['digiflazz'] = [
-            'username' => trim($validated['username']),
-            'api_key_encrypted' => $encryptedKey,
-            'is_development' => (bool) $validated['is_development'],
-            'markup_amount' => (int) ($validated['markup_amount'] ?? ($existingCfg['markup_amount'] ?? 1500)),
-            'pln_inquiry_sku' => trim((string) ($validated['pln_inquiry_sku'] ?? ($existingCfg['pln_inquiry_sku'] ?? ''))),
-        ];
+        $settings['digiflazz'] = is_array($settings['digiflazz'] ?? null) ? $settings['digiflazz'] : [];
+        $settings['digiflazz']['markup_amount'] = (int) $validated['markup_amount'];
 
         $tenant->update(['settings' => $settings]);
         $tenant->refresh();
 
-        $balance = null;
-        $balanceMessage = null;
-        $service = DigiflazzService::forTenant($tenant);
-        if ($service) {
-            $res = $service->checkBalance();
-            if (is_array($res) && array_key_exists('deposit', $res)) {
-                $balance = (float) $res['deposit'];
-            } else {
-                $balanceMessage = $res['message'] ?? null;
-            }
-        }
-
         return response()->json([
-            'message' => $balance !== null
-                ? 'Pengaturan Digiflazz disimpan dan koneksi berhasil!'
-                : 'Pengaturan Digiflazz disimpan.'.($balanceMessage ? " ({$balanceMessage})" : ''),
-            'configured' => true,
-            'username' => $settings['digiflazz']['username'],
-            'is_development' => $settings['digiflazz']['is_development'],
+            'message' => 'Margin keuntungan PPOB toko berhasil disimpan.',
             'markup_amount' => $settings['digiflazz']['markup_amount'],
-            'balance' => $balance,
+            'wallet_balance' => (float) ($tenant->ppob_balance ?? 0),
         ]);
     }
 
     public function sync(Request $request): JsonResponse
     {
-        $tenant = tenant();
-        if (! $tenant) {
-            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
-        }
-
-        $service = DigiflazzService::forTenant($tenant);
-        if (! $service) {
-            return response()->json([
-                'message' => 'Akun Digiflazz toko belum diatur. Silakan isi Username & API Key terlebih dahulu.',
-            ], 422);
-        }
-
+        $service = new DigiflazzService;
         $result = $service->syncPriceList();
 
         if (($result['synced'] ?? 0) === 0) {
             return response()->json([
-                'message' => 'Gagal sinkronisasi daftar harga Digiflazz. Periksa Username, API Key, dan whitelist IP server di dashboard Digiflazz.',
+                'message' => 'Gagal sinkronisasi daftar harga Digiflazz. Coba lagi dalam 1 menit.',
                 'synced' => 0,
             ], 502);
         }
 
+        Cache::forget('ppob:catalog:v1');
+
         return response()->json([
-            'message' => 'Berhasil menyinkronkan '.$result['synced'].' produk Digiflazz.',
+            'message' => 'Berhasil menyinkronkan '.$result['synced'].' produk PPOB.',
             'synced' => $result['synced'],
         ]);
     }
@@ -157,43 +98,69 @@ class PpobController extends Controller
     public function products(Request $request): JsonResponse
     {
         $tenant = tenant();
-        $markup = (int) ($tenant?->settings['digiflazz']['markup_amount'] ?? 1500);
+        $storeMarkup = (int) ($tenant?->settings['digiflazz']['markup_amount'] ?? 1500);
+        $platformMargin = $this->wallet->platformMarginForTenant($tenant);
 
         $category = trim((string) $request->query('category', ''));
         $brand = trim((string) $request->query('brand', ''));
         $search = trim((string) $request->query('search', ''));
 
-        $categories = PpobProduct::active()
-            ->select('category')
-            ->distinct()
-            ->orderBy('category')
-            ->pluck('category')
-            ->values();
+        // Cache active PPOB catalog for 5 minutes to protect DB under high concurrency.
+        $catalog = Cache::remember('ppob:catalog:v1', 300, function () {
+            return PpobProduct::active()
+                ->orderBy('seller_price')
+                ->get([
+                    'id',
+                    'buyer_sku_code',
+                    'product_name',
+                    'category',
+                    'brand',
+                    'type',
+                    'seller_price',
+                    'description',
+                ]);
+        });
 
-        $query = PpobProduct::active();
+        // Hide internal paid-inquiry helper SKUs (like apicek) from retail customer list.
+        $retailCatalog = $catalog->filter(function (PpobProduct $p) {
+            $sku = strtolower($p->buyer_sku_code);
+            $name = strtolower($p->product_name);
 
-        if ($category !== '' && strtolower($category) !== 'semua') {
-            $query->whereRaw('LOWER(category) = ?', [strtolower($category)]);
-        }
+            return ! str_contains($sku, 'apicek')
+                && ! str_contains($sku, 'cekpln')
+                && ! str_contains($name, 'cek id pln')
+                && ! str_contains($name, 'cek nama pln');
+        });
 
-        if ($brand !== '' && strtolower($brand) !== 'semua') {
-            $query->whereRaw('LOWER(brand) = ?', [strtolower($brand)]);
-        }
+        $categories = $retailCatalog->pluck('category')->filter()->unique()->sort()->values();
 
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('product_name', 'like', "%{$search}%")
-                    ->orWhere('brand', 'like', "%{$search}%")
-                    ->orWhere('buyer_sku_code', 'like', "%{$search}%");
-            });
-        }
+        $filteredByCat = ($category !== '' && strtolower($category) !== 'semua')
+            ? $retailCatalog->filter(fn (PpobProduct $p) => strtolower($p->category) === strtolower($category))
+            : $retailCatalog;
 
-        $products = $query
-            ->orderBy('seller_price')
-            ->limit(250)
-            ->get()
-            ->map(function (PpobProduct $p) use ($markup) {
-                $sellingPrice = (float) ($p->seller_price + $markup);
+        $brands = $filteredByCat->pluck('brand')->filter()->unique()->sort()->values();
+
+        $filtered = $filteredByCat
+            ->when(
+                $brand !== '' && strtolower($brand) !== 'semua',
+                fn ($col) => $col->filter(fn (PpobProduct $p) => strtolower($p->brand) === strtolower($brand))
+            )
+            ->when(
+                $search !== '',
+                function ($col) use ($search) {
+                    $needle = mb_strtolower($search);
+
+                    return $col->filter(
+                        fn (PpobProduct $p) => str_contains(mb_strtolower($p->product_name), $needle)
+                            || str_contains(mb_strtolower($p->brand), $needle)
+                            || str_contains(mb_strtolower($p->buyer_sku_code), $needle)
+                    );
+                }
+            )
+            ->take(250)
+            ->map(function (PpobProduct $p) use ($platformMargin, $storeMarkup) {
+                $storeCost = (float) ($p->seller_price + $platformMargin);
+                $sellingPrice = (float) ($storeCost + $storeMarkup);
 
                 return [
                     'id' => $p->id,
@@ -202,52 +169,32 @@ class PpobController extends Controller
                     'category' => $p->category,
                     'brand' => $p->brand,
                     'type' => $p->type,
-                    'seller_price' => (float) $p->seller_price,
+                    // Store sees store_cost (includes platform margin) as their modal price.
+                    'seller_price' => $storeCost,
                     'selling_price' => $sellingPrice,
-                    'markup' => (float) $markup,
+                    'markup' => (float) $storeMarkup,
                     'description' => $p->description ?? '',
                 ];
             })
             ->values();
 
-        $brands = PpobProduct::active()
-            ->when(
-                $category !== '' && strtolower($category) !== 'semua',
-                fn ($q) => $q->whereRaw('LOWER(category) = ?', [strtolower($category)])
-            )
-            ->select('brand')
-            ->distinct()
-            ->orderBy('brand')
-            ->pluck('brand')
-            ->values();
-
         return response()->json([
             'categories' => $categories,
             'brands' => $brands,
-            'markup_amount' => $markup,
-            'products' => $products,
+            'markup_amount' => $storeMarkup,
+            'products' => $filtered,
         ]);
     }
 
     public function inquiryPln(Request $request): JsonResponse
     {
-        $tenant = tenant();
-        if (! $tenant) {
-            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
-        }
-
         $validated = $request->validate([
             'customer_no' => ['required', 'string', 'min:6', 'max:30'],
         ]);
 
-        $service = DigiflazzService::forTenant($tenant);
-        if (! $service) {
-            return response()->json([
-                'message' => 'Akun Digiflazz toko belum diatur.',
-            ], 422);
-        }
-
+        $service = new DigiflazzService;
         $res = $service->inquiry(trim($validated['customer_no']), 'pln');
+
         if (! is_array($res)) {
             return response()->json([
                 'message' => 'Gagal mengecek ID Pelanggan PLN.',
@@ -256,7 +203,7 @@ class PpobController extends Controller
 
         return response()->json([
             'customer_no' => $res['customer_no'] ?? trim($validated['customer_no']),
-            'customer_name' => $res['name'] ?? null,
+            'customer_name' => $res['name'] ?? $res['customer_name'] ?? null,
             'segment_power' => $res['segment_power'] ?? null,
             'status' => $res['status'] ?? null,
             'message' => $res['message'] ?? null,
@@ -270,19 +217,13 @@ class PpobController extends Controller
             return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
         }
 
-        $service = DigiflazzService::forTenant($tenant);
-        if (! $service) {
-            return response()->json([
-                'message' => 'Akun Digiflazz toko belum diatur. Silakan atur Username & API Key terlebih dahulu.',
-            ], 422);
-        }
-
         $validated = $request->validate([
             'buyer_sku_code' => ['required', 'string', 'exists:ppob_products,buyer_sku_code'],
             'customer_no' => ['required', 'string', 'min:6', 'max:30'],
             'customer_name' => ['nullable', 'string', 'max:120'],
             'selling_price' => ['nullable', 'numeric', 'min:0'],
             'payment_method' => ['nullable', 'string', 'max:50'],
+            'idempotency_key' => ['nullable', 'string', 'max:80'],
         ]);
 
         $product = PpobProduct::active()
@@ -295,67 +236,107 @@ class PpobController extends Controller
             ], 404);
         }
 
-        $defaultMarkup = (int) ($tenant->settings['digiflazz']['markup_amount'] ?? 1500);
-        $sellerPrice = (float) $product->seller_price;
-        $sellingPrice = isset($validated['selling_price']) && (float) $validated['selling_price'] >= $sellerPrice
+        $digiflazzPrice = (float) $product->seller_price;
+        $platformMargin = $this->wallet->platformMarginForTenant($tenant);
+        $storeCost = $digiflazzPrice + $platformMargin;
+
+        $defaultStoreMarkup = (int) ($tenant->settings['digiflazz']['markup_amount'] ?? 1500);
+        $sellingPrice = isset($validated['selling_price']) && (float) $validated['selling_price'] >= $storeCost
             ? (float) $validated['selling_price']
-            : $sellerPrice + $defaultMarkup;
-        $markup = max(0, $sellingPrice - $sellerPrice);
+            : $storeCost + $defaultStoreMarkup;
+        $storeProfit = max(0, $sellingPrice - $storeCost);
 
         $customerNo = preg_replace('/\s+/', '', trim($validated['customer_no']));
+        $refId = ! empty($validated['idempotency_key'])
+            ? 'DF-'.$tenant->id.'-'.substr(preg_replace('/[^A-Za-z0-9\-]/', '', $validated['idempotency_key']), 0, 40)
+            : 'DF-'.$tenant->id.'-'.now()->format('YmdHis').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+
+        // Idempotency guard: if same refId already processed, return existing order without double-charging.
+        $existingOrder = Order::where('tenant_id', $tenant->id)
+            ->where('digiflazz_ref_id', $refId)
+            ->with('items')
+            ->first();
+        if ($existingOrder) {
+            return response()->json([
+                'message' => 'Transaksi sudah diproses sebelumnya.',
+                'wallet_balance' => (float) ($tenant->fresh()->ppob_balance ?? 0),
+                'transaction' => $this->formatOrder($existingOrder),
+            ], 200);
+        }
+
         $orderNumber = 'PPOB-'.now()->format('YmdHis').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
-        $refId = 'DF-'.$tenant->id.'-'.now()->format('YmdHis').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
-        $order = DB::transaction(function () use (
-            $tenant,
-            $request,
-            $product,
-            $customerNo,
-            $validated,
-            $orderNumber,
-            $refId,
-            $sellerPrice,
-            $sellingPrice,
-            $markup
-        ) {
-            $order = Order::create([
-                'type' => 'ppob',
-                'order_number' => $orderNumber,
-                'user_id' => $request->user()->id,
-                'tenant_id' => $tenant->id,
-                'status' => 'processing',
-                'subtotal' => $sellingPrice,
-                'shipping_cost' => 0,
-                'total' => $sellingPrice,
-                'payment_status' => 'paid',
-                'payment_method' => $validated['payment_method'] ?? 'Tunai',
-                'shipping_address' => 'PPOB - Digital Product',
-                'recipient_name' => $validated['customer_name'] ?? $customerNo,
-                'recipient_phone' => $customerNo,
-                'customer_phone' => $customerNo,
-                'digiflazz_ref_id' => $refId,
-                'digiflazz_status' => 'Pending',
-                'ppob_category' => $product->category,
-                'ppob_brand' => $product->brand,
-                'ppob_buyer_sku_code' => $product->buyer_sku_code,
-                'ppob_customer_name' => $validated['customer_name'] ?? null,
-                'ppob_seller_price' => $sellerPrice,
-                'ppob_markup' => $markup,
-            ]);
+        // Step 1: Atomically lock tenant balance, deduct storeCost, and create pending Order.
+        try {
+            $order = DB::transaction(function () use (
+                $tenant,
+                $request,
+                $product,
+                $customerNo,
+                $validated,
+                $orderNumber,
+                $refId,
+                $digiflazzPrice,
+                $platformMargin,
+                $storeCost,
+                $sellingPrice,
+                $storeProfit
+            ) {
+                $order = Order::create([
+                    'type' => 'ppob',
+                    'order_number' => $orderNumber,
+                    'user_id' => $request->user()->id,
+                    'tenant_id' => $tenant->id,
+                    'status' => 'processing',
+                    'subtotal' => $sellingPrice,
+                    'shipping_cost' => 0,
+                    'total' => $sellingPrice,
+                    'payment_status' => 'paid',
+                    'payment_method' => $validated['payment_method'] ?? 'Tunai',
+                    'shipping_address' => 'PPOB - Digital Product',
+                    'recipient_name' => $validated['customer_name'] ?? $customerNo,
+                    'recipient_phone' => $customerNo,
+                    'customer_phone' => $customerNo,
+                    'digiflazz_ref_id' => $refId,
+                    'digiflazz_status' => 'Pending',
+                    'ppob_category' => $product->category,
+                    'ppob_brand' => $product->brand,
+                    'ppob_buyer_sku_code' => $product->buyer_sku_code,
+                    'ppob_customer_name' => $validated['customer_name'] ?? null,
+                    'ppob_seller_price' => $digiflazzPrice,
+                    'ppob_markup' => $storeProfit,
+                    'ppob_platform_margin' => $platformMargin,
+                ]);
 
-            OrderItem::create([
-                'order_id' => $order->id,
-                'product_id' => null,
-                'product_name' => $product->product_name,
-                'price' => $sellingPrice,
-                'quantity' => 1,
-                'subtotal' => $sellingPrice,
-            ]);
+                OrderItem::create([
+                    'order_id' => $order->id,
+                    'product_id' => null,
+                    'product_name' => $product->product_name,
+                    'price' => $sellingPrice,
+                    'quantity' => 1,
+                    'subtotal' => $sellingPrice,
+                ]);
 
-            return $order;
-        });
+                $this->wallet->debit(
+                    tenant: $tenant,
+                    amount: $storeCost,
+                    referenceCode: 'debit:'.$refId,
+                    userId: $request->user()->id,
+                    orderId: $order->id,
+                    notes: "Beli {$product->product_name} ({$customerNo})",
+                );
 
-        // Call Digiflazz topUp API immediately.
+                return $order;
+            });
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'wallet_balance' => (float) ($tenant->fresh()->ppob_balance ?? 0),
+            ], 422);
+        }
+
+        // Step 2: Execute top-up via Mejakas central Digiflazz account.
+        $service = new DigiflazzService;
         $df = $service->topUp($customerNo, $product->buyer_sku_code, $refId);
 
         if (is_array($df)) {
@@ -380,18 +361,31 @@ class PpobController extends Controller
             ]);
         }
 
-        $order->refresh()->load('items');
+        // Step 3: Auto-refund store wallet atomically if Digiflazz failed.
+        if (strtolower((string) $order->digiflazz_status) === 'gagal') {
+            $this->wallet->refund(
+                tenant: $tenant,
+                amount: $storeCost,
+                referenceCode: 'refund:'.$refId,
+                userId: $request->user()->id,
+                orderId: $order->id,
+                notes: "Auto-refund gagal {$product->product_name} ({$customerNo})",
+            );
+        }
 
-        $httpCode = strtolower((string) $order->digiflazz_status) === 'gagal' ? 422 : 201;
+        $order->refresh()->load('items');
+        $newBalance = (float) ($tenant->fresh()->ppob_balance ?? 0);
+        $isFailed = strtolower((string) $order->digiflazz_status) === 'gagal';
 
         return response()->json([
             'message' => strtolower((string) $order->digiflazz_status) === 'sukses'
                 ? 'Transaksi PPOB berhasil!'
-                : (strtolower((string) $order->digiflazz_status) === 'gagal'
-                    ? ($order->digiflazz_message ?: 'Transaksi gagal diproses Digiflazz.')
+                : ($isFailed
+                    ? ($order->digiflazz_message ?: 'Transaksi gagal.').' Saldo dompet otomatis dikembalikan.'
                     : 'Transaksi sedang diproses Digiflazz (Pending).'),
+            'wallet_balance' => $newBalance,
             'transaction' => $this->formatOrder($order),
-        ], $httpCode);
+        ], $isFailed ? 422 : 201);
     }
 
     public function transactions(Request $request): JsonResponse
@@ -422,14 +416,13 @@ class PpobController extends Controller
             abort(404);
         }
 
-        $service = DigiflazzService::forTenant($tenant);
-        if (! $service || ! $order->digiflazz_ref_id) {
-            return response()->json([
-                'message' => 'Akun Digiflazz belum dikonfigurasi.',
-            ], 422);
+        if (! $order->digiflazz_ref_id) {
+            return response()->json(['message' => 'Ref ID transaksi tidak ditemukan.'], 422);
         }
 
+        $service = new DigiflazzService;
         $df = $service->checkStatus($order->digiflazz_ref_id);
+
         if (is_array($df) && isset($df['status'])) {
             $dfStatus = (string) $df['status'];
             $orderStatus = match (strtolower($dfStatus)) {
@@ -444,13 +437,99 @@ class PpobController extends Controller
                 'digiflazz_message' => $df['message'] ?? $order->digiflazz_message,
                 'digiflazz_sn' => $df['sn'] ?? $order->digiflazz_sn,
             ]);
+
+            if (strtolower($dfStatus) === 'gagal') {
+                $storeCost = (float) ($order->ppob_seller_price ?? 0) + (float) ($order->ppob_platform_margin ?? 0);
+                if ($storeCost > 0) {
+                    $this->wallet->refund(
+                        tenant: $tenant,
+                        amount: $storeCost,
+                        referenceCode: 'refund:'.$order->digiflazz_ref_id,
+                        userId: $request->user()->id,
+                        orderId: $order->id,
+                        notes: "Auto-refund gagal {$order->order_number}",
+                    );
+                }
+            }
         }
 
         $order->refresh()->load('items');
 
         return response()->json([
-            'message' => 'Status transaksi diperbarui: '.($order->digiflazz_status ?? 'Pending'),
+            'message' => 'Status transaksi: '.($order->digiflazz_status ?? 'Pending'),
+            'wallet_balance' => (float) ($tenant->fresh()->ppob_balance ?? 0),
             'transaction' => $this->formatOrder($order),
+        ]);
+    }
+
+    public function walletLedgers(Request $request): JsonResponse
+    {
+        $tenant = tenant();
+        if (! $tenant) {
+            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
+        }
+
+        $ledgers = PpobWalletLedger::where('tenant_id', $tenant->id)
+            ->latest()
+            ->limit(60)
+            ->get()
+            ->map(fn (PpobWalletLedger $l) => $this->formatLedger($l))
+            ->values();
+
+        return response()->json([
+            'wallet_balance' => (float) ($tenant->fresh()->ppob_balance ?? 0),
+            'ledgers' => $ledgers,
+        ]);
+    }
+
+    public function createTopUp(Request $request): JsonResponse
+    {
+        $tenant = tenant();
+        if (! $tenant) {
+            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
+        }
+
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:10000', 'max:10000000'],
+            'payment_method' => ['required', Rule::in(['qris', 'bank_transfer'])],
+            'bank' => ['nullable', Rule::in(['bca', 'bni', 'bri', 'mandiri', 'permata'])],
+        ]);
+
+        try {
+            $ledger = $this->wallet->createTopUp(
+                tenant: $tenant,
+                user: $request->user(),
+                amount: (float) $validated['amount'],
+                paymentMethod: $validated['payment_method'],
+                bank: $validated['bank'] ?? 'bca',
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+
+        return response()->json([
+            'message' => 'Tagihan isi saldo berhasil dibuat. Selesaikan pembayaran untuk menambah saldo otomatis.',
+            'topup' => $this->formatLedger($ledger),
+        ], 201);
+    }
+
+    public function syncTopUp(Request $request, PpobWalletLedger $ledger): JsonResponse
+    {
+        $tenant = tenant();
+        if (! $tenant || (int) $ledger->tenant_id !== (int) $tenant->id || $ledger->type !== 'topup') {
+            abort(404);
+        }
+
+        $updated = $this->wallet->syncTopUpStatus($ledger);
+
+        return response()->json([
+            'message' => $updated->status === 'completed'
+                ? 'Pembayaran diterima! Saldo PPOB Anda telah bertambah.'
+                : ($updated->status === 'failed'
+                    ? 'Pembayaran kedaluwarsa atau dibatalkan.'
+                    : 'Pembayaran masih menunggu (Pending).'),
+            'wallet_balance' => (float) ($tenant->fresh()->ppob_balance ?? 0),
+            'topup' => $this->formatLedger($updated),
         ]);
     }
 
@@ -464,6 +543,8 @@ class PpobController extends Controller
 
     private function formatOrder(Order $o): array
     {
+        $storeCost = (float) ($o->ppob_seller_price ?? 0) + (float) ($o->ppob_platform_margin ?? 0);
+
         return [
             'id' => $o->id,
             'order_number' => $o->order_number,
@@ -474,7 +555,7 @@ class PpobController extends Controller
             'buyer_sku_code' => $o->ppob_buyer_sku_code ?? '',
             'customer_no' => $o->customer_phone ?? $o->recipient_phone ?? '',
             'customer_name' => $o->ppob_customer_name,
-            'seller_price' => (float) ($o->ppob_seller_price ?? 0),
+            'seller_price' => $storeCost,
             'selling_price' => (float) $o->total,
             'markup' => (float) ($o->ppob_markup ?? 0),
             'payment_method' => $o->payment_method ?? 'Tunai',
@@ -482,6 +563,24 @@ class PpobController extends Controller
             'digiflazz_sn' => $o->digiflazz_sn,
             'digiflazz_message' => $o->digiflazz_message,
             'created_at' => $o->created_at?->toIso8601String(),
+        ];
+    }
+
+    private function formatLedger(PpobWalletLedger $l): array
+    {
+        return [
+            'id' => $l->id,
+            'type' => $l->type,
+            'amount' => (float) $l->amount,
+            'balance_before' => (float) $l->balance_before,
+            'balance_after' => (float) $l->balance_after,
+            'reference_code' => $l->reference_code,
+            'status' => $l->status,
+            'payment_method' => $l->payment_method,
+            'midtrans_order_id' => $l->midtrans_order_id,
+            'payment_payload' => $l->payment_payload,
+            'notes' => $l->notes,
+            'created_at' => $l->created_at?->toIso8601String(),
         ];
     }
 }

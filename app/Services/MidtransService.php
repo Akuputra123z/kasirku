@@ -293,7 +293,7 @@ class MidtransService
             ->withHeaders(['Content-Type' => 'application/json'])
             ->timeout(30)
             ->connectTimeout(10)
-            ->retry(2, 1000)
+            ->retry(2, 1000, null, false)
             ->post($this->apiUrl.'/charge', $params);
 
         if ($response->successful()) {
@@ -334,7 +334,7 @@ class MidtransService
             ->withHeaders(['Content-Type' => 'application/json'])
             ->timeout(30)
             ->connectTimeout(10)
-            ->retry(2, 1000)
+            ->retry(2, 1000, null, false)
             ->post($this->apiUrl.'/charge', $params);
 
         if ($response->successful()) {
@@ -398,7 +398,7 @@ class MidtransService
             ->withHeaders(['Content-Type' => 'application/json'])
             ->timeout(30)
             ->connectTimeout(10)
-            ->retry(2, 1000)
+            ->retry(2, 1000, null, false)
             ->post($this->apiUrl.'/charge', $params);
 
         if ($response->successful()) {
@@ -445,7 +445,7 @@ class MidtransService
             ->withHeaders(['Content-Type' => 'application/json'])
             ->timeout(30)
             ->connectTimeout(10)
-            ->retry(2, 1000)
+            ->retry(2, 1000, null, false)
             ->post($this->apiUrl.'/charge', $params);
 
         if ($response->successful()) {

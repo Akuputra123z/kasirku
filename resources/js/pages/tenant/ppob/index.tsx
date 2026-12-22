@@ -1,0 +1,1810 @@
+'use client';
+
+import { Head } from '@inertiajs/react';
+import {
+    ArrowDownLeft,
+    ArrowUpRight,
+    CheckCircle2,
+    Clock,
+    Copy,
+    Loader2,
+    Plus,
+    QrCode,
+    RefreshCw,
+    RotateCcw,
+    Search,
+    Settings2,
+    Smartphone,
+    Sparkles,
+    Wallet,
+    XCircle,
+    Zap,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+
+// ---- Types ----
+
+interface WalletState {
+    wallet_balance: number;
+    markup_amount: number;
+    platform_margin: number;
+    can_manage: boolean;
+}
+
+interface PpobProductItem {
+    id: number;
+    buyer_sku_code: string;
+    product_name: string;
+    category: string;
+    brand: string;
+    type: string;
+    seller_price: number;
+    selling_price: number;
+    markup: number;
+    description: string | null;
+}
+
+interface PpobOrderItem {
+    id: number;
+    order_number: string;
+    ref_id: string | null;
+    product_name: string;
+    category: string;
+    brand: string;
+    buyer_sku_code: string;
+    customer_no: string;
+    customer_name: string | null;
+    seller_price: number;
+    selling_price: number;
+    markup: number;
+    payment_method: string;
+    digiflazz_status: string;
+    digiflazz_sn: string | null;
+    digiflazz_message: string | null;
+    created_at: string | null;
+}
+
+interface WalletLedgerItem {
+    id: number;
+    type: 'topup' | 'debit' | 'refund' | 'adjustment';
+    amount: number;
+    balance_before: number;
+    balance_after: number;
+    reference_code: string;
+    status: 'pending' | 'completed' | 'failed';
+    payment_method: string | null;
+    midtrans_order_id: string | null;
+    payment_payload: {
+        qr_url?: string | null;
+        va_number?: string | null;
+        bank?: string | null;
+        bill_key?: string | null;
+        biller_code?: string | null;
+        expiry_time?: string | null;
+    } | null;
+    notes: string | null;
+    created_at: string | null;
+}
+
+interface Props {
+    initialWallet: WalletState;
+}
+
+// ---- Helpers ----
+
+const formatRp = (val: number) =>
+    new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+    }).format(val || 0);
+
+const formatDateTime = (iso: string | null) => {
+    if (!iso) return '-';
+    try {
+        return new Date(iso).toLocaleString('id-ID', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+        });
+    } catch {
+        return iso;
+    }
+};
+
+function getCsrfToken(): string {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]');
+    if (meta?.content) return meta.content;
+
+    const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+async function apiJson<T>(url: string, options: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        ...((options.headers as Record<string, string>) || {}),
+    };
+
+    if (options.method && options.method !== 'GET') {
+        headers['Content-Type'] = 'application/json';
+        const token = getCsrfToken();
+        if (token) {
+            headers['X-CSRF-TOKEN'] = token;
+            headers['X-XSRF-TOKEN'] = token;
+        }
+    }
+
+    const res = await fetch(url, {
+        credentials: 'same-origin',
+        ...options,
+        headers,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        const msg =
+            (data && typeof data.message === 'string' && data.message) ||
+            `Terjadi kesalahan (HTTP ${res.status})`;
+        throw new Error(msg);
+    }
+
+    return data as T;
+}
+
+function detectOperatorBrand(phone: string): string | null {
+    const clean = phone.replace(/[^0-9]/g, '');
+    if (clean.length < 4) return null;
+    const p = clean.startsWith('62') ? '0' + clean.slice(2, 5) : clean.slice(0, 4);
+
+    if (['0811', '0812', '0813', '0821', '0822', '0823', '0852', '0853'].includes(p)) {
+        return 'TELKOMSEL';
+    }
+    if (['0851'].includes(p)) return 'by.U';
+    if (['0814', '0815', '0816', '0855', '0856', '0857', '0858'].includes(p)) {
+        return 'INDOSAT';
+    }
+    if (['0817', '0818', '0819', '0859', '0877', '0878'].includes(p)) return 'XL';
+    if (['0831', '0832', '0833', '0838'].includes(p)) return 'AXIS';
+    if (['0895', '0896', '0897', '0898', '0899'].includes(p)) return 'TRI';
+    if (['0881', '0882', '0883', '0884', '0885', '0886', '0887', '0888', '0889'].includes(p)) {
+        return 'SMARTFREN';
+    }
+    return null;
+}
+
+function generateIdempotencyKey(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `ppob-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+const TOPUP_PRESETS = [50000, 100000, 250000, 500000, 1000000];
+const TOPUP_CHANNELS = [
+    { id: 'qris', label: 'QRIS', desc: 'Scan semua e-wallet & m-banking' },
+    { id: 'bca_va', label: 'BCA VA', desc: 'Virtual Account BCA' },
+    { id: 'bni_va', label: 'BNI VA', desc: 'Virtual Account BNI' },
+    { id: 'bri_va', label: 'BRI VA', desc: 'Virtual Account BRI' },
+    { id: 'mandiri_va', label: 'Mandiri Bill', desc: 'Mandiri Bill Payment' },
+] as const;
+
+export default function TenantPpobPage({ initialWallet }: Props) {
+    const [activeTab, setActiveTab] = useState<'buy' | 'history' | 'ledger'>('buy');
+
+    // Wallet & Settings
+    const [wallet, setWallet] = useState<WalletState>(initialWallet);
+    const [refreshingWallet, setRefreshingWallet] = useState(false);
+
+    // Catalog
+    const [products, setProducts] = useState<PpobProductItem[]>([]);
+    const [categories, setCategories] = useState<string[]>([]);
+    const [brands, setBrands] = useState<string[]>([]);
+    const [selectedCategory, setSelectedCategory] = useState<string>('');
+    const [selectedBrand, setSelectedBrand] = useState<string>('');
+    const [searchQuery, setSearchQuery] = useState<string>('');
+    const [loadingProducts, setLoadingProducts] = useState<boolean>(true);
+    const [syncingCatalog, setSyncingCatalog] = useState<boolean>(false);
+
+    // Customer No & PLN Inquiry
+    const [customerNo, setCustomerNo] = useState<string>('');
+    const [plnInfo, setPlnInfo] = useState<{
+        name: string;
+        segment_power?: string | null;
+        customer_no: string;
+    } | null>(null);
+    const [checkingPln, setCheckingPln] = useState<boolean>(false);
+
+    // Purchase Confirmation Modal
+    const [selectedProduct, setSelectedProduct] = useState<PpobProductItem | null>(null);
+    const [paymentMethod, setPaymentMethod] = useState<'Tunai' | 'QRIS' | 'Transfer'>('Tunai');
+    const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+    const [purchasing, setPurchasing] = useState<boolean>(false);
+    const [receiptOrder, setReceiptOrder] = useState<PpobOrderItem | null>(null);
+
+    // History & Ledgers
+    const [orders, setOrders] = useState<PpobOrderItem[]>([]);
+    const [loadingOrders, setLoadingOrders] = useState<boolean>(false);
+    const [refreshingOrderId, setRefreshingOrderId] = useState<number | null>(null);
+
+    const [ledgers, setLedgers] = useState<WalletLedgerItem[]>([]);
+    const [loadingLedgers, setLoadingLedgers] = useState<boolean>(false);
+    const [syncingLedgerId, setSyncingLedgerId] = useState<number | null>(null);
+
+    // Top-Up Modal
+    const [topUpOpen, setTopUpOpen] = useState<boolean>(false);
+    const [topUpAmount, setTopUpAmount] = useState<number>(100000);
+    const [topUpChannel, setTopUpChannel] = useState<string>('qris');
+    const [creatingTopUp, setCreatingTopUp] = useState<boolean>(false);
+    const [activeTopUp, setActiveTopUp] = useState<WalletLedgerItem | null>(null);
+
+    // Margin Settings Modal
+    const [marginOpen, setMarginOpen] = useState<boolean>(false);
+    const [marginDraft, setMarginDraft] = useState<string>(String(initialWallet.markup_amount));
+    const [savingMargin, setSavingMargin] = useState<boolean>(false);
+
+    // ---- Fetchers ----
+
+    const loadSettings = useCallback(async () => {
+        setRefreshingWallet(true);
+        try {
+            const data = await apiJson<WalletState>('/store-ppob/settings');
+            setWallet(data);
+        } catch {
+            // keep current state
+        } finally {
+            setRefreshingWallet(false);
+        }
+    }, []);
+
+    const loadProducts = useCallback(async () => {
+        setLoadingProducts(true);
+        try {
+            const data = await apiJson<{
+                products: PpobProductItem[];
+                categories: string[];
+                brands: string[];
+                markup_amount: number;
+            }>('/store-ppob/products');
+
+            setProducts(data.products || []);
+            setCategories(data.categories || []);
+            setBrands(data.brands || []);
+            setWallet((prev) => ({
+                ...prev,
+                markup_amount: data.markup_amount ?? prev.markup_amount,
+            }));
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal memuat katalog produk PPOB.');
+        } finally {
+            setLoadingProducts(false);
+        }
+    }, []);
+
+    const loadOrders = useCallback(async () => {
+        setLoadingOrders(true);
+        try {
+            const data = await apiJson<{ transactions: PpobOrderItem[] }>('/store-ppob/transactions');
+            setOrders(data.transactions || []);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal memuat riwayat transaksi.');
+        } finally {
+            setLoadingOrders(false);
+        }
+    }, []);
+
+    const loadLedgers = useCallback(async () => {
+        setLoadingLedgers(true);
+        try {
+            const data = await apiJson<{
+                ledgers: WalletLedgerItem[];
+                wallet_balance: number;
+            }>('/store-ppob/wallet/ledgers');
+            setLedgers(data.ledgers || []);
+            setWallet((prev) => ({
+                ...prev,
+                wallet_balance: data.wallet_balance ?? prev.wallet_balance,
+            }));
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal memuat mutasi saldo.');
+        } finally {
+            setLoadingLedgers(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadProducts();
+    }, [loadProducts]);
+
+    useEffect(() => {
+        if (activeTab === 'history') loadOrders();
+        if (activeTab === 'ledger') loadLedgers();
+    }, [activeTab, loadOrders, loadLedgers]);
+
+    // Auto-detect mobile operator brand when typing phone number
+    const isPlnCategory = useMemo(
+        () => selectedCategory.toLowerCase().includes('pln'),
+        [selectedCategory],
+    );
+
+    const handleCustomerNoChange = (val: string) => {
+        const digits = val.replace(/[^0-9]/g, '').slice(0, 20);
+        setCustomerNo(digits);
+        if (plnInfo && plnInfo.customer_no !== digits) {
+            setPlnInfo(null);
+        }
+        if (!isPlnCategory && digits.length >= 4) {
+            const detected = detectOperatorBrand(digits);
+            if (detected) {
+                const match = brands.find(
+                    (b) => b.toLowerCase() === detected.toLowerCase(),
+                );
+                if (match) setSelectedBrand(match);
+            }
+        }
+    };
+
+    const availableBrands = useMemo(() => {
+        if (!selectedCategory) return brands;
+        const set = new Set(
+            products
+                .filter((p) => p.category.toLowerCase() === selectedCategory.toLowerCase())
+                .map((p) => p.brand),
+        );
+        return Array.from(set).sort();
+    }, [products, brands, selectedCategory]);
+
+    const filteredProducts = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return products.filter((p) => {
+            if (selectedCategory && p.category.toLowerCase() !== selectedCategory.toLowerCase()) {
+                return false;
+            }
+            if (selectedBrand && p.brand.toLowerCase() !== selectedBrand.toLowerCase()) {
+                return false;
+            }
+            if (
+                q &&
+                !p.product_name.toLowerCase().includes(q) &&
+                !p.brand.toLowerCase().includes(q) &&
+                !p.buyer_sku_code.toLowerCase().includes(q)
+            ) {
+                return false;
+            }
+            return true;
+        });
+    }, [products, selectedCategory, selectedBrand, searchQuery]);
+
+    // ---- Actions ----
+
+    const handleCheckPln = async () => {
+        const clean = customerNo.replace(/[^0-9]/g, '');
+        if (clean.length < 8) {
+            toast.error('Masukkan minimal 8 digit nomor meter / ID Pelanggan PLN.');
+            return;
+        }
+        setCheckingPln(true);
+        try {
+            const res = await apiJson<{
+                customer_no: string;
+                customer_name: string | null;
+                segment_power?: string | null;
+                message?: string;
+            }>('/store-ppob/inquiry-pln', {
+                method: 'POST',
+                body: JSON.stringify({ customer_no: clean }),
+            });
+
+            if (res.customer_name) {
+                setPlnInfo({
+                    name: res.customer_name,
+                    segment_power: res.segment_power,
+                    customer_no: clean,
+                });
+                toast.success(`Pelanggan ditemukan: ${res.customer_name}`);
+            } else {
+                toast.info(res.message || 'Nama pelanggan tidak tersedia, pastikan nomor sudah benar.');
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal mengecek nomor PLN.');
+        } finally {
+            setCheckingPln(false);
+        }
+    };
+
+    const openPurchaseModal = (product: PpobProductItem) => {
+        if (customerNo.trim().length < 6) {
+            toast.error('Masukkan Nomor HP / ID Pelanggan tujuan terlebih dahulu.');
+            return;
+        }
+        setSelectedProduct(product);
+        setPaymentMethod('Tunai');
+        setIdempotencyKey(generateIdempotencyKey());
+    };
+
+    const handleConfirmPurchase = async () => {
+        if (!selectedProduct) return;
+        setPurchasing(true);
+        try {
+            const res = await apiJson<{
+                message: string;
+                wallet_balance: number;
+                transaction: PpobOrderItem;
+            }>('/store-ppob/purchase', {
+                method: 'POST',
+                body: JSON.stringify({
+                    buyer_sku_code: selectedProduct.buyer_sku_code,
+                    customer_no: customerNo.trim(),
+                    customer_name: plnInfo?.name ?? null,
+                    payment_method: paymentMethod,
+                    idempotency_key: idempotencyKey,
+                }),
+            });
+
+            setWallet((prev) => ({
+                ...prev,
+                wallet_balance: res.wallet_balance ?? prev.wallet_balance,
+            }));
+            setSelectedProduct(null);
+            setReceiptOrder(res.transaction);
+            toast.success(res.message || 'Transaksi berhasil diproses.');
+            loadOrders();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Transaksi PPOB gagal.');
+        } finally {
+            setPurchasing(false);
+        }
+    };
+
+    const handleRefreshOrder = async (orderId: number) => {
+        setRefreshingOrderId(orderId);
+        try {
+            const res = await apiJson<{
+                message: string;
+                wallet_balance: number;
+                transaction: PpobOrderItem;
+            }>(`/store-ppob/transactions/${orderId}/refresh`, {
+                method: 'POST',
+            });
+
+            setOrders((prev) =>
+                prev.map((o) => (o.id === orderId ? res.transaction : o)),
+            );
+            setWallet((prev) => ({
+                ...prev,
+                wallet_balance: res.wallet_balance ?? prev.wallet_balance,
+            }));
+            toast.success(res.message || 'Status transaksi diperbarui.');
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal memperbarui status.');
+        } finally {
+            setRefreshingOrderId(null);
+        }
+    };
+
+    const handleCreateTopUp = async () => {
+        if (topUpAmount < 10000 || topUpAmount > 10000000) {
+            toast.error('Nominal top-up antara Rp 10.000 sampai Rp 10.000.000.');
+            return;
+        }
+        setCreatingTopUp(true);
+        try {
+            const isQris = topUpChannel === 'qris';
+            const bankMap: Record<string, string> = {
+                bca_va: 'bca',
+                bni_va: 'bni',
+                bri_va: 'bri',
+                mandiri_va: 'mandiri',
+            };
+            const res = await apiJson<{
+                message: string;
+                topup: WalletLedgerItem;
+            }>('/store-ppob/wallet/topup', {
+                method: 'POST',
+                body: JSON.stringify({
+                    amount: topUpAmount,
+                    payment_method: isQris ? 'qris' : 'bank_transfer',
+                    bank: isQris ? null : (bankMap[topUpChannel] ?? 'bca'),
+                }),
+            });
+            setActiveTopUp(res.topup);
+            toast.success(res.message || 'Tagihan top-up dibuat.');
+            loadLedgers();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal membuat tagihan top-up.');
+        } finally {
+            setCreatingTopUp(false);
+        }
+    };
+
+    const handleSyncTopUp = async (ledgerId: number) => {
+        setSyncingLedgerId(ledgerId);
+        try {
+            const res = await apiJson<{
+                message: string;
+                wallet_balance: number;
+                topup: WalletLedgerItem;
+            }>(`/store-ppob/wallet/topup/${ledgerId}/sync`, {
+                method: 'POST',
+            });
+            setWallet((prev) => ({
+                ...prev,
+                wallet_balance: res.wallet_balance ?? prev.wallet_balance,
+            }));
+            setLedgers((prev) =>
+                prev.map((l) => (l.id === ledgerId ? res.topup : l)),
+            );
+            if (activeTopUp?.id === ledgerId) {
+                setActiveTopUp(res.topup);
+            }
+            if (res.topup.status === 'completed') {
+                toast.success(res.message);
+            } else if (res.topup.status === 'failed') {
+                toast.error(res.message);
+            } else {
+                toast.info(res.message);
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal cek status pembayaran.');
+        } finally {
+            setSyncingLedgerId(null);
+        }
+    };
+
+    const handleSaveMargin = async () => {
+        const num = parseInt(marginDraft.replace(/[^0-9]/g, ''), 10);
+        if (isNaN(num) || num < 0 || num > 500000) {
+            toast.error('Margin harus antara Rp 0 hingga Rp 500.000.');
+            return;
+        }
+        setSavingMargin(true);
+        try {
+            const res = await apiJson<{
+                message: string;
+                markup_amount: number;
+                wallet_balance: number;
+            }>('/store-ppob/settings', {
+                method: 'PUT',
+                body: JSON.stringify({ markup_amount: num }),
+            });
+            setWallet((prev) => ({
+                ...prev,
+                markup_amount: res.markup_amount,
+                wallet_balance: res.wallet_balance ?? prev.wallet_balance,
+            }));
+            setMarginOpen(false);
+            toast.success(res.message || 'Margin PPOB berhasil disimpan.');
+            loadProducts();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal menyimpan margin.');
+        } finally {
+            setSavingMargin(false);
+        }
+    };
+
+    const handleSyncCatalog = async () => {
+        setSyncingCatalog(true);
+        try {
+            const res = await apiJson<{ message: string; synced: number }>('/store-ppob/sync', {
+                method: 'POST',
+            });
+            toast.success(res.message || 'Katalog PPOB berhasil disinkronkan.');
+            await loadProducts();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Gagal sinkronisasi katalog.');
+        } finally {
+            setSyncingCatalog(false);
+        }
+    };
+
+    const copyText = (text: string, label = 'Teks') => {
+        navigator.clipboard?.writeText(text);
+        toast.success(`${label} berhasil disalin.`);
+    };
+
+    // ---- Render ----
+
+    return (
+        <div className="min-h-screen space-y-6 bg-muted/30 p-4 md:p-6">
+            <Head title="Pulsa & PPOB" />
+
+            {/* Header */}
+            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                            Pulsa &amp; PPOB
+                        </h1>
+                        <Badge variant="secondary" className="font-medium">
+                            Dompet Toko
+                        </Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                        Jual pulsa, paket data, dan token PLN langsung dari kasir. Saldo &amp; transaksi tersinkron otomatis dengan aplikasi mobile.
+                    </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSyncCatalog}
+                        disabled={syncingCatalog}
+                    >
+                        {syncingCatalog ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                            <RefreshCw className="mr-2 h-4 w-4" />
+                        )}
+                        Sinkron Produk
+                    </Button>
+                    {wallet.can_manage && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setMarginDraft(String(wallet.markup_amount));
+                                setMarginOpen(true);
+                            }}
+                        >
+                            <Settings2 className="mr-2 h-4 w-4" />
+                            Atur Margin
+                        </Button>
+                    )}
+                </div>
+            </div>
+
+            {/* Wallet Hero Card */}
+            <Card className="overflow-hidden border-0 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white shadow-lg">
+                <CardContent className="p-6">
+                    <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+                        <div className="space-y-2">
+                            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-300">
+                                <Wallet className="h-4 w-4 text-emerald-400" />
+                                Saldo Dompet PPOB Toko
+                                <button
+                                    type="button"
+                                    onClick={loadSettings}
+                                    className="ml-1 inline-flex items-center rounded-md p-1 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                                    title="Muat ulang saldo"
+                                >
+                                    <RefreshCw
+                                        className={cn(
+                                            'h-3.5 w-3.5',
+                                            refreshingWallet && 'animate-spin',
+                                        )}
+                                    />
+                                </button>
+                            </div>
+                            <div className="text-3xl font-bold tracking-tight md:text-4xl">
+                                {formatRp(wallet.wallet_balance)}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-300">
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1">
+                                    <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                                    Margin Toko:{' '}
+                                    <strong className="text-white">
+                                        +{formatRp(wallet.markup_amount)}
+                                    </strong>{' '}
+                                    / trx
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1">
+                                    Biaya Platform:{' '}
+                                    <strong className="text-white">
+                                        {formatRp(wallet.platform_margin)}
+                                    </strong>{' '}
+                                    / trx
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                            <Button
+                                size="lg"
+                                className="bg-emerald-500 font-semibold text-slate-950 hover:bg-emerald-400"
+                                onClick={() => {
+                                    setActiveTopUp(null);
+                                    setTopUpOpen(true);
+                                }}
+                            >
+                                <Plus className="mr-2 h-4 w-4" />
+                                Isi Saldo
+                            </Button>
+                            <Button
+                                size="lg"
+                                variant="secondary"
+                                className="border-white/15 bg-white/10 text-white hover:bg-white/20"
+                                onClick={() => setActiveTab('ledger')}
+                            >
+                                Riwayat Mutasi
+                            </Button>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Segmented Tabs */}
+            <div className="inline-flex rounded-xl border bg-background p-1 shadow-xs">
+                {[
+                    { id: 'buy', label: 'Beli Produk', icon: Smartphone },
+                    { id: 'history', label: 'Riwayat Transaksi', icon: Clock },
+                    { id: 'ledger', label: 'Mutasi Saldo', icon: Wallet },
+                ].map((tab) => {
+                    const TabIcon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveTab(tab.id as 'buy' | 'history' | 'ledger')}
+                            className={cn(
+                                'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition',
+                                active
+                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            <TabIcon className="h-4 w-4" />
+                            {tab.label}
+                        </button>
+                    );
+                })}
+            </div>
+
+            {/* TAB 1: BUY */}
+            {activeTab === 'buy' && (
+                <div className="space-y-5">
+                    {/* Target Number & Filters Card */}
+                    <Card>
+                        <CardContent className="space-y-4 p-5">
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                                <div className="space-y-1.5 lg:col-span-6">
+                                    <Label htmlFor="ppob-customer-no">
+                                        {isPlnCategory
+                                            ? 'Nomor Meter / ID Pelanggan PLN'
+                                            : 'Nomor HP / ID Pelanggan Tujuan'}
+                                    </Label>
+                                    <div className="flex gap-2">
+                                        <Input
+                                            id="ppob-customer-no"
+                                            value={customerNo}
+                                            onChange={(e) => handleCustomerNoChange(e.target.value)}
+                                            placeholder={
+                                                isPlnCategory
+                                                    ? 'Contoh: 32121533296'
+                                                    : 'Contoh: 081234567890'
+                                            }
+                                            className="font-mono text-base"
+                                        />
+                                        {isPlnCategory && (
+                                            <Button
+                                                type="button"
+                                                onClick={handleCheckPln}
+                                                disabled={checkingPln || customerNo.length < 8}
+                                            >
+                                                {checkingPln ? (
+                                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                ) : (
+                                                    <Zap className="mr-2 h-4 w-4" />
+                                                )}
+                                                Cek PLN
+                                            </Button>
+                                        )}
+                                    </div>
+                                    {plnInfo && (
+                                        <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                                            <span>
+                                                <strong>{plnInfo.name}</strong>
+                                                {plnInfo.segment_power
+                                                    ? ` · ${plnInfo.segment_power}`
+                                                    : ''}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="space-y-1.5 lg:col-span-6">
+                                    <Label htmlFor="ppob-search">Cari Produk / Nominal</Label>
+                                    <div className="relative">
+                                        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                        <Input
+                                            id="ppob-search"
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            placeholder="Cari pulsa 10.000, PLN 20.000, kuota..."
+                                            className="pl-9"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Category Chips */}
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedCategory('');
+                                        setSelectedBrand('');
+                                    }}
+                                    className={cn(
+                                        'rounded-full border px-3.5 py-1.5 text-xs font-medium transition',
+                                        selectedCategory === ''
+                                            ? 'border-primary bg-primary text-primary-foreground'
+                                            : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                                    )}
+                                >
+                                    Semua Kategori
+                                </button>
+                                {categories.map((cat) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedCategory(cat);
+                                            setSelectedBrand('');
+                                        }}
+                                        className={cn(
+                                            'rounded-full border px-3.5 py-1.5 text-xs font-medium transition',
+                                            selectedCategory === cat
+                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                                        )}
+                                    >
+                                        {cat}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Brand Chips */}
+                            {availableBrands.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedBrand('')}
+                                        className={cn(
+                                            'rounded-md px-2.5 py-1 text-xs font-medium transition',
+                                            selectedBrand === ''
+                                                ? 'bg-secondary text-secondary-foreground'
+                                                : 'text-muted-foreground hover:bg-muted',
+                                        )}
+                                    >
+                                        Semua Provider
+                                    </button>
+                                    {availableBrands.map((b) => (
+                                        <button
+                                            key={b}
+                                            type="button"
+                                            onClick={() => setSelectedBrand(b)}
+                                            className={cn(
+                                                'rounded-md px-2.5 py-1 text-xs font-medium transition',
+                                                selectedBrand === b
+                                                    ? 'bg-secondary text-secondary-foreground'
+                                                    : 'text-muted-foreground hover:bg-muted',
+                                            )}
+                                        >
+                                            {b}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    {/* Products Grid */}
+                    {loadingProducts ? (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {Array.from({ length: 6 }).map((_, idx) => (
+                                <div
+                                    key={idx}
+                                    className="h-32 animate-pulse rounded-xl border bg-card"
+                                />
+                            ))}
+                        </div>
+                    ) : filteredProducts.length === 0 ? (
+                        <Card>
+                            <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+                                <Smartphone className="h-10 w-10 text-muted-foreground/50" />
+                                <div>
+                                    <p className="font-medium text-foreground">
+                                        Belum ada produk sesuai filter
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Coba ubah kata kunci atau klik Sinkron Produk di kanan atas.
+                                    </p>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    ) : (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {filteredProducts.map((p) => (
+                                <button
+                                    key={p.buyer_sku_code}
+                                    type="button"
+                                    onClick={() => openPurchaseModal(p)}
+                                    className="group flex flex-col justify-between rounded-xl border bg-card p-4 text-left transition hover:border-primary/60 hover:shadow-md"
+                                >
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <Badge variant="outline" className="text-[11px]">
+                                                {p.brand}
+                                            </Badge>
+                                            <span className="font-mono text-[11px] text-muted-foreground">
+                                                {p.buyer_sku_code}
+                                            </span>
+                                        </div>
+                                        <p className="line-clamp-2 font-semibold text-foreground group-hover:text-primary">
+                                            {p.product_name}
+                                        </p>
+                                        {p.description && (
+                                            <p className="line-clamp-1 text-xs text-muted-foreground">
+                                                {p.description}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="mt-4 flex items-end justify-between border-t pt-3">
+                                        <div>
+                                            <div className="text-[11px] text-muted-foreground">
+                                                Modal: {formatRp(p.seller_price)}
+                                            </div>
+                                            <div className="text-base font-bold text-foreground">
+                                                {formatRp(p.selling_price)}
+                                            </div>
+                                        </div>
+                                        <Badge className="bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">
+                                            +{formatRp(p.markup)}
+                                        </Badge>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* TAB 2: HISTORY */}
+            {activeTab === 'history' && (
+                <Card>
+                    <CardContent className="p-0">
+                        <div className="flex items-center justify-between border-b px-5 py-4">
+                            <div>
+                                <h2 className="font-semibold text-foreground">
+                                    Riwayat Transaksi PPOB
+                                </h2>
+                                <p className="text-xs text-muted-foreground">
+                                    Jika status Pending, klik Cek Status. Jika Gagal, saldo otomatis kembali ke dompet toko.
+                                </p>
+                            </div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={loadOrders}
+                                disabled={loadingOrders}
+                            >
+                                <RefreshCw
+                                    className={cn(
+                                        'mr-2 h-4 w-4',
+                                        loadingOrders && 'animate-spin',
+                                    )}
+                                />
+                                Refresh
+                            </Button>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Waktu / Invoice</TableHead>
+                                        <TableHead>Produk</TableHead>
+                                        <TableHead>Nomor Tujuan</TableHead>
+                                        <TableHead>Harga Jual</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead>SN / Token</TableHead>
+                                        <TableHead className="text-right">Aksi</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {loadingOrders ? (
+                                        <TableRow>
+                                            <TableCell colSpan={7} className="py-10 text-center">
+                                                <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : orders.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell
+                                                colSpan={7}
+                                                className="py-10 text-center text-sm text-muted-foreground"
+                                            >
+                                                Belum ada transaksi PPOB.
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : (
+                                        orders.map((o) => {
+                                            const st = (o.digiflazz_status || 'Pending').toLowerCase();
+                                            const isSuccess = st === 'sukses';
+                                            const isFailed = st === 'gagal';
+                                            return (
+                                                <TableRow key={o.id}>
+                                                    <TableCell>
+                                                        <div className="font-mono text-xs font-medium">
+                                                            {o.order_number}
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground">
+                                                            {formatDateTime(o.created_at)}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="font-medium">
+                                                            {o.product_name}
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground">
+                                                            {o.brand} · Modal {formatRp(o.seller_price)}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="font-mono text-sm">
+                                                            {o.customer_no}
+                                                        </div>
+                                                        {o.customer_name && (
+                                                            <div className="text-xs text-muted-foreground">
+                                                                {o.customer_name}
+                                                            </div>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="font-semibold">
+                                                            {formatRp(o.selling_price)}
+                                                        </div>
+                                                        <div className="text-xs text-emerald-600 dark:text-emerald-400">
+                                                            +{formatRp(o.markup)} ({o.payment_method})
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        {isSuccess ? (
+                                                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                                                <CheckCircle2 className="mr-1 h-3 w-3" />
+                                                                Sukses
+                                                            </Badge>
+                                                        ) : isFailed ? (
+                                                            <Badge variant="destructive">
+                                                                <XCircle className="mr-1 h-3 w-3" />
+                                                                Gagal
+                                                            </Badge>
+                                                        ) : (
+                                                            <Badge variant="secondary">
+                                                                <Clock className="mr-1 h-3 w-3" />
+                                                                Pending
+                                                            </Badge>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        {o.digiflazz_sn ? (
+                                                            <div className="flex items-center gap-1.5">
+                                                                <code className="max-w-[200px] truncate rounded bg-muted px-2 py-0.5 text-xs">
+                                                                    {o.digiflazz_sn}
+                                                                </code>
+                                                                <Button
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    className="h-7 w-7"
+                                                                    onClick={() =>
+                                                                        copyText(
+                                                                            o.digiflazz_sn || '',
+                                                                            'SN / Token',
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <Copy className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-xs text-muted-foreground">
+                                                                {o.digiflazz_message || '-'}
+                                                            </span>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        {!isSuccess && !isFailed && (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                disabled={refreshingOrderId === o.id}
+                                                                onClick={() =>
+                                                                    handleRefreshOrder(o.id)
+                                                                }
+                                                            >
+                                                                {refreshingOrderId === o.id ? (
+                                                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                                                                )}
+                                                                Cek Status
+                                                            </Button>
+                                                        )}
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* TAB 3: LEDGER */}
+            {activeTab === 'ledger' && (
+                <Card>
+                    <CardContent className="p-0">
+                        <div className="flex items-center justify-between border-b px-5 py-4">
+                            <div>
+                                <h2 className="font-semibold text-foreground">
+                                    Mutasi Saldo Dompet PPOB
+                                </h2>
+                                <p className="text-xs text-muted-foreground">
+                                    Catatan lengkap top-up, pemotongan transaksi, dan refund otomatis.
+                                </p>
+                            </div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={loadLedgers}
+                                disabled={loadingLedgers}
+                            >
+                                <RefreshCw
+                                    className={cn(
+                                        'mr-2 h-4 w-4',
+                                        loadingLedgers && 'animate-spin',
+                                    )}
+                                />
+                                Refresh
+                            </Button>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Waktu</TableHead>
+                                        <TableHead>Jenis</TableHead>
+                                        <TableHead>Keterangan</TableHead>
+                                        <TableHead>Nominal</TableHead>
+                                        <TableHead>Saldo Akhir</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead className="text-right">Aksi</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {loadingLedgers ? (
+                                        <TableRow>
+                                            <TableCell colSpan={7} className="py-10 text-center">
+                                                <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : ledgers.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell
+                                                colSpan={7}
+                                                className="py-10 text-center text-sm text-muted-foreground"
+                                            >
+                                                Belum ada mutasi saldo. Klik Isi Saldo untuk mulai berjualan PPOB.
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : (
+                                        ledgers.map((l) => {
+                                            const isIn = l.type === 'topup' || l.type === 'refund';
+                                            return (
+                                                <TableRow key={l.id}>
+                                                    <TableCell className="text-xs text-muted-foreground">
+                                                        {formatDateTime(l.created_at)}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="inline-flex items-center gap-1.5 text-sm font-medium capitalize">
+                                                            {l.type === 'topup' && (
+                                                                <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
+                                                            )}
+                                                            {l.type === 'debit' && (
+                                                                <ArrowUpRight className="h-4 w-4 text-rose-600" />
+                                                            )}
+                                                            {l.type === 'refund' && (
+                                                                <RotateCcw className="h-4 w-4 text-sky-600" />
+                                                            )}
+                                                            {l.type === 'topup'
+                                                                ? 'Isi Saldo'
+                                                                : l.type === 'debit'
+                                                                  ? 'Pembelian'
+                                                                  : l.type === 'refund'
+                                                                    ? 'Refund'
+                                                                    : 'Penyesuaian'}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="text-sm">
+                                                            {l.notes || l.reference_code}
+                                                        </div>
+                                                        <div className="font-mono text-[11px] text-muted-foreground">
+                                                            {l.reference_code}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <span
+                                                            className={cn(
+                                                                'font-semibold',
+                                                                isIn
+                                                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                                                    : 'text-rose-600 dark:text-rose-400',
+                                                            )}
+                                                        >
+                                                            {isIn ? '+' : '-'}
+                                                            {formatRp(l.amount)}
+                                                        </span>
+                                                    </TableCell>
+                                                    <TableCell className="font-medium">
+                                                        {formatRp(l.balance_after)}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        {l.status === 'completed' ? (
+                                                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                                                Selesai
+                                                            </Badge>
+                                                        ) : l.status === 'failed' ? (
+                                                            <Badge variant="destructive">
+                                                                Gagal
+                                                            </Badge>
+                                                        ) : (
+                                                            <Badge variant="secondary">
+                                                                Menunggu Bayar
+                                                            </Badge>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        {l.type === 'topup' &&
+                                                            l.status === 'pending' && (
+                                                                <div className="flex justify-end gap-1.5">
+                                                                    {l.payment_payload && (
+                                                                        <Button
+                                                                            size="sm"
+                                                                            variant="ghost"
+                                                                            onClick={() => {
+                                                                                setActiveTopUp(l);
+                                                                                setTopUpOpen(true);
+                                                                            }}
+                                                                        >
+                                                                            <QrCode className="mr-1 h-3.5 w-3.5" />
+                                                                            Bayar
+                                                                        </Button>
+                                                                    )}
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        disabled={
+                                                                            syncingLedgerId === l.id
+                                                                        }
+                                                                        onClick={() =>
+                                                                            handleSyncTopUp(l.id)
+                                                                        }
+                                                                    >
+                                                                        {syncingLedgerId === l.id ? (
+                                                                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                                                        ) : (
+                                                                            <RefreshCw className="mr-1 h-3.5 w-3.5" />
+                                                                        )}
+                                                                        Cek
+                                                                    </Button>
+                                                                </div>
+                                                            )}
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* DIALOG: CONFIRM PURCHASE */}
+            <Dialog
+                open={!!selectedProduct}
+                onOpenChange={(open) => !open && !purchasing && setSelectedProduct(null)}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Konfirmasi Pembelian PPOB</DialogTitle>
+                        <DialogDescription>
+                            Pastikan nomor tujuan dan nominal sudah benar sebelum memproses.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {selectedProduct && (
+                        <div className="space-y-4">
+                            <div className="space-y-2.5 rounded-xl border bg-muted/40 p-4 text-sm">
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-muted-foreground">Produk</span>
+                                    <span className="text-right font-semibold">
+                                        {selectedProduct.product_name}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-muted-foreground">Nomor Tujuan</span>
+                                    <span className="font-mono font-semibold">{customerNo}</span>
+                                </div>
+                                {plnInfo && (
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-muted-foreground">Nama PLN</span>
+                                        <span className="font-semibold">
+                                            {plnInfo.name}
+                                            {plnInfo.segment_power
+                                                ? ` (${plnInfo.segment_power})`
+                                                : ''}
+                                        </span>
+                                    </div>
+                                )}
+                                <Separator />
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-muted-foreground">
+                                        Modal (Potong Dompet)
+                                    </span>
+                                    <span className="font-medium">
+                                        {formatRp(selectedProduct.seller_price)}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-muted-foreground">
+                                        Harga Jual ke Pelanggan
+                                    </span>
+                                    <span className="text-base font-bold text-foreground">
+                                        {formatRp(selectedProduct.selling_price)}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-muted-foreground">Profit Toko</span>
+                                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                        +{formatRp(selectedProduct.markup)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Payment Method received from customer */}
+                            <div className="space-y-2">
+                                <Label>Metode Pembayaran Pelanggan</Label>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {(['Tunai', 'QRIS', 'Transfer'] as const).map((m) => (
+                                        <button
+                                            key={m}
+                                            type="button"
+                                            onClick={() => setPaymentMethod(m)}
+                                            className={cn(
+                                                'rounded-lg border py-2 text-sm font-medium transition',
+                                                paymentMethod === m
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'bg-background hover:bg-muted',
+                                            )}
+                                        >
+                                            {m}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {wallet.wallet_balance < selectedProduct.seller_price && (
+                                <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                                    <span>
+                                        Saldo dompet tidak cukup ({formatRp(wallet.wallet_balance)}).
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        variant="destructive"
+                                        onClick={() => {
+                                            setSelectedProduct(null);
+                                            setActiveTopUp(null);
+                                            setTopUpOpen(true);
+                                        }}
+                                    >
+                                        Isi Saldo
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button
+                            variant="outline"
+                            onClick={() => setSelectedProduct(null)}
+                            disabled={purchasing}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            onClick={handleConfirmPurchase}
+                            disabled={
+                                purchasing ||
+                                !selectedProduct ||
+                                wallet.wallet_balance < selectedProduct.seller_price
+                            }
+                        >
+                            {purchasing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Proses Pembelian
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* DIALOG: RECEIPT / SN */}
+            <Dialog open={!!receiptOrder} onOpenChange={(open) => !open && setReceiptOrder(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                            Struk Transaksi PPOB
+                        </DialogTitle>
+                        <DialogDescription>
+                            Status: <strong>{receiptOrder?.digiflazz_status}</strong>
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {receiptOrder && (
+                        <div className="space-y-3 text-sm">
+                            <div className="space-y-2 rounded-xl border bg-muted/40 p-4">
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Invoice</span>
+                                    <span className="font-mono font-medium">
+                                        {receiptOrder.order_number}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Produk</span>
+                                    <span className="font-medium">{receiptOrder.product_name}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Tujuan</span>
+                                    <span className="font-mono font-semibold">
+                                        {receiptOrder.customer_no}
+                                    </span>
+                                </div>
+                                {receiptOrder.customer_name && (
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">Nama</span>
+                                        <span className="font-medium">
+                                            {receiptOrder.customer_name}
+                                        </span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Total Bayar</span>
+                                    <span className="font-bold">
+                                        {formatRp(receiptOrder.selling_price)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {receiptOrder.digiflazz_sn && (
+                                <div className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
+                                    <div className="text-xs font-medium text-emerald-800 dark:text-emerald-200">
+                                        Serial Number / Token PLN
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <code className="break-all font-mono text-sm font-bold text-emerald-950 dark:text-emerald-100">
+                                            {receiptOrder.digiflazz_sn}
+                                        </code>
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() =>
+                                                copyText(
+                                                    receiptOrder.digiflazz_sn || '',
+                                                    'SN / Token',
+                                                )
+                                            }
+                                        >
+                                            <Copy className="mr-1.5 h-3.5 w-3.5" />
+                                            Salin
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <DialogFooter>
+                        <Button onClick={() => setReceiptOrder(null)}>Tutup</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* DIALOG: TOP-UP MIDTRANS */}
+            <Dialog open={topUpOpen} onOpenChange={setTopUpOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {activeTopUp ? 'Instruksi Pembayaran Top-Up' : 'Isi Saldo Dompet PPOB'}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {activeTopUp
+                                ? 'Selesaikan pembayaran lalu klik Cek Status untuk memperbarui saldo otomatis.'
+                                : 'Saldo masuk otomatis setelah pembayaran QRIS atau Virtual Account berhasil.'}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {!activeTopUp ? (
+                        <div className="space-y-4">
+                            <div className="space-y-2">
+                                <Label>Pilih Nominal</Label>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {TOPUP_PRESETS.map((amt) => (
+                                        <button
+                                            key={amt}
+                                            type="button"
+                                            onClick={() => setTopUpAmount(amt)}
+                                            className={cn(
+                                                'rounded-lg border px-2 py-2 text-xs font-semibold transition',
+                                                topUpAmount === amt
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'bg-background hover:bg-muted',
+                                            )}
+                                        >
+                                            {formatRp(amt)}
+                                        </button>
+                                    ))}
+                                </div>
+                                <Input
+                                    type="number"
+                                    min={10000}
+                                    max={50000000}
+                                    step={5000}
+                                    value={topUpAmount}
+                                    onChange={(e) =>
+                                        setTopUpAmount(parseInt(e.target.value || '0', 10))
+                                    }
+                                    placeholder="Nominal lain (min. Rp 10.000)"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Metode Pembayaran</Label>
+                                <div className="space-y-1.5">
+                                    {TOPUP_CHANNELS.map((ch) => (
+                                        <button
+                                            key={ch.id}
+                                            type="button"
+                                            onClick={() => setTopUpChannel(ch.id)}
+                                            className={cn(
+                                                'flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left transition',
+                                                topUpChannel === ch.id
+                                                    ? 'border-primary bg-primary/5'
+                                                    : 'bg-background hover:bg-muted/50',
+                                            )}
+                                        >
+                                            <div>
+                                                <div className="text-sm font-semibold">
+                                                    {ch.label}
+                                                </div>
+                                                <div className="text-xs text-muted-foreground">
+                                                    {ch.desc}
+                                                </div>
+                                            </div>
+                                            <div
+                                                className={cn(
+                                                    'h-4 w-4 rounded-full border-2',
+                                                    topUpChannel === ch.id
+                                                        ? 'border-primary bg-primary'
+                                                        : 'border-muted-foreground/40',
+                                                )}
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <DialogFooter>
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setTopUpOpen(false)}
+                                    disabled={creatingTopUp}
+                                >
+                                    Batal
+                                </Button>
+                                <Button onClick={handleCreateTopUp} disabled={creatingTopUp}>
+                                    {creatingTopUp && (
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    )}
+                                    Buat Tagihan ({formatRp(topUpAmount)})
+                                </Button>
+                            </DialogFooter>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            <div className="rounded-xl border bg-muted/40 p-4 text-center">
+                                <div className="text-xs text-muted-foreground">Total Transfer</div>
+                                <div className="mt-1 text-2xl font-bold">
+                                    {formatRp(activeTopUp.amount)}
+                                </div>
+                                <div className="mt-1 font-mono text-xs text-muted-foreground">
+                                    {activeTopUp.midtrans_order_id || activeTopUp.reference_code}
+                                </div>
+                            </div>
+
+                            {activeTopUp.payment_payload?.qr_url && (
+                                <div className="flex flex-col items-center gap-2">
+                                    <img
+                                        src={activeTopUp.payment_payload.qr_url}
+                                        alt="QRIS Top-Up"
+                                        className="h-52 w-52 rounded-xl border bg-white p-2 object-contain"
+                                    />
+                                    <span className="text-xs text-muted-foreground">
+                                        Scan QRIS di atas menggunakan aplikasi bank atau e-wallet Anda
+                                    </span>
+                                </div>
+                            )}
+
+                            {activeTopUp.payment_payload?.va_number && (
+                                <div className="space-y-1.5 rounded-xl border p-4">
+                                    <div className="text-xs text-muted-foreground">
+                                        Nomor Virtual Account (
+                                        {(activeTopUp.payment_payload.bank || '').toUpperCase()})
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono text-lg font-bold tracking-wider">
+                                            {activeTopUp.payment_payload.va_number}
+                                        </span>
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() =>
+                                                copyText(
+                                                    activeTopUp.payment_payload?.va_number || '',
+                                                    'Nomor VA',
+                                                )
+                                            }
+                                        >
+                                            <Copy className="mr-1.5 h-3.5 w-3.5" />
+                                            Salin
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTopUp.payment_payload?.bill_key && (
+                                <div className="space-y-2 rounded-xl border p-4 text-sm">
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">
+                                            Kode Perusahaan (Biller)
+                                        </span>
+                                        <span className="font-mono font-bold">
+                                            {activeTopUp.payment_payload.biller_code}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-muted-foreground">Kode Bayar</span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono font-bold">
+                                                {activeTopUp.payment_payload.bill_key}
+                                            </span>
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                onClick={() =>
+                                                    copyText(
+                                                        activeTopUp.payment_payload?.bill_key || '',
+                                                        'Bill Key',
+                                                    )
+                                                }
+                                            >
+                                                Salin
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTopUp.status === 'completed' && (
+                                <div className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500/15 p-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    Pembayaran berhasil! Saldo sudah bertambah.
+                                </div>
+                            )}
+
+                            <DialogFooter className="gap-2 sm:gap-0">
+                                <Button variant="outline" onClick={() => setTopUpOpen(false)}>
+                                    Tutup
+                                </Button>
+                                {activeTopUp.status !== 'completed' && (
+                                    <Button
+                                        onClick={() => handleSyncTopUp(activeTopUp.id)}
+                                        disabled={syncingLedgerId === activeTopUp.id}
+                                    >
+                                        {syncingLedgerId === activeTopUp.id && (
+                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        )}
+                                        Saya Sudah Bayar · Cek Status
+                                    </Button>
+                                )}
+                            </DialogFooter>
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            {/* DIALOG: MARGIN SETTINGS */}
+            <Dialog open={marginOpen} onOpenChange={setMarginOpen}>
+                <DialogContent className="sm:max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle>Atur Margin Keuntungan Toko</DialogTitle>
+                        <DialogDescription>
+                            Nominal ini otomatis ditambahkan ke harga jual setiap produk PPOB.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-3">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="ppob-margin-input">Margin Toko (Rp / transaksi)</Label>
+                            <Input
+                                id="ppob-margin-input"
+                                type="number"
+                                min={0}
+                                max={500000}
+                                step={100}
+                                value={marginDraft}
+                                onChange={(e) => setMarginDraft(e.target.value)}
+                            />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Contoh: Jika modal toko Rp 20.400 dan margin Rp 1.500, maka harga jual ke
+                            pelanggan menjadi Rp 21.900 (profit bersih toko Rp 1.500).
+                        </p>
+                    </div>
+
+                    <DialogFooter>
+                        <Button
+                            variant="outline"
+                            onClick={() => setMarginOpen(false)}
+                            disabled={savingMargin}
+                        >
+                            Batal
+                        </Button>
+                        <Button onClick={handleSaveMargin} disabled={savingMargin}>
+                            {savingMargin && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Simpan Margin
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
+    );
+}

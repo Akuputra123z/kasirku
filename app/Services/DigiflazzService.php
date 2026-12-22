@@ -286,6 +286,17 @@ class DigiflazzService
             return null;
         }
 
+        // Seller cek PLN berbayar (mis. apicek) sering membalas "Pending" dulu lalu selesai 1-4 detik kemudian.
+        $attempts = 0;
+        while (strtolower((string) ($data['status'] ?? '')) === 'pending' && $attempts < 4) {
+            usleep(1500000); // 1.5 detik
+            $attempts++;
+            $polled = $this->topUp($customerNo, $sku, $refId);
+            if (is_array($polled)) {
+                $data = $polled;
+            }
+        }
+
         if (strtolower((string) ($data['status'] ?? '')) === 'sukses' && ! empty($data['sn'])) {
             $sn = trim((string) $data['sn']);
             $parts = array_values(array_filter(array_map('trim', explode('/', $sn))));

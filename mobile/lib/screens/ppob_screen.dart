@@ -686,7 +686,7 @@ class _PpobScreenState extends State<PpobScreen> {
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.indigo600,
+                        color: AppColors.ink,
                       ),
                     ),
                     const SizedBox(height: 10),

@@ -10,6 +10,7 @@ use App\Models\Review;
 use App\Models\Tenant;
 use App\Models\FlashSale;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
@@ -17,79 +18,87 @@ class MarketplaceController extends Controller
 {
     public function landing(Request $request)
     {
-        $stores = Tenant::where('subscription_status', 'active')
-            ->whereHas('products', fn ($q) => $q->visibleOnline())
-            ->withCount(['products' => fn ($q) => $q->visibleOnline()])
-            ->latest()
-            ->take(8)
-            ->get()
-            ->map(fn ($t) => [
-                'id' => $t->id,
-                'slug' => $t->slug,
-                'name' => $t->name,
-                'city' => $t->city,
-                'logo_url' => $t->logo ? url('storage/'.$t->logo) : null,
-                'store_description' => $t->store_description,
-                'products_count' => $t->products_count,
-            ]);
+        $cached = Cache::remember('marketplace:landing:v1', 60, function () {
+            $stores = Tenant::where('subscription_status', 'active')
+                ->whereHas('products', fn ($q) => $q->visibleOnline())
+                ->withCount(['products' => fn ($q) => $q->visibleOnline()])
+                ->latest()
+                ->take(8)
+                ->get()
+                ->map(fn ($t) => [
+                    'id' => $t->id,
+                    'slug' => $t->slug,
+                    'name' => $t->name,
+                    'city' => $t->city,
+                    'logo_url' => $t->logo ? url('storage/'.$t->logo) : null,
+                    'store_description' => $t->store_description,
+                    'products_count' => $t->products_count,
+                ]);
 
-        $featuredProducts = Product::visibleOnline()
-            ->with(['tenant:id,slug,name,logo,city', 'category:id,name'])
-            ->latest()
-            ->take(200)
-            ->get()
-            ->map(fn ($p) => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'slug' => $p->slug ?? $p->id,
-                'display_price' => $p->display_price,
-                'price' => $p->price,
-                'online_price' => $p->online_price,
-                'image_url' => $p->image_url,
-                'stock' => $p->available_stock,
-                'tenant' => [
-                    'slug' => $p->tenant->slug,
-                    'name' => $p->tenant->name,
-                ],
-                'category' => $p->category?->name,
-            ]);
+            $featuredProducts = Product::visibleOnline()
+                ->with(['tenant:id,slug,name,logo,city', 'category:id,name'])
+                ->latest()
+                ->take(200)
+                ->get()
+                ->map(fn ($p) => [
+                    'id' => $p->id,
+                    'name' => $p->name,
+                    'slug' => $p->slug ?? $p->id,
+                    'display_price' => $p->display_price,
+                    'price' => $p->price,
+                    'online_price' => $p->online_price,
+                    'image_url' => $p->image_url,
+                    'stock' => $p->available_stock,
+                    'tenant' => [
+                        'slug' => $p->tenant->slug,
+                        'name' => $p->tenant->name,
+                    ],
+                    'category' => $p->category?->name,
+                ]);
 
-        $activeFlashSale = FlashSale::active()
-            ->with(['items' => function ($query) {
-                $query->whereHas('product', fn ($q) => $q->visibleOnline())
-                    ->with(['product:id,name,slug,price,image,tenant_id', 'product.tenant:id,slug,name']);
-            }])
-            ->first();
+            $activeFlashSale = FlashSale::active()
+                ->with(['items' => function ($query) {
+                    $query->whereHas('product', fn ($q) => $q->visibleOnline())
+                        ->with(['product:id,name,slug,price,image,tenant_id', 'product.tenant:id,slug,name']);
+                }])
+                ->first();
 
-        $flashSaleData = null;
-        if ($activeFlashSale && $activeFlashSale->items->isNotEmpty()) {
-            $flashSaleData = [
-                'id' => $activeFlashSale->id,
-                'name' => $activeFlashSale->name,
-                'ends_at' => $activeFlashSale->ends_at->toIso8601String(),
-                'seconds_remaining' => max(0, now()->diffInSeconds($activeFlashSale->ends_at, false)),
-                'items' => $activeFlashSale->items->map(fn ($item) => [
-                    'id' => $item->id,
-                    'flash_price' => $item->flash_price,
-                    'original_price' => $item->product->price,
-                    'stock_limit' => $item->stock_limit,
-                    'sold_count' => $item->sold_count,
-                    'sold_percent' => $item->stock_limit > 0 ? min(100, (int)(($item->sold_count / $item->stock_limit) * 100)) : 0,
-                    'product' => [
-                        'id' => $item->product->id,
-                        'name' => $item->product->name,
-                        'slug' => $item->product->slug,
-                        'image_url' => $item->product->image_url,
-                        'store_slug' => $item->product->tenant->slug,
-                    ]
-                ])
+            $flashSaleData = null;
+            if ($activeFlashSale && $activeFlashSale->items->isNotEmpty()) {
+                $flashSaleData = [
+                    'id' => $activeFlashSale->id,
+                    'name' => $activeFlashSale->name,
+                    'ends_at' => $activeFlashSale->ends_at->toIso8601String(),
+                    'seconds_remaining' => max(0, now()->diffInSeconds($activeFlashSale->ends_at, false)),
+                    'items' => $activeFlashSale->items->map(fn ($item) => [
+                        'id' => $item->id,
+                        'flash_price' => $item->flash_price,
+                        'original_price' => $item->product->price,
+                        'stock_limit' => $item->stock_limit,
+                        'sold_count' => $item->sold_count,
+                        'sold_percent' => $item->stock_limit > 0 ? min(100, (int) (($item->sold_count / $item->stock_limit) * 100)) : 0,
+                        'product' => [
+                            'id' => $item->product->id,
+                            'name' => $item->product->name,
+                            'slug' => $item->product->slug,
+                            'image_url' => $item->product->image_url,
+                            'store_slug' => $item->product->tenant->slug,
+                        ],
+                    ]),
+                ];
+            }
+
+            return [
+                'stores' => $stores,
+                'featuredProducts' => $featuredProducts,
+                'flashSale' => $flashSaleData,
             ];
-        }
+        });
 
         return Inertia::render('marketplace/landing', [
-            'stores' => $stores,
-            'featuredProducts' => $featuredProducts,
-            'flashSale' => $flashSaleData,
+            'stores' => $cached['stores'],
+            'featuredProducts' => $cached['featuredProducts'],
+            'flashSale' => $cached['flashSale'],
             'filters' => ['search' => $request->get('search')],
         ]);
     }

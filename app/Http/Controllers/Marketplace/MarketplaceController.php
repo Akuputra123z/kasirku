@@ -18,7 +18,7 @@ class MarketplaceController extends Controller
 {
     public function landing(Request $request)
     {
-        $cached = Cache::remember('marketplace:landing:v1', 60, function () {
+        $cached = Cache::remember('marketplace:landing:v2', 60, function (): array {
             $stores = Tenant::where('subscription_status', 'active')
                 ->whereHas('products', fn ($q) => $q->visibleOnline())
                 ->withCount(['products' => fn ($q) => $q->visibleOnline()])
@@ -89,9 +89,14 @@ class MarketplaceController extends Controller
             }
 
             return [
-                'stores' => $stores,
-                'featuredProducts' => $featuredProducts,
-                'flashSale' => $flashSaleData,
+                'stores' => $stores->values()->all(),
+                'featuredProducts' => $featuredProducts->values()->all(),
+                'flashSale' => $flashSaleData
+                    ? [
+                        ...$flashSaleData,
+                        'items' => $flashSaleData['items']->values()->all(),
+                    ]
+                    : null,
             ];
         });
 

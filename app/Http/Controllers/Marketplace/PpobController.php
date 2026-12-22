@@ -30,7 +30,7 @@ class PpobController extends Controller
     {
         $hiddenSku = $this->hiddenInternalSku();
 
-        $categories = Cache::remember('ppob:buyer:categories:v1', 300, function () use ($hiddenSku) {
+        $categories = Cache::remember('ppob:buyer:categories:v2', 300, function () use ($hiddenSku): array {
             return PpobProduct::where('is_active', true)
                 ->when($hiddenSku !== '', fn ($q) => $q->whereRaw('LOWER(buyer_sku_code) != ?', [$hiddenSku]))
                 ->select('category', DB::raw('COUNT(*) as total'))
@@ -42,7 +42,9 @@ class PpobController extends Controller
                     'slug' => strtolower(str_replace(' ', '-', $c->category)),
                     'total' => $c->total,
                     'icon' => $this->getCategoryIcon($c->category),
-                ]);
+                ])
+                ->values()
+                ->all();
         });
 
         return Inertia::render('marketplace/ppob/index', [

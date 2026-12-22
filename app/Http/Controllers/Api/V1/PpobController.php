@@ -87,7 +87,8 @@ class PpobController extends Controller
             ], 502);
         }
 
-        Cache::forget('ppob:catalog:v1');
+        Cache::forget('ppob:catalog:v2');
+        Cache::forget('ppob:buyer:categories:v2');
 
         return response()->json([
             'message' => 'Berhasil menyinkronkan '.$result['synced'].' produk PPOB.',
@@ -105,8 +106,8 @@ class PpobController extends Controller
         $brand = trim((string) $request->query('brand', ''));
         $search = trim((string) $request->query('search', ''));
 
-        // Cache active PPOB catalog for 5 minutes to protect DB under high concurrency.
-        $catalog = Cache::remember('ppob:catalog:v1', 300, function () {
+        // Cache active PPOB catalog as plain arrays for 5 minutes (safe with file cache allowed_classes=false).
+        $rawCatalog = Cache::remember('ppob:catalog:v2', 300, function (): array {
             return PpobProduct::active()
                 ->orderBy('seller_price')
                 ->get([
@@ -118,24 +119,28 @@ class PpobController extends Controller
                     'type',
                     'seller_price',
                     'description',
-                ]);
+                ])
+                ->toArray();
         });
 
+        $catalog = collect($rawCatalog);
+
         // Hide internal paid-inquiry helper SKUs (like apicek) from retail customer list.
-        $retailCatalog = $catalog->filter(function (PpobProduct $p) {
-            $sku = strtolower($p->buyer_sku_code);
-            $name = strtolower($p->product_name);
+        $retailCatalog = $catalog->filter(function (array $p) {
+            $sku = strtolower((string) ($p['buyer_sku_code'] ?? ''));
+            $name = strtolower((string) ($p['product_name'] ?? ''));
 
             return ! str_contains($sku, 'apicek')
                 && ! str_contains($sku, 'cekpln')
                 && ! str_contains($name, 'cek id pln')
-                && ! str_contains($name, 'cek nama pln');
+                && ! str_contains($name, 'cek nama pln')
+                && ! str_contains($name, 'cek nama token pln');
         });
 
         $categories = $retailCatalog->pluck('category')->filter()->unique()->sort()->values();
 
         $filteredByCat = ($category !== '' && strtolower($category) !== 'semua')
-            ? $retailCatalog->filter(fn (PpobProduct $p) => strtolower($p->category) === strtolower($category))
+            ? $retailCatalog->filter(fn (array $p) => strtolower((string) ($p['category'] ?? '')) === strtolower($category))
             : $retailCatalog;
 
         $brands = $filteredByCat->pluck('brand')->filter()->unique()->sort()->values();
@@ -143,7 +148,7 @@ class PpobController extends Controller
         $filtered = $filteredByCat
             ->when(
                 $brand !== '' && strtolower($brand) !== 'semua',
-                fn ($col) => $col->filter(fn (PpobProduct $p) => strtolower($p->brand) === strtolower($brand))
+                fn ($col) => $col->filter(fn (array $p) => strtolower((string) ($p['brand'] ?? '')) === strtolower($brand))
             )
             ->when(
                 $search !== '',
@@ -151,29 +156,30 @@ class PpobController extends Controller
                     $needle = mb_strtolower($search);
 
                     return $col->filter(
-                        fn (PpobProduct $p) => str_contains(mb_strtolower($p->product_name), $needle)
-                            || str_contains(mb_strtolower($p->brand), $needle)
-                            || str_contains(mb_strtolower($p->buyer_sku_code), $needle)
+                        fn (array $p) => str_contains(mb_strtolower((string) ($p['product_name'] ?? '')), $needle)
+                            || str_contains(mb_strtolower((string) ($p['brand'] ?? '')), $needle)
+                            || str_contains(mb_strtolower((string) ($p['buyer_sku_code'] ?? '')), $needle)
                     );
                 }
             )
             ->take(250)
-            ->map(function (PpobProduct $p) use ($platformMargin, $storeMarkup) {
-                $storeCost = (float) ($p->seller_price + $platformMargin);
+            ->map(function (array $p) use ($platformMargin, $storeMarkup) {
+                $sellerPrice = (float) ($p['seller_price'] ?? 0);
+                $storeCost = (float) ($sellerPrice + $platformMargin);
                 $sellingPrice = (float) ($storeCost + $storeMarkup);
 
                 return [
-                    'id' => $p->id,
-                    'buyer_sku_code' => $p->buyer_sku_code,
-                    'product_name' => $p->product_name,
-                    'category' => $p->category,
-                    'brand' => $p->brand,
-                    'type' => $p->type,
+                    'id' => $p['id'],
+                    'buyer_sku_code' => $p['buyer_sku_code'],
+                    'product_name' => $p['product_name'],
+                    'category' => $p['category'],
+                    'brand' => $p['brand'],
+                    'type' => $p['type'],
                     // Store sees store_cost (includes platform margin) as their modal price.
                     'seller_price' => $storeCost,
                     'selling_price' => $sellingPrice,
                     'markup' => (float) $storeMarkup,
-                    'description' => $p->description ?? '',
+                    'description' => $p['description'] ?? '',
                 ];
             })
             ->values();

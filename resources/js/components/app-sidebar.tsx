@@ -14,6 +14,7 @@ import {
     MessageSquare,
     Package,
     Shield,
+    Smartphone,
     Star,
     ShoppingCart,
     Store,
@@ -146,6 +147,12 @@ export function AppSidebar() {
             icon: Clock,
             group: 'Transactions',
             permission: 'manage-shifts',
+        },
+        {
+            title: 'Pulsa & PPOB',
+            href: '/store-ppob',
+            icon: Smartphone,
+            group: 'Transactions',
         },
         {
             title: 'Laporan',

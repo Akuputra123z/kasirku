@@ -535,6 +535,10 @@ class PpobController extends Controller
 
     private function isManager(int $userId, int $tenantId): bool
     {
+        if (request()->user()?->hasRole('super-admin')) {
+            return true;
+        }
+
         return TenantUser::where('user_id', $userId)
             ->where('tenant_id', $tenantId)
             ->whereIn('role', ['owner', 'admin'])

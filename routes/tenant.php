@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\PpobController as ApiPpobController;
 use App\Http\Controllers\Api\V1\SyncStateController;
 use App\Http\Controllers\Auth\EmailVerificationOtpController;
 use App\Http\Controllers\BillingController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Tenant\ChatController as TenantChatController;
 use App\Http\Controllers\Tenant\MarketplaceCategoryController as TenantMarketplaceCategoryController;
 use App\Http\Controllers\Tenant\NotificationController as TenantNotificationController;
 use App\Http\Controllers\Tenant\OrderController;
+use App\Http\Controllers\Tenant\PpobPageController;
 use App\Http\Controllers\Tenant\ReviewController as TenantReviewController;
 use App\Http\Controllers\Tenant\FlashSaleController as TenantFlashSaleController;
 use App\Http\Controllers\TransactionController;
@@ -156,6 +158,22 @@ Route::middleware(['web', 'tenant.from-user'])->group(function () {
             Route::get('conversations/{conversation}', [TenantChatController::class, 'show'])->name('tenant.chat.show');
             Route::post('conversations/{conversation}/messages', [TenantChatController::class, 'sendMessage'])->name('tenant.chat.send');
             Route::get('conversations/{conversation}/poll', [TenantChatController::class, 'poll'])->name('tenant.chat.poll');
+        });
+
+        // ─── Pulsa & PPOB (Store Wallet) ─────────────────────────────────
+        Route::prefix('store-ppob')->name('tenant.ppob.')->group(function () {
+            Route::get('/', [PpobPageController::class, 'index'])->name('index');
+            Route::get('/settings', [ApiPpobController::class, 'settings'])->name('settings');
+            Route::put('/settings', [ApiPpobController::class, 'updateSettings'])->name('settings.update');
+            Route::post('/sync', [ApiPpobController::class, 'sync'])->middleware('throttle:3,2')->name('sync');
+            Route::get('/products', [ApiPpobController::class, 'products'])->name('products');
+            Route::post('/inquiry-pln', [ApiPpobController::class, 'inquiryPln'])->middleware('throttle:30,1')->name('inquiry-pln');
+            Route::post('/purchase', [ApiPpobController::class, 'purchase'])->middleware('throttle:20,1')->name('purchase');
+            Route::get('/transactions', [ApiPpobController::class, 'transactions'])->name('transactions');
+            Route::post('/transactions/{order}/refresh', [ApiPpobController::class, 'refreshTransaction'])->middleware('throttle:30,1')->name('transactions.refresh');
+            Route::get('/wallet/ledgers', [ApiPpobController::class, 'walletLedgers'])->name('wallet.ledgers');
+            Route::post('/wallet/topup', [ApiPpobController::class, 'createTopUp'])->middleware('throttle:10,5')->name('wallet.topup');
+            Route::post('/wallet/topup/{ledger}/sync', [ApiPpobController::class, 'syncTopUp'])->middleware('throttle:20,1')->name('wallet.topup.sync');
         });
 
         // ─── Billing ─────────────────────────────────────────────────────

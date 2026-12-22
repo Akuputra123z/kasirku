@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\FlashSaleController;
 use App\Http\Controllers\Admin\LoginController;
 use App\Http\Controllers\Admin\MarketplaceCategoryController;
+use App\Http\Controllers\Admin\PpobFinanceController;
 use App\Http\Controllers\Admin\TenantController;
 use App\Http\Controllers\Marketplace\AuthController;
 use App\Http\Controllers\Marketplace\CartController;
@@ -155,6 +156,9 @@ Route::name('admin.')->group(function () {
         'permission:manage-tenants',
     ])->group(function () {
         Route::get('admin/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('admin/ppob-finance', [PpobFinanceController::class, 'index'])->name('ppob-finance.index');
+        Route::get('admin/ppob-finance/export', [PpobFinanceController::class, 'export'])->name('ppob-finance.export');
+        Route::post('admin/ppob-finance/orders/{order}/mark-refunded', [PpobFinanceController::class, 'markRefunded'])->name('ppob-finance.mark-refunded');
         Route::post('admin/subscription/toggle', [TenantController::class, 'toggleSubscription'])->name('subscription.toggle');
         Route::get('admin/tenants', [TenantController::class, 'index'])->name('tenants');
         Route::post('admin/tenants/bulk-action', [TenantController::class, 'bulkAction'])->name('tenants.bulk-action');

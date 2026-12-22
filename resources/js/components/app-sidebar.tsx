@@ -23,6 +23,7 @@ import {
     Truck,
     UserRound,
     Users,
+    Wallet,
     Zap,
 } from 'lucide-react';
 import { route } from 'ziggy-js';
@@ -243,6 +244,12 @@ export function AppSidebar() {
             title: 'Dashboard',
             href: admin.dashboard().url,
             icon: BarChart3,
+            group: 'Admin',
+        },
+        {
+            title: 'Keuangan PPOB',
+            href: '/admin/ppob-finance',
+            icon: Wallet,
             group: 'Admin',
         },
         {

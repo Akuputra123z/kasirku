@@ -30,7 +30,7 @@ export default function PaymentSelection({ order, paymentMethods }: {
     order: { id: number; order_number: string; total: number; payment_status: string };
     paymentMethods: { id: string; name: string; description: string; icon: string }[];
 }) {
-    const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
+    const [selectedMethod, setSelectedMethod] = useState<string | null>('qris');
     const [processing, setProcessing] = useState(false);
 
     const handlePay = () => {
@@ -38,7 +38,7 @@ export default function PaymentSelection({ order, paymentMethods }: {
 
         setProcessing(true);
         router.post(
-            route('marketplace.orders.pay', { order: order.id }),
+            `/customer/orders/${order.id}/pay`,
             { payment_method: selectedMethod },
             {
                 onFinish: () => setProcessing(false),
@@ -61,7 +61,7 @@ export default function PaymentSelection({ order, paymentMethods }: {
 
                 <div className="mx-auto max-w-2xl px-4 py-8">
                     <Link
-                        href={route('marketplace.orders.show', { order: order.id })}
+                        href={`/customer/orders/${order.id}`}
                         className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-[#4648d4]"
                     >
                         <ChevronLeft className="size-4" /> Kembali

@@ -85,29 +85,16 @@ it('blocks internal apicek SKU, enforces anti-spam limit, and records platform m
 
     expect(Order::count())->toBe(0);
 
-    // 2. Valid buyer order uses anti-rugi pricing (102.400) & records platform_margin >= 1500
-    $mockMidtrans = Mockery::mock(MidtransService::class);
-    $mockMidtrans->shouldReceive('chargeQris')->once()->andReturn([
-        'status_code' => '201',
-        'transaction_id' => 'mid-b2c-1',
-        'transaction_status' => 'pending',
-        'payment_type' => 'qris',
-        'gross_amount' => '102400.00',
-        'actions' => [
-            ['name' => 'generate-qr-code', 'url' => 'https://api.midtrans.com/qr/test'],
-        ],
-    ]);
-    $this->app->instance(MidtransService::class, $mockMidtrans);
-
-    $this->actingAs($buyer)
+    // 2. Valid buyer order uses anti-rugi pricing (102.400) & redirects to payment selection
+    $response = $this->actingAs($buyer)
         ->post('/ppob/order', [
             'buyer_sku_code' => 'pln100',
             'customer_no' => '32121533296',
             'customer_name' => 'DARWATI.D',
-        ])
-        ->assertRedirect();
+        ]);
 
     $order = Order::first();
+    $response->assertRedirect(route('marketplace.orders.payment', $order));
     expect($order)->not->toBeNull()
         ->and((float) $order->total)->toBe(102400.0)
         ->and((float) $order->ppob_platform_margin)->toBeGreaterThanOrEqual(1500.0);

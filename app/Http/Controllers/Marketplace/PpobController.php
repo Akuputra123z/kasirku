@@ -277,36 +277,8 @@ class PpobController extends Controller
             return back()->with('error', 'Gagal membuat pesanan: '.$e->getMessage());
         }
 
-        $response = $midtrans->chargeQris($order, $order->order_number);
-
-        if ($response && in_array($response['status_code'] ?? '', ['201', '200'])) {
-            $transactionId = $response['transaction_id'] ?? null;
-            $qrUrl = null;
-
-            if (isset($response['actions'])) {
-                foreach ($response['actions'] as $action) {
-                    if ($action['name'] === 'generate-qr-code') {
-                        $qrUrl = $action['url'];
-                        break;
-                    }
-                }
-            }
-
-            $order->update([
-                'midtrans_order_id' => $order->order_number,
-                'midtrans_transaction_id' => $transactionId,
-            ]);
-
-            app(\App\Services\OrderPaymentSyncService::class)->applyStatusResponse($order, $response);
-
-            session()->flash('qris_qr_url', $qrUrl);
-            session()->flash('qris_transaction_id', $transactionId);
-
-            return redirect()->route('marketplace.orders.show', $order);
-        }
-
-        return redirect()->route('marketplace.orders.show', $order)
-            ->with('success', 'Pesanan PPOB berhasil dibuat. Silakan lakukan pembayaran.');
+        return redirect()->route('marketplace.orders.payment', $order)
+            ->with('success', 'Pesanan PPOB berhasil dibuat. Silakan pilih metode pembayaran.');
     }
 
     public function orders()

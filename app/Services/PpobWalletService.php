@@ -180,15 +180,15 @@ class PpobWalletService
             ? $this->midtrans->chargeSubscriptionQris(
                 orderId: $orderId,
                 amount: (int) round($amount),
-                customerDetails: $customerDetails,
-                itemDetails: $itemDetails,
+                customerName: $tenant->name,
+                customerEmail: $user->email,
             )
             : $this->midtrans->chargeSubscriptionBankTransfer(
                 orderId: $orderId,
                 amount: (int) round($amount),
+                customerName: $tenant->name,
+                customerEmail: $user->email,
                 bank: $bank,
-                customerDetails: $customerDetails,
-                itemDetails: $itemDetails,
             );
 
         $coreSuccess = is_array($response)

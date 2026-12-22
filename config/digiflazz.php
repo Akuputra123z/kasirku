@@ -14,6 +14,8 @@ return [
     'pln_inquiry_sku' => env('DIGIFLAZZ_PLN_INQUIRY_SKU'),
     'platform_margin_free' => (int) env('DIGIFLAZZ_PLATFORM_MARGIN_FREE', 400),
     'platform_margin_pro' => (int) env('DIGIFLAZZ_PLATFORM_MARGIN_PRO', 200),
+    'buyer_service_fee' => (int) env('DIGIFLAZZ_BUYER_SERVICE_FEE', 1500),
+    'buyer_qris_mdr_percent' => (float) env('DIGIFLAZZ_BUYER_QRIS_MDR_PERCENT', 0.7),
 
     'markup' => [
         'Pulsa' => ['type' => 'percentage', 'value' => 2],

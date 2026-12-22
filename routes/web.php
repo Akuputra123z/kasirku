@@ -115,8 +115,8 @@ Route::middleware('marketplace.context')->group(function () {
 
         Route::get('/ppob', [PpobController::class, 'index'])->name('marketplace.ppob');
         Route::get('/ppob/{category}', [PpobController::class, 'products'])->name('marketplace.ppob.products');
-        Route::post('/ppob/inquiry', [PpobController::class, 'inquiry'])->name('marketplace.ppob.inquiry');
-        Route::post('/ppob/order', [PpobController::class, 'order'])->name('marketplace.ppob.order');
+        Route::post('/ppob/inquiry', [PpobController::class, 'inquiry'])->middleware('throttle:20,1')->name('marketplace.ppob.inquiry');
+        Route::post('/ppob/order', [PpobController::class, 'order'])->middleware('throttle:10,5')->name('marketplace.ppob.order');
         Route::get('/ppob/orders/history', [PpobController::class, 'orders'])->name('marketplace.ppob.orders');
 
         Route::get('/customer/conversations', [CustomerChatController::class, 'index'])->name('marketplace.chat.index');

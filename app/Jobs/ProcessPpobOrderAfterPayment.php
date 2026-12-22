@@ -113,12 +113,29 @@ class ProcessPpobOrderAfterPayment implements ShouldQueue
             default => 'failed',
         };
 
-        $order->update([
+        $updates = [
             'digiflazz_status' => $digiflazzStatus,
-            'digiflazz_message' => $message,
+            'digiflazz_message' => $digiflazzStatus === 'failed'
+                ? trim($message.' (Dana aman dan masuk antrian refund).')
+                : $message,
             'digiflazz_sn' => $sn,
             'status' => $digiflazzStatus === 'success' ? 'completed' : ($digiflazzStatus === 'pending' ? 'processing' : 'cancelled'),
-        ]);
+        ];
+
+        // Jika pembayaran QRIS/VA pembeli sudah lunas namun Digiflazz gagal,
+        // tandai payment_status = refund_pending agar dana pembeli mudah diaudit & dikembalikan.
+        if ($digiflazzStatus === 'failed' && $order->payment_status === 'paid') {
+            $updates['payment_status'] = 'refund_pending';
+            Log::alert('PPOB B2C paid order failed at Digiflazz — marked refund_pending', [
+                'order' => $order->order_number,
+                'user_id' => $order->user_id,
+                'total' => $order->total,
+                'ref_id' => $refId,
+                'digiflazz_message' => $message,
+            ]);
+        }
+
+        $order->update($updates);
 
         Log::info('PPOB order processed', [
             'order' => $order->order_number,

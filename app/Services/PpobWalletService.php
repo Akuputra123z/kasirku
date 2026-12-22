@@ -36,6 +36,34 @@ class PpobWalletService
     }
 
     /**
+     * Hitung harga jual B2C (pembeli marketplace) dengan gross-up MDR QRIS
+     * agar platform Mejakas selalu mendapat profit bersih minimal sebesar
+     * buyer_service_fee pada nominal kecil maupun besar (anti-rugi MDR).
+     *
+     * @return array{buyer_price: int, estimated_mdr: int, platform_net_margin: int, gross_markup: int}
+     */
+    public function calculateBuyerPricing(float $sellerPrice): array
+    {
+        $serviceFee = max(0, (int) config('digiflazz.buyer_service_fee', 1500));
+        $mdrPercent = max(0.0, min(10.0, (float) config('digiflazz.buyer_qris_mdr_percent', 0.7)));
+        $mdrRate = $mdrPercent / 100.0;
+
+        $rawTotal = ($sellerPrice + $serviceFee) / max(0.01, 1.0 - $mdrRate);
+        // Bulatkan ke atas ke kelipatan Rp 100 agar harga rapi dan MDR selalu tertutup.
+        $buyerPrice = (int) (ceil($rawTotal / 100) * 100);
+        $estimatedMdr = (int) round($buyerPrice * $mdrRate);
+        $grossMarkup = max(0, $buyerPrice - (int) round($sellerPrice));
+        $platformNetMargin = max(0, $grossMarkup - $estimatedMdr);
+
+        return [
+            'buyer_price' => $buyerPrice,
+            'estimated_mdr' => $estimatedMdr,
+            'platform_net_margin' => $platformNetMargin,
+            'gross_markup' => $grossMarkup,
+        ];
+    }
+
+    /**
      * Atomically deduct store PPOB balance with row-level lock & idempotency.
      *
      * @throws RuntimeException when balance is insufficient

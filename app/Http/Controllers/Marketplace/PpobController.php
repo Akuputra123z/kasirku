@@ -2,37 +2,48 @@
 
 namespace App\Http\Controllers\Marketplace;
 
-use App\Events\NewNotification;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\PpobProduct;
 use App\Models\Tenant;
-use App\Models\TenantUser;
-use App\Models\User;
-use App\Notifications\NewOrder;
 use App\Services\DigiflazzService;
 use App\Services\MidtransService;
+use App\Services\PpobWalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Inertia\Inertia;
 
 class PpobController extends Controller
 {
+    public function __construct(
+        private PpobWalletService $wallet,
+    ) {}
+
+    private function hiddenInternalSku(): string
+    {
+        return strtolower(trim((string) config('digiflazz.pln_inquiry_sku', '')));
+    }
+
     public function index()
     {
-        $categories = PpobProduct::where('is_active', true)
-            ->select('category', DB::raw('COUNT(*) as total'))
-            ->groupBy('category')
-            ->orderBy('category')
-            ->get()
-            ->map(fn ($c) => [
-                'name' => $c->category,
-                'slug' => strtolower(str_replace(' ', '-', $c->category)),
-                'total' => $c->total,
-                'icon' => $this->getCategoryIcon($c->category),
-            ]);
+        $hiddenSku = $this->hiddenInternalSku();
+
+        $categories = Cache::remember('ppob:buyer:categories:v1', 300, function () use ($hiddenSku) {
+            return PpobProduct::where('is_active', true)
+                ->when($hiddenSku !== '', fn ($q) => $q->whereRaw('LOWER(buyer_sku_code) != ?', [$hiddenSku]))
+                ->select('category', DB::raw('COUNT(*) as total'))
+                ->groupBy('category')
+                ->orderBy('category')
+                ->get()
+                ->map(fn ($c) => [
+                    'name' => $c->category,
+                    'slug' => strtolower(str_replace(' ', '-', $c->category)),
+                    'total' => $c->total,
+                    'icon' => $this->getCategoryIcon($c->category),
+                ]);
+        });
 
         return Inertia::render('marketplace/ppob/index', [
             'categories' => $categories,
@@ -43,32 +54,39 @@ class PpobController extends Controller
     {
         $categoryName = str_replace('-', ' ', $category);
         $categoryName = ucwords($categoryName);
+        $hiddenSku = $this->hiddenInternalSku();
 
         $brand = $request->get('brand');
         $search = $request->get('search');
 
         $products = PpobProduct::active()
+            ->when($hiddenSku !== '', fn ($q) => $q->whereRaw('LOWER(buyer_sku_code) != ?', [$hiddenSku]))
             ->byCategory($categoryName)
             ->when($brand, fn ($q, $b) => $q->byBrand($b))
             ->when($search, fn ($q, $s) => $q->where('product_name', 'like', "%{$s}%"))
             ->orderBy('brand')
-            ->orderBy('buyer_price')
+            ->orderBy('seller_price')
             ->paginate(24)
             ->withQueryString()
-            ->through(fn ($p) => [
-                'buyer_sku_code' => $p->buyer_sku_code,
-                'product_name' => $p->product_name,
-                'category' => $p->category,
-                'brand' => $p->brand,
-                'seller_price' => $p->seller_price,
-                'buyer_price' => $p->buyer_price,
-                'type' => $p->type,
-                'unlimited_stock' => $p->unlimited_stock,
-                'stock' => $p->stock,
-                'description' => $p->description,
-            ]);
+            ->through(function ($p) {
+                $pricing = $this->wallet->calculateBuyerPricing((float) $p->seller_price);
+
+                return [
+                    'buyer_sku_code' => $p->buyer_sku_code,
+                    'product_name' => $p->product_name,
+                    'category' => $p->category,
+                    'brand' => $p->brand,
+                    'seller_price' => $p->seller_price,
+                    'buyer_price' => $pricing['buyer_price'],
+                    'type' => $p->type,
+                    'unlimited_stock' => $p->unlimited_stock,
+                    'stock' => $p->stock,
+                    'description' => $p->description,
+                ];
+            });
 
         $brands = PpobProduct::active()
+            ->when($hiddenSku !== '', fn ($q) => $q->whereRaw('LOWER(buyer_sku_code) != ?', [$hiddenSku]))
             ->byCategory($categoryName)
             ->select('brand')
             ->distinct()
@@ -76,6 +94,7 @@ class PpobController extends Controller
             ->pluck('brand');
 
         $activeCategory = PpobProduct::active()
+            ->when($hiddenSku !== '', fn ($q) => $q->whereRaw('LOWER(buyer_sku_code) != ?', [$hiddenSku]))
             ->select('category')
             ->distinct()
             ->orderBy('category')
@@ -114,7 +133,8 @@ class PpobController extends Controller
             return response()->json(['message' => 'Nomor pelanggan minimal 6 digit'], 422);
         }
 
-        $isSupported = in_array(strtolower($validated['category']), ['pln', 'bpjs', 'pdam', 'telkom', 'pbb', 'gas']);
+        $categoryLower = strtolower($validated['category']);
+        $isSupported = in_array($categoryLower, ['pln', 'bpjs', 'pdam', 'telkom', 'pbb', 'gas']);
 
         if (! $isSupported) {
             return response()->json([
@@ -125,7 +145,9 @@ class PpobController extends Controller
             ]);
         }
 
-        $result = $digiflazz->inquiry($customerNo, $validated['category']);
+        $result = $categoryLower === 'pln'
+            ? $digiflazz->inquiryPln($customerNo)
+            : $digiflazz->inquiry($customerNo, $validated['category']);
 
         if (! $result) {
             return response()->json([
@@ -175,7 +197,23 @@ class PpobController extends Controller
             'customer_name' => ['nullable', 'string', 'max:100'],
         ]);
 
+        $hiddenSku = $this->hiddenInternalSku();
+        if ($hiddenSku !== '' && strtolower($validated['buyer_sku_code']) === $hiddenSku) {
+            return back()->with('error', 'Produk tidak tersedia untuk pembelian.');
+        }
+
         $product = PpobProduct::active()->where('buyer_sku_code', $validated['buyer_sku_code'])->firstOrFail();
+
+        // Anti-spam: cegah pembuatan banyak tagihan QRIS belum dibayar oleh user yang sama.
+        $pendingCount = Order::ppob()
+            ->where('user_id', Auth::id())
+            ->whereIn('payment_status', ['unpaid', 'pending'])
+            ->where('created_at', '>=', now()->subMinutes(30))
+            ->count();
+
+        if ($pendingCount >= 3) {
+            return back()->with('error', 'Anda masih memiliki 3 pesanan PPOB yang belum dibayar. Selesaikan atau batalkan pesanan sebelumnya terlebih dahulu.');
+        }
 
         $customerNo = preg_replace('/[^0-9]/', '', $validated['customer_no']);
         $customerName = $validated['customer_name'] ?? null;
@@ -193,8 +231,12 @@ class PpobController extends Controller
         $tenant = $this->getAssignedTenant();
 
         if (! $tenant) {
-            return back()->with('error', 'Tidak ada toko yang tersedia untuk PPOB');
+            return back()->with('error', 'Layanan PPOB belum aktif. Hubungi admin Mejakas.');
         }
+
+        // Hitung harga pembeli anti-rugi MDR QRIS (profit 100% tercatat sebagai platform_margin).
+        $pricing = $this->wallet->calculateBuyerPricing((float) $product->seller_price);
+        $buyerTotal = $pricing['buyer_price'];
 
         DB::beginTransaction();
         try {
@@ -206,9 +248,9 @@ class PpobController extends Controller
                 'user_id' => Auth::id(),
                 'tenant_id' => $tenant->id,
                 'status' => 'pending',
-                'subtotal' => $product->buyer_price,
+                'subtotal' => $buyerTotal,
                 'shipping_cost' => 0,
-                'total' => $product->buyer_price,
+                'total' => $buyerTotal,
                 'payment_status' => 'unpaid',
                 'shipping_address' => 'PPOB - Digital Product',
                 'recipient_name' => Auth::user()->name,
@@ -219,14 +261,15 @@ class PpobController extends Controller
                 'ppob_brand' => $product->brand,
                 'ppob_buyer_sku_code' => $product->buyer_sku_code,
                 'ppob_seller_price' => $product->seller_price,
-                'ppob_markup' => $product->buyer_price - $product->seller_price,
+                'ppob_markup' => $pricing['gross_markup'],
+                'ppob_platform_margin' => $pricing['platform_net_margin'],
             ]);
 
             $order->items()->create([
                 'product_name' => $product->product_name,
                 'quantity' => 1,
-                'price' => $product->buyer_price,
-                'subtotal' => $product->buyer_price,
+                'price' => $buyerTotal,
+                'subtotal' => $buyerTotal,
             ]);
 
             DB::commit();
@@ -234,34 +277,6 @@ class PpobController extends Controller
             DB::rollBack();
 
             return back()->with('error', 'Gagal membuat pesanan: '.$e->getMessage());
-        }
-
-        $staffUserIds = TenantUser::where('tenant_id', $tenant->id)
-            ->where('is_active', true)
-            ->pluck('user_id');
-        $staffUsers = User::whereIn('id', $staffUserIds)->get();
-        Notification::send($staffUsers, new NewOrder($order, 'created'));
-        foreach ($staffUsers as $staff) {
-            try {
-                NewNotification::dispatch(
-                    $staff->id,
-                    [
-                        'id' => (string) $staff->notifications()->latest()->first()?->id,
-                        'type' => 'NewOrder',
-                        'data' => [
-                            'order_number' => $order->order_number,
-                            'total' => $order->total,
-                            'customer_name' => Auth::user()->name,
-                            'event' => 'created',
-                            'message' => "Pesanan PPOB baru: {$order->order_number}",
-                        ],
-                        'created_at' => 'Baru saja',
-                    ],
-                    $staff->unreadNotifications()->count(),
-                );
-            } catch (\Throwable $e) {
-                // Broadcast gagal (Reverb tidak jalan), tidak perlu gagalkan request
-            }
         }
 
         $response = $midtrans->chargeQris($order, $order->order_number);
@@ -328,10 +343,8 @@ class PpobController extends Controller
 
     protected function getAssignedTenant(): ?Tenant
     {
-        return Tenant::where('subscription_status', 'active')
-            ->whereHas('products')
-            ->latest()
-            ->first();
+        return Tenant::where('status', 'active')->oldest('id')->first()
+            ?? Tenant::oldest('id')->first();
     }
 
     protected function getCategoryIcon(string $category): string

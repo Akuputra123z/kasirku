@@ -145,9 +145,7 @@ class PpobController extends Controller
             ]);
         }
 
-        $result = $categoryLower === 'pln'
-            ? $digiflazz->inquiryPln($customerNo)
-            : $digiflazz->inquiry($customerNo, $validated['category']);
+        $result = $digiflazz->inquiry($customerNo, $validated['category']);
 
         if (! $result) {
             return response()->json([

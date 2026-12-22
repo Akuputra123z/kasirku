@@ -64,7 +64,7 @@ it('renders Admin PPOB Finance reconciliation page, exports CSV, and marks pendi
         'digiflazz_message' => 'Provider gagal',
     ]);
 
-    Cache::put('admin:digiflazz:balance:v1', 500000.0, 120);
+    Cache::put('admin:digiflazz:balance:v2', 500000.0, 120);
 
     $this->actingAs($admin)
         ->get('/admin/ppob-finance')

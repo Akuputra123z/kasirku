@@ -31,16 +31,18 @@ class PpobFinanceController extends Controller
         $periodEnd = $periodStart->copy()->endOfMonth();
 
         if ($request->boolean('refresh_balance')) {
-            Cache::forget('admin:digiflazz:balance:v1');
+            Cache::forget('admin:digiflazz:balance:v2');
         }
 
         // Cache live Digiflazz balance for 2 minutes to avoid rate-limiting on dashboard refreshes.
-        $digiflazzBalance = Cache::remember('admin:digiflazz:balance:v1', 120, function (): ?float {
+        $digiflazzBalance = Cache::remember('admin:digiflazz:balance:v2', 120, function (): ?float {
             try {
                 $svc = new DigiflazzService;
                 $bal = $svc->checkBalance();
 
-                return $bal !== null ? (float) $bal : null;
+                return is_array($bal) && isset($bal['deposit'])
+                    ? (float) $bal['deposit']
+                    : null;
             } catch (\Throwable $e) {
                 Log::warning('Admin PPOB Finance: failed to check Digiflazz balance', [
                     'error' => $e->getMessage(),

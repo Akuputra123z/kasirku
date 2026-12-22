@@ -221,8 +221,8 @@ class OrderController extends Controller
                 return redirect()->route('marketplace.orders.show', $order);
             }
 
-            return redirect()->route('marketplace.orders.show', $order)
-                ->with('error', 'Gagal membuat pembayaran QRIS. Silakan coba lagi.');
+            // Fallback otomatis ke Midtrans Snap jika channel Core API QRIS belum aktif (status_code 402)
+            return $this->fallbackToSnap($order, $midtrans, 'Gagal membuat pembayaran QRIS. Silakan coba lagi.');
         }
 
         $bankMap = [
@@ -262,8 +262,36 @@ class OrderController extends Controller
             return redirect()->route('marketplace.orders.show', $order);
         }
 
+        // Fallback otomatis ke Midtrans Snap jika channel Core API VA belum aktif (status_code 402)
+        return $this->fallbackToSnap($order, $midtrans, 'Gagal membuat pembayaran. Silakan coba lagi.');
+    }
+
+    private function fallbackToSnap(Order $order, MidtransService $midtrans, string $errorMessage)
+    {
+        $snapOrderId = $order->order_number.'-S-'.now()->format('His');
+        $user = Auth::user();
+        $snap = $midtrans->createSnapTransaction(
+            order: $order,
+            customerDetails: [
+                'first_name' => mb_substr($order->recipient_name ?: ($user?->name ?? 'Pelanggan'), 0, 20),
+                'email' => $user?->email ?? ($order->order_number.'@mejakas.com'),
+                'phone' => preg_replace('/[^\d+]/', '', (string) ($user?->phone ?: $order->customer_phone ?: '08123456789')),
+            ],
+            finishRedirectUrl: route('marketplace.orders.show', $order),
+            snapOrderId: $snapOrderId,
+        );
+
+        if ($snap && ! empty($snap['redirect_url'])) {
+            $order->update([
+                'midtrans_order_id' => $snapOrderId,
+                'midtrans_redirect_url' => $snap['redirect_url'],
+            ]);
+
+            return Inertia::location($snap['redirect_url']);
+        }
+
         return redirect()->route('marketplace.orders.show', $order)
-            ->with('error', 'Gagal membuat pembayaran. Silakan coba lagi.');
+            ->with('error', $errorMessage);
     }
 
     public function cancel(Order $order, MidtransService $midtrans)

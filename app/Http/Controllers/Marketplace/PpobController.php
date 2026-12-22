@@ -341,7 +341,7 @@ class PpobController extends Controller
 
     protected function getAssignedTenant(): ?Tenant
     {
-        return Tenant::where('status', 'active')->oldest('id')->first()
+        return Tenant::where('subscription_status', 'active')->oldest('id')->first()
             ?? Tenant::oldest('id')->first();
     }
 

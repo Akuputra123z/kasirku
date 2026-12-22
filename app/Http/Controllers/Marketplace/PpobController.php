@@ -110,7 +110,7 @@ class PpobController extends Controller
             'activeCategory' => [
                 'name' => $categoryName,
                 'slug' => $category,
-                'is_phone_category' => in_array(strtolower($categoryName), ['pulsa', 'data', 'e-money', 'games']),
+                'is_phone_category' => in_array(strtolower($categoryName), ['pulsa', 'data', 'e-money']),
             ],
             'categories' => $activeCategory,
             'filters' => [
@@ -218,7 +218,7 @@ class PpobController extends Controller
         $customerNo = preg_replace('/[^0-9]/', '', $validated['customer_no']);
         $customerName = $validated['customer_name'] ?? null;
 
-        $isPhoneCategory = in_array(strtolower($product->category), ['pulsa', 'data', 'e-money', 'games']);
+        $isPhoneCategory = in_array(strtolower($product->category), ['pulsa', 'data', 'e-money']);
 
         if ($isPhoneCategory && ! preg_match('/^08[0-9]{6,11}$/', $customerNo)) {
             return back()->with('error', 'Nomor HP harus diawali 08 dan minimal 8 digit');

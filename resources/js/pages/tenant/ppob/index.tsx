@@ -1092,7 +1092,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                         <TableHead>Nomor Tujuan</TableHead>
                                         <TableHead>Harga Jual</TableHead>
                                         <TableHead>Status</TableHead>
-                                        <TableHead>SN / Token</TableHead>
+                                        <TableHead>Token / Voucher / SN</TableHead>
                                         <TableHead className="text-right">Aksi</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -1591,7 +1591,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                             {receiptOrder.digiflazz_sn && (
                                 <div className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
                                     <div className="text-xs font-medium text-emerald-800 dark:text-emerald-200">
-                                        Serial Number / Token PLN
+                                        Kode Token / Voucher / Serial Number
                                     </div>
                                     <div className="flex items-center justify-between gap-2">
                                         <code className="break-all font-mono text-sm font-bold text-emerald-950 dark:text-emerald-100">

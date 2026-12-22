@@ -777,7 +777,7 @@ export default function CustomerDashboard() {
                                                                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
                                                                     <div className="min-w-0">
                                                                         <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                                                                            Kode Token / SN Tersimpan
+                                                                            Kode Token / Voucher / SN Tersimpan
                                                                         </p>
                                                                         <p className="break-all font-mono text-xs font-bold text-emerald-950">
                                                                             {order.digiflazz_sn}
@@ -790,7 +790,7 @@ export default function CustomerDashboard() {
                                                                         }}
                                                                         className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
                                                                     >
-                                                                        Salin Token
+                                                                        Salin Kode
                                                                     </button>
                                                                 </div>
                                                             )}

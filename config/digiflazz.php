@@ -11,6 +11,7 @@ return [
     ],
 
     'base_url' => env('DIGIFLAZZ_BASE_URL', 'https://api.digiflazz.com'),
+    'pln_inquiry_sku' => env('DIGIFLAZZ_PLN_INQUIRY_SKU'),
 
     'markup' => [
         'Pulsa' => ['type' => 'percentage', 'value' => 2],

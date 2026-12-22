@@ -111,6 +111,7 @@ class _PpobScreenState extends State<PpobScreen> {
   bool _isDevelopment = true;
   String _username = '';
   int _markupAmount = 1500;
+  String _plnInquirySku = '';
   double? _balance;
 
   String _selectedCategory = 'Pulsa';
@@ -231,6 +232,7 @@ class _PpobScreenState extends State<PpobScreen> {
         _username = (cfg['username'] ?? '') as String;
         _isDevelopment = cfg['is_development'] != false;
         _markupAmount = (cfg['markup_amount'] as num?)?.toInt() ?? 1500;
+        _plnInquirySku = (cfg['pln_inquiry_sku'] ?? '') as String;
         _balance = (cfg['balance'] as num?)?.toDouble();
 
         _categories = mergedCats;
@@ -364,6 +366,7 @@ class _PpobScreenState extends State<PpobScreen> {
     final userCtrl = TextEditingController(text: _username);
     final keyCtrl = TextEditingController();
     final markupCtrl = TextEditingController(text: '$_markupAmount');
+    final plnSkuCtrl = TextEditingController(text: _plnInquirySku);
     bool isDev = _isDevelopment;
     bool saving = false;
 
@@ -386,6 +389,7 @@ class _PpobScreenState extends State<PpobScreen> {
                     'api_key': keyCtrl.text.trim(),
                   'is_development': isDev,
                   'markup_amount': int.tryParse(markupCtrl.text.trim()) ?? 1500,
+                  'pln_inquiry_sku': plnSkuCtrl.text.trim(),
                 },
               );
               if (ctx.mounted) Navigator.pop(ctx);
@@ -445,6 +449,14 @@ class _PpobScreenState extends State<PpobScreen> {
                       hint: '1500',
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: plnSkuCtrl,
+                    decoration: _inputDec(
+                      'SKU Cek ID PLN Berbayar (Opsional)',
+                      hint: 'Contoh: cekpln (fallback jika cek gratis gangguan)',
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -502,6 +514,7 @@ class _PpobScreenState extends State<PpobScreen> {
       userCtrl.dispose();
       keyCtrl.dispose();
       markupCtrl.dispose();
+      plnSkuCtrl.dispose();
     });
   }
 

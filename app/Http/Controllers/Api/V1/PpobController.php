@@ -47,6 +47,7 @@ class PpobController extends Controller
             'username' => $cfg['username'] ?? '',
             'is_development' => (bool) ($cfg['is_development'] ?? true),
             'markup_amount' => (int) ($cfg['markup_amount'] ?? 1500),
+            'pln_inquiry_sku' => (string) ($cfg['pln_inquiry_sku'] ?? ''),
             'can_manage' => $this->isManager($request->user()->id, $tenant->id),
             'balance' => $balance,
             'balance_error' => $balanceError,
@@ -80,6 +81,7 @@ class PpobController extends Controller
             ],
             'is_development' => ['required', 'boolean'],
             'markup_amount' => ['nullable', 'integer', 'min:0', 'max:500000'],
+            'pln_inquiry_sku' => ['nullable', 'string', 'max:50'],
         ]);
 
         $plainApiKey = trim((string) ($validated['api_key'] ?? ''));
@@ -93,6 +95,7 @@ class PpobController extends Controller
             'api_key_encrypted' => $encryptedKey,
             'is_development' => (bool) $validated['is_development'],
             'markup_amount' => (int) ($validated['markup_amount'] ?? ($existingCfg['markup_amount'] ?? 1500)),
+            'pln_inquiry_sku' => trim((string) ($validated['pln_inquiry_sku'] ?? ($existingCfg['pln_inquiry_sku'] ?? ''))),
         ];
 
         $tenant->update(['settings' => $settings]);

@@ -18,12 +18,16 @@ class DigiflazzService
 
     protected bool $isDevelopment;
 
+    protected ?string $plnInquirySku = null;
+
     public function __construct(
         ?string $username = null,
         ?string $secretKey = null,
         ?bool $isDevelopment = null,
+        ?string $plnInquirySku = null,
     ) {
         $this->isDevelopment = $isDevelopment ?? (bool) config('digiflazz.is_development');
+        $this->plnInquirySku = $plnInquirySku ?: (config('digiflazz.pln_inquiry_sku') ?: null);
 
         if ($username !== null && $secretKey !== null) {
             $this->username = $username;
@@ -55,6 +59,7 @@ class DigiflazzService
             username: (string) $cfg['username'],
             secretKey: $apiKey,
             isDevelopment: (bool) ($cfg['is_development'] ?? true),
+            plnInquirySku: ! empty($cfg['pln_inquiry_sku']) ? (string) $cfg['pln_inquiry_sku'] : null,
         );
     }
 
@@ -181,7 +186,7 @@ class DigiflazzService
     {
         $skuCode = $this->getInquirySkuCode($category);
 
-        if (strtolower($category) === 'pln') {
+        if (str_contains(strtolower($category), 'pln')) {
             $sign = md5($this->username.$this->secretKey.$customerNo);
 
             $response = Http::timeout(30)
@@ -192,19 +197,27 @@ class DigiflazzService
                     'sign' => $sign,
                 ]);
 
-            if ($response->successful()) {
-                $data = $response->json('data');
+            $freeData = $response->json('data');
+            if ($response->successful() && is_array($freeData) && ($freeData['status'] ?? '') === 'Sukses') {
+                return $freeData;
+            }
 
-                if (isset($data['status']) && $data['status'] === 'Sukses') {
-                    return $data;
+            // Fallback otomatis ke Cek ID PLN Berbayar (jika SKU diaktifkan di Digiflazz).
+            $paidSku = $this->resolvePaidPlnInquirySku();
+            if ($paidSku !== null) {
+                $paid = $this->inquiryPlnPaid($customerNo, $paidSku);
+                if (is_array($paid)) {
+                    return $paid;
                 }
+            }
 
+            if (is_array($freeData)) {
                 Log::warning('Digiflazz inquiry-pln not successful', [
                     'customer_no' => $customerNo,
-                    'response' => $data,
+                    'response' => $freeData,
                 ]);
 
-                return $data;
+                return $freeData;
             }
 
             Log::error('Digiflazz inquiry-pln error', [
@@ -243,6 +256,68 @@ class DigiflazzService
         ]);
 
         return null;
+    }
+
+    protected function resolvePaidPlnInquirySku(): ?string
+    {
+        if ($this->plnInquirySku !== null && trim($this->plnInquirySku) !== '') {
+            return trim($this->plnInquirySku);
+        }
+
+        $product = PpobProduct::active()
+            ->where(function ($q) {
+                $q->whereRaw('LOWER(buyer_sku_code) LIKE ?', ['%cekpln%'])
+                    ->orWhereRaw('LOWER(buyer_sku_code) LIKE ?', ['%plncek%'])
+                    ->orWhereRaw('LOWER(product_name) LIKE ?', ['%cek%pln%'])
+                    ->orWhereRaw('LOWER(product_name) LIKE ?', ['%inquiry%pln%']);
+            })
+            ->orderBy('seller_price')
+            ->first();
+
+        return $product?->buyer_sku_code;
+    }
+
+    protected function inquiryPlnPaid(string $customerNo, string $sku): ?array
+    {
+        $refId = 'CEKPLN-'.now()->format('YmdHis').'-'.random_int(1000, 9999);
+        $data = $this->topUp($customerNo, $sku, $refId);
+
+        if (! is_array($data)) {
+            return null;
+        }
+
+        if (strtolower((string) ($data['status'] ?? '')) === 'sukses' && ! empty($data['sn'])) {
+            $sn = trim((string) $data['sn']);
+            $parts = array_values(array_filter(array_map('trim', explode('/', $sn))));
+
+            // Umumnya format SN Cek PLN Digiflazz: "IDPEL / NAMA / TARIF / DAYA" atau "NAMA / TARIF / DAYA"
+            $name = null;
+            $segmentPower = null;
+            if (count($parts) >= 2) {
+                if (preg_match('/^\d{10,}$/', $parts[0])) {
+                    $name = $parts[1] ?? null;
+                    $segmentPower = implode(' / ', array_slice($parts, 2));
+                } else {
+                    $name = $parts[0];
+                    $segmentPower = implode(' / ', array_slice($parts, 1));
+                }
+            } else {
+                $name = $sn;
+            }
+
+            return [
+                'status' => 'Sukses',
+                'customer_no' => $customerNo,
+                'name' => $name,
+                'customer_name' => $name,
+                'segment_power' => $segmentPower ?: null,
+                'sn' => $sn,
+                'message' => $data['message'] ?? 'Cek ID PLN berbayar berhasil.',
+                'paid_inquiry' => true,
+            ];
+        }
+
+        return $data;
     }
 
     public function topUp(string $customerNo, string $buyerSkuCode, string $refId): ?array

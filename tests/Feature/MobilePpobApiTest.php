@@ -76,3 +76,42 @@ it('configures per-store digiflazz, checks balance, purchases pulsa, and lists h
         ->assertOk()
         ->assertJsonCount(1, 'transactions');
 });
+
+it('falls back to paid PLN inquiry when free endpoint fails', function () {
+    Http::fake([
+        '*/v1/inquiry-pln' => Http::response([
+            'data' => ['status' => 'Gagal', 'rc' => '02', 'message' => 'Transaksi Gagal'],
+        ], 200),
+        '*/v1/transaction' => Http::response([
+            'data' => [
+                'status' => 'Sukses',
+                'sn' => '32121533296/BUDI SANTOSO/R1/1300VA',
+                'message' => 'Transaksi Sukses',
+            ],
+        ], 200),
+        '*/v1/cek-saldo' => Http::response([
+            'data' => ['deposit' => 200000],
+        ], 200),
+    ]);
+
+    $tenant = Tenant::factory()->create([
+        'name' => 'Konter Mejakas',
+        'subscription_status' => 'active',
+    ]);
+    $owner = User::factory()->storeOwner($tenant)->create();
+    Sanctum::actingAs($owner);
+
+    $this->putJson('/api/v1/ppob/settings', [
+        'username' => 'tokoku123',
+        'api_key' => 'prod-secret-key-xyz',
+        'is_development' => false,
+        'markup_amount' => 1500,
+        'pln_inquiry_sku' => 'cekpln',
+    ])->assertOk();
+
+    $this->postJson('/api/v1/ppob/inquiry-pln', [
+        'customer_no' => '32121533296',
+    ])->assertOk()
+        ->assertJsonPath('customer_name', 'BUDI SANTOSO')
+        ->assertJsonPath('segment_power', 'R1 / 1300VA');
+});

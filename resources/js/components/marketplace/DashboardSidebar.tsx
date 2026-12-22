@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { Store, MessageSquare, Star, HelpCircle, AlertTriangle, Clock, ShoppingBag, Heart, Settings as SettingsIcon, LogOut, Smartphone } from 'lucide-react';
-import { logout as logoutRoute } from '@/routes/marketplace';
+import { submitLogout } from '@/lib/logout';
 
 type MenuItem = { key: string; label: string; icon: React.ElementType };
 
@@ -190,12 +190,14 @@ export default function DashboardSidebar({
 
                 <hr className="border-gray-100" />
 
-                <Link href={logoutRoute()} method="post" as="button"
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-500 hover:bg-red-50 transition-colors"
+                <button
+                    type="button"
+                    onClick={() => submitLogout('/customer/logout')}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-500 hover:bg-red-50 transition-colors"
                 >
                     <LogOut className="size-4" />
                     Keluar
-                </Link>
+                </button>
             </div>
         </aside>
     );

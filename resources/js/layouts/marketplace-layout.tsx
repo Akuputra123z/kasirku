@@ -1,6 +1,7 @@
 'use client';
 
 import { Link, router, usePage } from '@inertiajs/react';
+import { submitLogout } from '@/lib/logout';
 import { Store, Search, ShoppingCart, MessageSquare, LogOut, Bell, ChevronDown, Settings } from 'lucide-react';
 import { useRef, useState } from 'react';
 import CategoryDropdown from '@/components/marketplace/CategoryDropdown';
@@ -152,7 +153,11 @@ export default function MarketplaceLayout({ children }: { children: React.ReactN
                                             )}
                                             <hr className="border-gray-100 dark:border-slate-800 my-1" />
                                             <button
-                                                onClick={() => router.post('/logout')}
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowProfile(false);
+                                                    submitLogout('/logout');
+                                                }}
                                                 className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 w-full text-left transition-colors"
                                             >
                                                 <LogOut className="size-4" />

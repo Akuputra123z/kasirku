@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
+import '../services/receipt_pdf_service.dart';
 import '../services/receipt_printer_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
@@ -27,6 +28,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   final _printer = ReceiptPrinterService();
   String? _savedPrinterName;
   bool _printing = false;
+  bool _sharingPdf = false;
   String? _toastMessage;
   bool _toastError = false;
   Timer? _toastTimer;
@@ -159,10 +161,22 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   }
 
   Future<void> _handleShareWhatsApp() async {
-    final text = _buildWhatsAppReceiptText();
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    _showPillToast('Struk digital disalin — siap tempel ke WhatsApp!');
+    if (_sharingPdf) return;
+    setState(() => _sharingPdf = true);
+    try {
+      await ReceiptPdfService.shareReceiptPdf(
+        transaction: widget.transaction,
+        store: widget.store,
+      );
+    } catch (_) {
+      final text = _buildWhatsAppReceiptText();
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) {
+        _showPillToast('PDF gagal dibuat. Teks struk disalin ke clipboard.');
+      }
+    } finally {
+      if (mounted) setState(() => _sharingPdf = false);
+    }
   }
 
   String _buildWhatsAppReceiptText() {
@@ -710,7 +724,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: _handleShareWhatsApp,
+                              onPressed:
+                                  _sharingPdf ? null : _handleShareWhatsApp,
                               style: OutlinedButton.styleFrom(
                                 backgroundColor: Colors.white,
                                 foregroundColor: AppColors.navy,
@@ -723,10 +738,22 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                                   horizontal: 12,
                                 ),
                               ),
-                              icon: const Icon(Icons.share_outlined, size: 18),
-                              label: const Text(
-                                'Kirim WA',
-                                style: TextStyle(
+                              icon: _sharingPdf
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.navy,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.picture_as_pdf_outlined,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                _sharingPdf ? 'Membuat PDF...' : 'Kirim WA',
+                                style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),

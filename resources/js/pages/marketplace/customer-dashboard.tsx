@@ -442,7 +442,13 @@ export default function CustomerDashboard() {
         if (statusFilter && o.status !== statusFilter && o.payment_status !== statusFilter) return false;
         if (search) {
             const q = search.toLowerCase();
-            return o.order_number.toLowerCase().includes(q) || o.store_name.toLowerCase().includes(q) || o.items?.some((i: any) => i.product_name.toLowerCase().includes(q));
+            return (
+                o.order_number.toLowerCase().includes(q) ||
+                (o.store_name || '').toLowerCase().includes(q) ||
+                (o.customer_phone || '').toLowerCase().includes(q) ||
+                (o.digiflazz_sn || '').toLowerCase().includes(q) ||
+                o.items?.some((i: any) => i.product_name.toLowerCase().includes(q))
+            );
         }
         return true;
     });
@@ -723,9 +729,15 @@ export default function CustomerDashboard() {
                                                             </div>
                                                             <div className="mb-2 flex items-center gap-2">
                                                                 <p className="text-sm font-semibold text-gray-700">{order.store_name}</p>
-                                                                <span className="flex items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600">
-                                                                    <BadgeCheck className="size-3" /> UMKM
-                                                                </span>
+                                                                {order.type === 'ppob' ? (
+                                                                    <span className="flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                                                        {order.ppob_category || 'PPOB'}
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="flex items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600">
+                                                                        <BadgeCheck className="size-3" /> UMKM
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             <div className="space-y-3">
                                                                 {order.items?.map((item: any, idx: number) => (
@@ -746,6 +758,12 @@ export default function CustomerDashboard() {
                                                                                 {item.variant_name && (
                                                                                     <p className="truncate text-xs text-gray-400">{item.variant_name}</p>
                                                                                 )}
+                                                                                {order.type === 'ppob' && order.customer_phone && (
+                                                                                    <p className="truncate text-xs text-gray-500 font-mono">
+                                                                                        Tujuan: {order.customer_phone}
+                                                                                        {order.ppob_customer_name ? ` · ${order.ppob_customer_name}` : ''}
+                                                                                    </p>
+                                                                                )}
                                                                             </div>
                                                                             <div className="flex flex-shrink-0 items-center gap-3">
                                                                                 <span className="text-xs text-gray-400">x{item.quantity}</span>
@@ -755,6 +773,37 @@ export default function CustomerDashboard() {
                                                                     </div>
                                                                 ))}
                                                             </div>
+                                                            {order.type === 'ppob' && order.digiflazz_sn && (
+                                                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
+                                                                    <div className="min-w-0">
+                                                                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                                                                            Kode Token / SN Tersimpan
+                                                                        </p>
+                                                                        <p className="break-all font-mono text-xs font-bold text-emerald-950">
+                                                                            {order.digiflazz_sn}
+                                                                        </p>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            navigator.clipboard?.writeText(order.digiflazz_sn);
+                                                                        }}
+                                                                        className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                                                                    >
+                                                                        Salin Token
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                            {order.type === 'ppob' && !order.digiflazz_sn && order.payment_status === 'paid' && (
+                                                                <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs text-blue-700">
+                                                                    Token sedang diproses. Klik Detail Pesanan untuk cek status terbaru.
+                                                                </div>
+                                                            )}
+                                                            {order.type === 'ppob' && order.payment_status === 'refund_pending' && (
+                                                                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
+                                                                    Transaksi gagal di provider. Dana Anda aman dan masuk antrian refund.
+                                                                </div>
+                                                            )}
                                                         </div>
                                                         <div className="flex flex-[1.5] flex-col justify-between border-t border-gray-100 bg-gray-50/50 p-5 md:border-l md:border-t-0">
                                                             <div className="mb-4">

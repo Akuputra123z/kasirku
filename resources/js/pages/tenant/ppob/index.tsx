@@ -9,7 +9,9 @@ import {
     Copy,
     Loader2,
     Plus,
+    Printer,
     QrCode,
+    Receipt,
     RefreshCw,
     RotateCcw,
     Search,
@@ -253,6 +255,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
 
     // History & Ledgers
     const [orders, setOrders] = useState<PpobOrderItem[]>([]);
+    const [historySearch, setHistorySearch] = useState<string>('');
     const [loadingOrders, setLoadingOrders] = useState<boolean>(false);
     const [refreshingOrderId, setRefreshingOrderId] = useState<number | null>(null);
 
@@ -631,6 +634,54 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         toast.success(`${label} berhasil disalin.`);
     };
 
+    const filteredOrders = useMemo(() => {
+        const q = historySearch.trim().toLowerCase();
+        if (!q) return orders;
+        return orders.filter(
+            (o) =>
+                o.order_number.toLowerCase().includes(q) ||
+                o.customer_no.toLowerCase().includes(q) ||
+                (o.customer_name || '').toLowerCase().includes(q) ||
+                (o.digiflazz_sn || '').toLowerCase().includes(q) ||
+                o.product_name.toLowerCase().includes(q),
+        );
+    }, [orders, historySearch]);
+
+    const printReceipt = (order: PpobOrderItem) => {
+        const win = window.open('', '_blank', 'width=420,height=640');
+        if (!win) {
+            toast.error('Pop-up diblokir browser. Izinkan pop-up untuk mencetak struk.');
+            return;
+        }
+        const safe = (s: string) =>
+            s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        win.document.write(`<!doctype html><html><head><title>Struk ${safe(order.order_number)}</title>
+        <style>
+            body{font-family:monospace;padding:18px;max-width:320px;margin:0 auto;color:#111;font-size:12px}
+            h2{text-align:center;margin:0 0 4px;font-size:15px}
+            .muted{text-align:center;color:#555;margin-bottom:12px}
+            hr{border:none;border-top:1px dashed #999;margin:10px 0}
+            .row{display:flex;justify-content:space-between;gap:8px;margin:4px 0}
+            .sn{background:#f1f5f9;border:1px solid #cbd5e1;padding:10px;border-radius:6px;margin-top:10px;word-break:break-all;font-weight:bold;font-size:13px;text-align:center}
+        </style></head><body>
+        <h2>STRUK TRANSAKSI PPOB</h2>
+        <div class="muted">${safe(order.order_number)}<br/>${safe(formatDateTime(order.created_at))}</div>
+        <hr/>
+        <div class="row"><span>Produk</span><strong>${safe(order.product_name)}</strong></div>
+        <div class="row"><span>Nomor Tujuan</span><strong>${safe(order.customer_no)}</strong></div>
+        ${order.customer_name ? `<div class="row"><span>Nama</span><strong>${safe(order.customer_name)}</strong></div>` : ''}
+        <div class="row"><span>Status</span><strong>${safe(order.digiflazz_status)}</strong></div>
+        <div class="row"><span>Pembayaran</span><strong>${safe(order.payment_method)}</strong></div>
+        <hr/>
+        <div class="row"><span>Total Bayar</span><strong>${safe(formatRp(order.selling_price))}</strong></div>
+        ${order.digiflazz_sn ? `<div class="sn">TOKEN / SN:<br/>${safe(order.digiflazz_sn)}</div>` : ''}
+        <hr/>
+        <div class="muted">Simpan struk ini sebagai bukti transaksi sah.</div>
+        <script>window.onload=function(){window.print();}</script>
+        </body></html>`);
+        win.document.close();
+    };
+
     // ---- Render ----
 
     return (
@@ -996,29 +1047,40 @@ export default function TenantPpobPage({ initialWallet }: Props) {
             {activeTab === 'history' && (
                 <Card>
                     <CardContent className="p-0">
-                        <div className="flex items-center justify-between border-b px-5 py-4">
+                        <div className="flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <h2 className="font-semibold text-foreground">
                                     Riwayat Transaksi PPOB
                                 </h2>
                                 <p className="text-xs text-muted-foreground">
-                                    Jika status Pending, klik Cek Status. Jika Gagal, saldo otomatis kembali ke dompet toko.
+                                    Semua token &amp; SN tersimpan permanen. Klik Struk untuk melihat atau mencetak ulang kapan saja.
                                 </p>
                             </div>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={loadOrders}
-                                disabled={loadingOrders}
-                            >
-                                <RefreshCw
-                                    className={cn(
-                                        'mr-2 h-4 w-4',
-                                        loadingOrders && 'animate-spin',
-                                    )}
-                                />
-                                Refresh
-                            </Button>
+                            <div className="flex items-center gap-2">
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                                    <Input
+                                        value={historySearch}
+                                        onChange={(e) => setHistorySearch(e.target.value)}
+                                        placeholder="Cari nomor / token..."
+                                        className="h-8 w-44 pl-8 text-xs sm:w-56"
+                                    />
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={loadOrders}
+                                    disabled={loadingOrders}
+                                >
+                                    <RefreshCw
+                                        className={cn(
+                                            'mr-2 h-4 w-4',
+                                            loadingOrders && 'animate-spin',
+                                        )}
+                                    />
+                                    Refresh
+                                </Button>
+                            </div>
                         </div>
 
                         <div className="overflow-x-auto">
@@ -1041,17 +1103,17 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                 <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
                                             </TableCell>
                                         </TableRow>
-                                    ) : orders.length === 0 ? (
+                                    ) : filteredOrders.length === 0 ? (
                                         <TableRow>
                                             <TableCell
                                                 colSpan={7}
                                                 className="py-10 text-center text-sm text-muted-foreground"
                                             >
-                                                Belum ada transaksi PPOB.
+                                                Belum ada transaksi PPOB yang sesuai.
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        orders.map((o) => {
+                                        filteredOrders.map((o) => {
                                             const st = (o.digiflazz_status || 'Pending').toLowerCase();
                                             const isSuccess = st === 'sukses';
                                             const isFailed = st === 'gagal';
@@ -1136,23 +1198,35 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                         )}
                                                     </TableCell>
                                                     <TableCell className="text-right">
-                                                        {!isSuccess && !isFailed && (
+                                                        <div className="flex justify-end gap-1.5">
                                                             <Button
                                                                 size="sm"
-                                                                variant="outline"
-                                                                disabled={refreshingOrderId === o.id}
-                                                                onClick={() =>
-                                                                    handleRefreshOrder(o.id)
-                                                                }
+                                                                variant="ghost"
+                                                                onClick={() => setReceiptOrder(o)}
                                                             >
-                                                                {refreshingOrderId === o.id ? (
-                                                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                                                                )}
-                                                                Cek Status
+                                                                <Receipt className="mr-1.5 h-3.5 w-3.5" />
+                                                                Struk
                                                             </Button>
-                                                        )}
+                                                            {!isSuccess && !isFailed && (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    disabled={
+                                                                        refreshingOrderId === o.id
+                                                                    }
+                                                                    onClick={() =>
+                                                                        handleRefreshOrder(o.id)
+                                                                    }
+                                                                >
+                                                                    {refreshingOrderId === o.id ? (
+                                                                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                                    ) : (
+                                                                        <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                                                                    )}
+                                                                    Cek Status
+                                                                </Button>
+                                                            )}
+                                                        </div>
                                                     </TableCell>
                                                 </TableRow>
                                             );
@@ -1542,7 +1616,16 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                         </div>
                     )}
 
-                    <DialogFooter>
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        {receiptOrder && (
+                            <Button
+                                variant="outline"
+                                onClick={() => printReceipt(receiptOrder)}
+                            >
+                                <Printer className="mr-2 h-4 w-4" />
+                                Cetak / Simpan PDF
+                            </Button>
+                        )}
                         <Button onClick={() => setReceiptOrder(null)}>Tutup</Button>
                     </DialogFooter>
                 </DialogContent>

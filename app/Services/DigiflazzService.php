@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PpobProduct;
 use App\Models\Tenant;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -187,26 +188,53 @@ class DigiflazzService
         $skuCode = $this->getInquirySkuCode($category);
 
         if (str_contains(strtolower($category), 'pln')) {
-            $sign = md5($this->username.$this->secretKey.$customerNo);
-
-            $response = Http::timeout(30)
-                ->connectTimeout(10)
-                ->post($this->baseUrl.'/v1/inquiry-pln', [
-                    'username' => $this->username,
-                    'customer_no' => $customerNo,
-                    'sign' => $sign,
-                ]);
-
-            $freeData = $response->json('data');
-            if ($response->successful() && is_array($freeData) && ($freeData['status'] ?? '') === 'Sukses') {
-                return $freeData;
+            // 1. Instant hit (< 50ms & Rp 0) dari cache 30 hari untuk nomor PLN yang pernah terverifikasi.
+            $plnCacheKey = 'ppob:pln_inquiry:v1:'.$customerNo;
+            $cachedPln = Cache::get($plnCacheKey);
+            if (is_array($cachedPln) && ! empty($cachedPln['customer_name'])) {
+                return $cachedPln;
             }
 
-            // Fallback otomatis ke Cek ID PLN Berbayar (jika SKU diaktifkan di Digiflazz).
             $paidSku = $this->resolvePaidPlnInquirySku();
+            $freeDown = (bool) Cache::get('digiflazz:free_pln_down', false);
+            $freeData = null;
+
+            // 2. Lewati endpoint gratis sementara (10 menit) jika sedang gangguan & SKU berbayar aktif.
+            if (! $freeDown || $paidSku === null) {
+                $sign = md5($this->username.$this->secretKey.$customerNo);
+
+                $response = Http::timeout(8)
+                    ->connectTimeout(5)
+                    ->post($this->baseUrl.'/v1/inquiry-pln', [
+                        'username' => $this->username,
+                        'customer_no' => $customerNo,
+                        'sign' => $sign,
+                    ]);
+
+                $freeData = $response->json('data');
+                if ($response->successful() && is_array($freeData) && ($freeData['status'] ?? '') === 'Sukses') {
+                    if (! empty($freeData['customer_name'] ?? $freeData['name'] ?? null)) {
+                        Cache::put($plnCacheKey, $freeData, now()->addDays(30));
+                    }
+
+                    return $freeData;
+                }
+
+                // Tandai endpoint gratis sedang gangguan (rc 02 / 5xx) selama 10 menit agar tidak memperlambat cek berikutnya.
+                $rc = (string) ($freeData['rc'] ?? '');
+                if ($paidSku !== null && ($rc === '02' || ! $response->successful())) {
+                    Cache::put('digiflazz:free_pln_down', true, now()->addMinutes(10));
+                }
+            }
+
+            // 3. Fallback cepat ke Cek ID PLN Berbayar (mis. apicek).
             if ($paidSku !== null) {
                 $paid = $this->inquiryPlnPaid($customerNo, $paidSku);
                 if (is_array($paid)) {
+                    if (($paid['status'] ?? '') === 'Sukses' && ! empty($paid['customer_name'])) {
+                        Cache::put($plnCacheKey, $paid, now()->addDays(30));
+                    }
+
                     return $paid;
                 }
             }
@@ -222,8 +250,6 @@ class DigiflazzService
 
             Log::error('Digiflazz inquiry-pln error', [
                 'customer_no' => $customerNo,
-                'status' => $response->status(),
-                'body' => $response->body(),
             ]);
 
             return null;
@@ -286,10 +312,11 @@ class DigiflazzService
             return null;
         }
 
-        // Seller cek PLN berbayar (mis. apicek) sering membalas "Pending" dulu lalu selesai 1-4 detik kemudian.
+        // Polling progresif (600ms -> 800ms -> 1s -> 1.2s) agar respon tampil secepat mungkin.
+        $pollDelaysMicros = [600000, 800000, 1000000, 1200000];
         $attempts = 0;
-        while (strtolower((string) ($data['status'] ?? '')) === 'pending' && $attempts < 4) {
-            usleep(1500000); // 1.5 detik
+        while (strtolower((string) ($data['status'] ?? '')) === 'pending' && $attempts < count($pollDelaysMicros)) {
+            usleep($pollDelaysMicros[$attempts]);
             $attempts++;
             $polled = $this->topUp($customerNo, $sku, $refId);
             if (is_array($polled)) {

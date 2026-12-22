@@ -498,6 +498,67 @@ class MidtransService
         return $items;
     }
 
+    /**
+     * Buat transaksi Midtrans Snap untuk Top-Up Dompet PPOB (fallback jika Core API QRIS/VA belum aktif).
+     *
+     * @param  array<string, mixed>  $customerDetails
+     * @param  array<int, array<string, mixed>>  $itemDetails
+     * @return array{token?: string, redirect_url?: string}|null
+     */
+    public function createSnapTopUp(
+        string $orderId,
+        int $amount,
+        array $customerDetails,
+        array $itemDetails,
+        ?string $finishRedirectUrl = null,
+    ): ?array {
+        if (! $this->isConfigured()) {
+            Log::error('Midtrans server key tidak dikonfigurasi (snap top-up)');
+
+            return null;
+        }
+
+        $params = [
+            'transaction_details' => [
+                'order_id' => $orderId,
+                'gross_amount' => $amount,
+            ],
+            'item_details' => $itemDetails,
+            'customer_details' => [
+                'first_name' => mb_substr((string) ($customerDetails['first_name'] ?? 'Toko Mejakas'), 0, 20),
+                'email' => (string) ($customerDetails['email'] ?? 'store@mejakas.com'),
+                'phone' => preg_replace('/[^\d+]/', '', (string) ($customerDetails['phone'] ?? '08123456789')) ?: '08123456789',
+            ],
+            'expiry' => [
+                'unit' => 'hour',
+                'duration' => 24,
+            ],
+        ];
+
+        if ($finishRedirectUrl) {
+            $params['callbacks'] = ['finish' => $finishRedirectUrl];
+        }
+
+        $response = Http::withBasicAuth($this->serverKey, '')
+            ->withHeaders(['Content-Type' => 'application/json'])
+            ->timeout(30)
+            ->connectTimeout(10)
+            ->retry(2, 1000, null, false)
+            ->post($this->snapUrl.'/transactions', $params);
+
+        if ($response->successful()) {
+            return $response->json();
+        }
+
+        Log::error('Midtrans Snap top-up error', [
+            'order_id' => $orderId,
+            'status' => $response->status(),
+            'body' => $response->body(),
+        ]);
+
+        return null;
+    }
+
     protected function sanitizeItemName(string $name): string
     {
         $name = preg_replace('/[^\p{L}\p{N}\s\-_,.]/u', '', $name);

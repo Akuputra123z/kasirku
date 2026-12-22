@@ -107,6 +107,7 @@ interface WalletLedgerItem {
         bank?: string | null;
         bill_key?: string | null;
         biller_code?: string | null;
+        redirect_url?: string | null;
         expiry_time?: string | null;
     } | null;
     notes: string | null;
@@ -1742,6 +1743,36 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                     {activeTopUp.midtrans_order_id || activeTopUp.reference_code}
                                 </div>
                             </div>
+
+                            {activeTopUp.payment_payload?.redirect_url && (
+                                <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-center dark:border-indigo-900 dark:bg-indigo-950/30">
+                                    <p className="text-xs text-muted-foreground">
+                                        Klik tombol di bawah untuk menyelesaikan pembayaran via Midtrans (QRIS / GoPay / Virtual Account).
+                                    </p>
+                                    <a
+                                        href={activeTopUp.payment_payload.redirect_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                                    >
+                                        Buka Halaman Pembayaran Midtrans
+                                    </a>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="w-full text-xs"
+                                        onClick={() =>
+                                            copyText(
+                                                activeTopUp.payment_payload?.redirect_url || '',
+                                                'Link Pembayaran',
+                                            )
+                                        }
+                                    >
+                                        <Copy className="mr-1.5 h-3.5 w-3.5" />
+                                        Salin Link Pembayaran
+                                    </Button>
+                                </div>
+                            )}
 
                             {activeTopUp.payment_payload?.qr_url && (
                                 <div className="flex flex-col items-center gap-2">

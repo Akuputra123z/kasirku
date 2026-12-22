@@ -191,26 +191,51 @@ class PpobWalletService
                 itemDetails: $itemDetails,
             );
 
-        if (! is_array($response)) {
-            throw new RuntimeException('Gagal membuat tagihan top-up ke Midtrans. Silakan coba lagi.');
-        }
+        $coreSuccess = is_array($response)
+            && in_array((string) ($response['status_code'] ?? ''), ['200', '201'], true);
 
         $qrUrl = null;
-        if (! empty($response['actions']) && is_array($response['actions'])) {
-            foreach ($response['actions'] as $action) {
-                if (($action['name'] ?? '') === 'generate-qr-code' && ! empty($action['url'])) {
-                    $qrUrl = $action['url'];
-                    break;
+        $vaNumber = null;
+        $vaBank = null;
+        $redirectUrl = null;
+        $snapToken = null;
+        $labelMethod = $paymentMethod === 'qris' ? 'QRIS' : strtoupper($bank).' VA';
+
+        if ($coreSuccess) {
+            if (! empty($response['actions']) && is_array($response['actions'])) {
+                foreach ($response['actions'] as $action) {
+                    if (($action['name'] ?? '') === 'generate-qr-code' && ! empty($action['url'])) {
+                        $qrUrl = $action['url'];
+                        break;
+                    }
                 }
             }
-        }
 
-        $vaNumber = $response['va_numbers'][0]['va_number']
-            ?? $response['permata_va_number']
-            ?? $response['bill_key']
-            ?? null;
-        $vaBank = $response['va_numbers'][0]['bank']
-            ?? ($paymentMethod === 'bank_transfer' ? $bank : null);
+            $vaNumber = $response['va_numbers'][0]['va_number']
+                ?? $response['permata_va_number']
+                ?? $response['bill_key']
+                ?? null;
+            $vaBank = $response['va_numbers'][0]['bank']
+                ?? ($paymentMethod === 'bank_transfer' ? $bank : null);
+            $labelMethod = $paymentMethod === 'qris' ? 'QRIS' : strtoupper((string) $vaBank).' VA';
+        } else {
+            // Fallback otomatis ke Midtrans Snap jika channel Core API QRIS/VA belum aktif (status_code 402).
+            $snap = $this->midtrans->createSnapTopUp(
+                orderId: $orderId,
+                amount: (int) round($amount),
+                customerDetails: $customerDetails,
+                itemDetails: $itemDetails,
+                finishRedirectUrl: url('/store-ppob'),
+            );
+
+            if (! is_array($snap) || empty($snap['redirect_url'])) {
+                throw new RuntimeException('Gagal membuat tagihan top-up ke Midtrans. Silakan coba lagi.');
+            }
+
+            $redirectUrl = $snap['redirect_url'];
+            $snapToken = $snap['token'] ?? null;
+            $labelMethod = 'Midtrans Snap';
+        }
 
         $currentBalance = (float) ($tenant->ppob_balance ?? 0);
 
@@ -223,17 +248,22 @@ class PpobWalletService
             'balance_after' => $currentBalance,
             'reference_code' => 'topup:'.$orderId,
             'status' => 'pending',
-            'payment_method' => $paymentMethod === 'qris' ? 'QRIS' : strtoupper((string) $vaBank).' VA',
+            'payment_method' => $labelMethod,
             'midtrans_order_id' => $orderId,
-            'midtrans_transaction_id' => $response['transaction_id'] ?? null,
+            'midtrans_transaction_id' => $coreSuccess ? ($response['transaction_id'] ?? null) : null,
             'payment_payload' => [
                 'qr_url' => $qrUrl,
-                'qr_string' => $response['qr_string'] ?? null,
+                'qr_string' => $coreSuccess ? ($response['qr_string'] ?? null) : null,
                 'va_number' => $vaNumber,
                 'va_bank' => $vaBank,
-                'expiry_time' => $response['expiry_time'] ?? null,
+                'bank' => $vaBank,
+                'biller_code' => $coreSuccess ? ($response['biller_code'] ?? null) : null,
+                'bill_key' => $coreSuccess ? ($response['bill_key'] ?? null) : null,
+                'redirect_url' => $redirectUrl,
+                'snap_token' => $snapToken,
+                'expiry_time' => $coreSuccess ? ($response['expiry_time'] ?? null) : now()->addHours(24)->toIso8601String(),
             ],
-            'notes' => 'Top-up Saldo PPOB via '.($paymentMethod === 'qris' ? 'QRIS' : strtoupper((string) $vaBank).' VA'),
+            'notes' => 'Top-up Saldo PPOB via '.$labelMethod,
         ]);
     }
 

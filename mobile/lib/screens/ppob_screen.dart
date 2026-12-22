@@ -646,6 +646,7 @@ class _PpobScreenState extends State<PpobScreen> {
     final qrUrl = payload['qr_url'] as String?;
     final vaNumber = payload['va_number'] as String?;
     final vaBank = payload['va_bank'] as String?;
+    final redirectUrl = payload['redirect_url'] as String?;
 
     showModalBottomSheet<void>(
       context: context,
@@ -659,6 +660,49 @@ class _PpobScreenState extends State<PpobScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (redirectUrl != null && redirectUrl.isNotEmpty) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.paper,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'LINK PEMBAYARAN MIDTRANS',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SelectableText(
+                      redirectUrl,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.indigo600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: redirectUrl));
+                        _toast('Link pembayaran disalin. Buka di browser untuk bayar.');
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Salin Link Pembayaran'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (qrUrl != null && qrUrl.isNotEmpty) ...[
               Center(
                 child: Container(

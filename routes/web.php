@@ -209,6 +209,7 @@ Route::get('storage/{path}', function (string $path) {
 
     return response()->file($fullPath, [
         'Content-Type' => $safeMimeByExtension[$extension],
+        'Cache-Control' => 'public, max-age=31536000, immutable',
         'X-Content-Type-Options' => 'nosniff',
         'Content-Security-Policy' => "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
     ]);

@@ -35,14 +35,35 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-        {{-- Open Graph / Social Share --}}
-        <meta property="og:title" content="{{ config('app.name') }}" />
-        <meta property="og:description" content="Solusi POS digital paling simpel untuk UMKM. Catat transaksi, kelola stok, dan terima pembayaran QRIS." />
-        <meta property="og:image" content="{{ asset('og-image.png') }}" />
-        <meta property="og:url" content="{{ url()->current() }}" />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="description" content="Solusi POS digital paling simpel untuk UMKM." />
+        @php
+            $seo = \App\Services\SeoMetaService::forPage($page ?? [], request());
+            $cfAnalyticsToken = env('CF_WEB_ANALYTICS_TOKEN');
+        @endphp
+
+        {{-- Technical SEO & Open Graph (Server-Rendered) --}}
+        <link rel="canonical" href="{{ $seo['canonical'] }}">
+        <meta name="robots" content="{{ $seo['robots'] }}">
+        <meta name="description" content="{{ $seo['description'] }}">
+        <meta property="og:site_name" content="{{ config('app.name', 'Mejakas') }}">
+        <meta property="og:locale" content="id_ID">
+        <meta property="og:title" content="{{ $seo['title'] }}">
+        <meta property="og:description" content="{{ $seo['description'] }}">
+        <meta property="og:image" content="{{ $seo['og_image'] }}">
+        <meta property="og:url" content="{{ $seo['canonical'] }}">
+        <meta property="og:type" content="{{ $seo['og_type'] }}">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="{{ $seo['title'] }}">
+        <meta name="twitter:description" content="{{ $seo['description'] }}">
+        <meta name="twitter:image" content="{{ $seo['og_image'] }}">
+
+        @foreach ($seo['json_ld'] as $schema)
+            <script type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+        @endforeach
+
+        @if (!empty($cfAnalyticsToken))
+            {{-- Privacy-First, Cookie-Free Cloudflare Web Analytics (GDPR & UU PDP Compliant) --}}
+            <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ $cfAnalyticsToken }}"}'></script>
+        @endif
 
         @fonts
 

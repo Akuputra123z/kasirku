@@ -18,13 +18,15 @@ use App\Http\Controllers\Marketplace\PpobController;
 use App\Http\Controllers\Marketplace\RajaOngkirController;
 use App\Http\Controllers\Marketplace\ReviewController as MarketplaceReviewController;
 use App\Http\Controllers\RegisterStoreController;
+use App\Http\Controllers\Seo\SitemapController;
 use App\Http\Controllers\Webhook\MidtransController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 
-// ─── Public Legal Pages (Google Play Store Compliance) ─────────────────
+// ─── Public Legal & SEO Endpoints ──────────────────────────────────────
 
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('seo.sitemap');
 Route::view('/privacy-policy', 'legal.privacy-policy')->name('legal.privacy-policy');
 Route::view('/delete-account', 'legal.delete-account')->name('legal.delete-account');
 Route::post('/delete-account', function (Request $request) {

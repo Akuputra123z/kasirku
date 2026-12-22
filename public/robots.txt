@@ -1,2 +1,27 @@
 User-agent: *
-Disallow:
+Allow: /
+Allow: /stores
+Allow: /store/
+Allow: /all-products
+Allow: /flash-sale
+Allow: /ppob
+Allow: /privacy-policy
+
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /store-ppob
+Disallow: /customer
+Disallow: /pos
+Disallow: /shifts
+Disallow: /reports
+Disallow: /settings
+Disallow: /billing
+Disallow: /api
+Disallow: /webhook
+Disallow: /cart
+Disallow: /checkout
+Disallow: /login
+Disallow: /register
+Disallow: /delete-account
+
+Sitemap: https://mejakas.com/sitemap.xml

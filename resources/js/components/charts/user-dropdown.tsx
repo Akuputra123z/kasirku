@@ -1,6 +1,6 @@
 'use client';
 
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { LogOut, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useInitials } from '@/hooks/use-initials';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
-import { logout as logoutRoute } from '@/routes';
+import { submitLogout } from '@/lib/logout';
 import { edit } from '@/routes/profile';
 import type { User } from '@/types';
 
@@ -33,7 +33,7 @@ const UserDropdown = ({ user, trigger, defaultOpen, align = 'end' }: Props) => {
 
     const handleLogout = () => {
         cleanup();
-        router.post(logoutRoute().url);
+        submitLogout('/logout');
     };
 
     return (

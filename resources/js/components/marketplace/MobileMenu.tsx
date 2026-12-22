@@ -2,6 +2,7 @@
 
 import { Link, router, usePage } from '@inertiajs/react';
 import { LogOut, Menu, Search, Settings, Store } from 'lucide-react';
+import { submitLogout } from '@/lib/logout';
 import { useState } from 'react';
 import {
     Sheet,
@@ -138,7 +139,8 @@ export default function MobileMenu({
                                 </Link>
                             )}
                             <button
-                                onClick={() => router.post('/logout')}
+                                type="button"
+                                onClick={() => submitLogout('/logout')}
                                 className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 w-full text-left rounded-lg transition-colors"
                             >
                                 <LogOut className="size-4" />

@@ -1,6 +1,7 @@
 'use client';
 
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { submitLogout } from '@/lib/logout';
 import {
     ArrowRight,
     BarChart3,
@@ -170,7 +171,7 @@ export default function Welcome({
                                                     </Link>
                                                 )}
                                                 <hr className="border-gray-100 dark:border-slate-800 my-1" />
-                                                <button onClick={() => router.post('/logout')} className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 w-full text-left transition-colors">
+                                                <button type="button" onClick={() => submitLogout('/logout')} className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 w-full text-left transition-colors">
                                                     <LogOut className="size-4" />
                                                     Keluar
                                                 </button>

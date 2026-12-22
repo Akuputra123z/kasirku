@@ -1,6 +1,6 @@
 'use client';
 
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { ArrowLeftFromLine, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,7 +10,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { logout } from '@/routes';
+import { submitLogout } from '@/lib/logout';
 
 export default function Suspended({ tenantName }: { tenantName: string }) {
     return (
@@ -42,7 +42,7 @@ export default function Suspended({ tenantName }: { tenantName: string }) {
                     <Button
                         variant="outline"
                         className="h-12 w-full rounded-2xl font-bold"
-                        onClick={() => router.post(logout().url)}
+                        onClick={() => submitLogout('/logout')}
                     >
                         <ArrowLeftFromLine className="size-4" />
                         Logout & Try Again Later

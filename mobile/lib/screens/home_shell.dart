@@ -28,12 +28,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final pos = context.read<PosProvider>();
-      pos.loadBootstrap().then((_) {
-        if (mounted) {
-          pos.syncFromServer();
-        }
-      });
+      context.read<PosProvider>().loadBootstrap();
       _startSyncTimer();
     });
   }

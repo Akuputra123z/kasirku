@@ -899,18 +899,24 @@ class _PpobScreenState extends State<PpobScreen> {
                 final tx = _PpobTx.fromJson(
                   res['transaction'] as Map<String, dynamic>,
                 );
-                await showPaymentSuccessAnimation(
+                final action = await showPaymentSuccessAnimation(
                   context,
                   amount: tx.sellingPrice,
                   paymentMethod: paymentMethod,
+                  invoiceId: tx.orderNumber,
                   title: tx.status.toLowerCase() == 'sukses'
-                      ? 'Pembayaran Berhasil'
+                      ? 'Transaksi Berhasil!'
                       : 'Transaksi Diproses',
                   subtitle: '${product.name} · $target',
-                  actionLabel: 'Lihat Detail Struk',
+                  primaryLabel: 'Lihat Struk & Token',
+                  primaryIcon: Icons.receipt_long_rounded,
+                  detailLabel: 'Tutup',
+                  showShareWa: false,
                 );
                 await refreshFuture;
-                if (mounted) _showTxDetailSheet(tx);
+                if (mounted && action == PaymentSuccessAction.print) {
+                  _showTxDetailSheet(tx);
+                }
               } else {
                 await refreshFuture;
                 _toast(res['message'] as String? ?? 'Transaksi diproses.');

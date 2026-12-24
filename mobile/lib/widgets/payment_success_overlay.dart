@@ -1,50 +1,73 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 
-/// Menampilkan overlay animasi "Pembayaran Berhasil" bergaya minimalis modern
-/// (halo ripple halus + vector checkmark tergambar + haptic feedback), lalu
-/// otomatis menutup setelah [autoCloseDuration] (atau langsung jika disentuh)
-/// agar alur kasir menuju struk tetap cepat.
-Future<void> showPaymentSuccessAnimation(
+/// Aksi yang dipilih kasir dari dialog Transaksi Berhasil.
+enum PaymentSuccessAction {
+  print,
+  detail,
+  shareWa,
+  close,
+}
+
+/// Dialog modern "Transaksi Berhasil!" dengan lencana centang mengambang,
+/// ilustrasi maskot MejaKas, ringkasan pembayaran, dan tombol aksi cepat.
+Future<PaymentSuccessAction?> showPaymentSuccessAnimation(
   BuildContext context, {
   required double amount,
   String? paymentMethod,
   double? changeAmount,
-  String title = 'Pembayaran Berhasil',
-  String? subtitle,
-  String actionLabel = 'Lihat Struk',
-  Duration autoCloseDuration = const Duration(milliseconds: 1450),
+  String? invoiceId,
+  String title = 'Transaksi Berhasil!',
+  String subtitle = 'Pembayaran telah sukses diterima',
+  String primaryLabel = 'Cetak Struk & Selesai',
+  IconData primaryIcon = Icons.print_rounded,
+  String detailLabel = 'Detail Struk',
+  bool showShareWa = true,
+  Future<void> Function()? onShareWa,
 }) {
-  return showGeneralDialog<void>(
+  HapticFeedback.mediumImpact();
+
+  return showGeneralDialog<PaymentSuccessAction>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: title,
-    barrierColor: const Color(0xFF0F172A).withValues(alpha: 0.42),
-    transitionDuration: const Duration(milliseconds: 220),
+    barrierLabel: 'SuccessDialog',
+    barrierColor: Colors.black.withValues(alpha: 0.55),
+    transitionDuration: const Duration(milliseconds: 360),
     pageBuilder: (dialogContext, _, __) {
-      return _PaymentSuccessDialog(
+      return _PaymentSuccessDialogContent(
         amount: amount,
         paymentMethod: paymentMethod,
         changeAmount: changeAmount,
+        invoiceId: invoiceId,
         title: title,
         subtitle: subtitle,
-        actionLabel: actionLabel,
-        autoCloseDuration: autoCloseDuration,
+        primaryLabel: primaryLabel,
+        primaryIcon: primaryIcon,
+        detailLabel: detailLabel,
+        showShareWa: showShareWa,
+        onShareWa: onShareWa,
       );
     },
-    transitionBuilder: (_, animation, __, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
+    transitionBuilder: (_, anim1, __, child) {
+      final disableAnim = MediaQuery.disableAnimationsOf(context);
+      if (disableAnim) return child;
+
+      final scale = CurvedAnimation(
+        parent: anim1,
+        curve: Curves.easeOutBack,
         reverseCurve: Curves.easeInCubic,
       );
+      final fade = CurvedAnimation(
+        parent: anim1,
+        curve: Curves.easeOut,
+      );
+
       return FadeTransition(
-        opacity: curved,
+        opacity: fade,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          scale: scale,
           child: child,
         ),
       );
@@ -52,283 +75,342 @@ Future<void> showPaymentSuccessAnimation(
   );
 }
 
-class _PaymentSuccessDialog extends StatefulWidget {
-  const _PaymentSuccessDialog({
+class _PaymentSuccessDialogContent extends StatefulWidget {
+  const _PaymentSuccessDialogContent({
     required this.amount,
     required this.title,
-    required this.actionLabel,
-    required this.autoCloseDuration,
+    required this.subtitle,
+    required this.primaryLabel,
+    required this.primaryIcon,
+    required this.detailLabel,
+    required this.showShareWa,
     this.paymentMethod,
     this.changeAmount,
-    this.subtitle,
+    this.invoiceId,
+    this.onShareWa,
   });
 
   final double amount;
   final String? paymentMethod;
   final double? changeAmount;
+  final String? invoiceId;
   final String title;
-  final String? subtitle;
-  final String actionLabel;
-  final Duration autoCloseDuration;
+  final String subtitle;
+  final String primaryLabel;
+  final IconData primaryIcon;
+  final String detailLabel;
+  final bool showShareWa;
+  final Future<void> Function()? onShareWa;
 
   @override
-  State<_PaymentSuccessDialog> createState() => _PaymentSuccessDialogState();
+  State<_PaymentSuccessDialogContent> createState() =>
+      _PaymentSuccessDialogContentState();
 }
 
-class _PaymentSuccessDialogState extends State<_PaymentSuccessDialog>
-    with TickerProviderStateMixin {
-  late final AnimationController _enterCtrl;
-  late final AnimationController _timerCtrl;
-  bool _hapticFired = false;
-  bool _dismissed = false;
-  bool _started = false;
+class _PaymentSuccessDialogContentState
+    extends State<_PaymentSuccessDialogContent> {
+  static const Color _navy = Color(0xFF111D4A);
+  static const Color _emerald = Color(0xFF10B981);
+  static const Color _muted = Color(0xFF64748B);
+  static const Color _cardBg = Color(0xFFF8FAFC);
+  static const Color _border = Color(0xFFE2E8F0);
 
-  @override
-  void initState() {
-    super.initState();
-    _enterCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 760),
-    );
-    _timerCtrl = AnimationController(
-      vsync: this,
-      duration: widget.autoCloseDuration,
-    );
+  bool _sharingWa = false;
 
-    _enterCtrl.addListener(() {
-      if (!_hapticFired && _enterCtrl.value >= 0.68) {
-        _hapticFired = true;
-        HapticFeedback.mediumImpact();
-      }
-    });
-
-    _timerCtrl.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        _dismiss();
-      }
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _enterCtrl.value = 1.0;
-      _timerCtrl.value = 1.0;
-      Future<void>.delayed(const Duration(milliseconds: 250), _dismiss);
-    } else {
-      _enterCtrl.forward();
-      _timerCtrl.forward();
+  Future<void> _handleShareWa() async {
+    if (_sharingWa) return;
+    if (widget.onShareWa == null) {
+      Navigator.of(context).pop(PaymentSuccessAction.shareWa);
+      return;
     }
-  }
-
-  void _dismiss() {
-    if (_dismissed || !mounted) return;
-    _dismissed = true;
-    Navigator.of(context, rootNavigator: false).maybePop();
-  }
-
-  @override
-  void dispose() {
-    _enterCtrl.dispose();
-    _timerCtrl.dispose();
-    super.dispose();
+    setState(() => _sharingWa = true);
+    try {
+      await widget.onShareWa!();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Gagal menyiapkan PDF struk. Coba dari Detail Struk.'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _sharingWa = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final textFade = CurvedAnimation(
-      parent: _enterCtrl,
-      curve: const Interval(0.42, 0.85, curve: Curves.easeOutCubic),
-    );
-    final textSlide = Tween<Offset>(
-      begin: const Offset(0, 0.14),
-      end: Offset.zero,
-    ).animate(textFade);
-
-    final hasChange = (widget.changeAmount ?? 0) > 0;
     final method = widget.paymentMethod?.trim() ?? '';
+    final invoice = widget.invoiceId?.trim() ?? '';
+    final hasChange = (widget.changeAmount ?? 0) > 0;
+    final hasMetaRows = method.isNotEmpty || invoice.isNotEmpty || hasChange;
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Material(
-          color: Colors.transparent,
-          child: GestureDetector(
-            onTap: _dismiss,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 320),
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: AppColors.slate200),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.navy.withValues(alpha: 0.14),
-                      blurRadius: 36,
-                      offset: const Offset(0, 18),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 48, 20, 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Dialog(
+            insetPadding: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
+            elevation: 16,
+            backgroundColor: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Tombol Close di pojok kanan atas
+                  Positioned(
+                    right: -8,
+                    top: -10,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.grey,
+                        size: 22,
+                      ),
+                      tooltip: 'Tutup',
+                      onPressed: () =>
+                          Navigator.of(context).pop(PaymentSuccessAction.close),
                     ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 30, 24, 22),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                  ),
+
+                  // Lencana Centang Floating di Atas
+                  Positioned(
+                    top: -60,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: _emerald,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _emerald.withValues(alpha: 0.32),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.check_rounded,
+                          color: Colors.white,
+                          size: 40,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 16),
+
+                      // 1. Ilustrasi Maskot MejaKas
+                      Image.asset(
+                        'assets/images/hero_illustration.png',
+                        height: 132,
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                        semanticLabel: 'Maskot MejaKas transaksi berhasil',
+                      ),
+                      const SizedBox(height: 12),
+
+                      // 2. Judul & Subtitle
+                      Text(
+                        widget.title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                          color: _navy,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        widget.subtitle,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: _muted,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // 3. Mini Summary Card
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: _cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: _border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Total Pembayaran',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _muted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatRupiah(widget.amount),
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.5,
+                                color: _navy,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            if (hasMetaRows) ...[
+                              const SizedBox(height: 12),
+                              const Divider(height: 1, color: _border),
+                              const SizedBox(height: 12),
+                            ],
+                            if (method.isNotEmpty)
+                              _SummaryMetaRow(
+                                label: 'Metode',
+                                value: method,
+                              ),
+                            if (hasChange) ...[
+                              const SizedBox(height: 6),
+                              _SummaryMetaRow(
+                                label: 'Kembalian',
+                                value: formatRupiah(widget.changeAmount!),
+                                valueColor: _emerald,
+                              ),
+                            ],
+                            if (invoice.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              _SummaryMetaRow(
+                                label: 'Invoice ID',
+                                value: invoice.startsWith('#')
+                                    ? invoice
+                                    : '#$invoice',
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // 4. Tombol Utama: Cetak Struk & Selesai
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          onPressed: () => Navigator.of(context)
+                              .pop(PaymentSuccessAction.print),
+                          icon: Icon(
+                            widget.primaryIcon,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                          label: Text(
+                            widget.primaryLabel,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _navy,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            elevation: 0,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // 5. Tombol Sekunder: Detail Struk & Kirim WA
+                      Row(
                         children: [
-                          // Precision checkmark badge
-                          SizedBox(
-                            width: 108,
-                            height: 108,
-                            child: AnimatedBuilder(
-                              animation: _enterCtrl,
-                              builder: (context, _) => CustomPaint(
-                                painter: _CheckmarkBadgePainter(
-                                  progress: _enterCtrl.value,
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context)
+                                  .pop(PaymentSuccessAction.detail),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _navy,
+                                side: const BorderSide(color: _border),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                              ),
+                              child: Text(
+                                widget.detailLabel,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
-
-                          // Title, amount & compact metadata
-                          FadeTransition(
-                            opacity: textFade,
-                            child: SlideTransition(
-                              position: textSlide,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    widget.title,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.3,
-                                      color: AppColors.green,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    formatRupiah(widget.amount),
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -0.8,
-                                      color: AppColors.navy,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  if (method.isNotEmpty || hasChange) ...[
-                                    const SizedBox(height: 14),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.slate50,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: AppColors.slate200,
+                          if (widget.showShareWa) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _sharingWa ? null : _handleShareWa,
+                                icon: _sharingWa
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: _navy,
                                         ),
+                                      )
+                                    : const Icon(
+                                        Icons.share_rounded,
+                                        size: 15,
                                       ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (method.isNotEmpty)
-                                            Text(
-                                              method,
-                                              style: const TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppColors.navy,
-                                              ),
-                                            ),
-                                          if (method.isNotEmpty && hasChange)
-                                            const Padding(
-                                              padding: EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                              ),
-                                              child: Text(
-                                                '•',
-                                                style: TextStyle(
-                                                  color: AppColors.slate400,
-                                                ),
-                                              ),
-                                            ),
-                                          if (hasChange)
-                                            Flexible(
-                                              child: Text(
-                                                'Kembalian ${formatRupiah(widget.changeAmount!)}',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: AppColors.slate600,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ] else if (widget.subtitle != null &&
-                                      widget.subtitle!.trim().isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      widget.subtitle!.trim(),
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        color: AppColors.slate500,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 18),
-                                  Text(
-                                    '${widget.actionLabel} →',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.slate400,
-                                    ),
+                                label: Text(
+                                  _sharingWa ? 'Menyiapkan...' : 'Kirim WA',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                ],
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: _navy,
+                                  side: const BorderSide(color: _border),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(24),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 11,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
-                    ),
-
-                    // Subtle auto-continue progress hairline
-                    AnimatedBuilder(
-                      animation: _timerCtrl,
-                      builder: (context, _) => LinearProgressIndicator(
-                        value: _timerCtrl.value,
-                        minHeight: 3,
-                        backgroundColor: AppColors.slate100,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.green,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -338,79 +420,43 @@ class _PaymentSuccessDialogState extends State<_PaymentSuccessDialog>
   }
 }
 
-class _CheckmarkBadgePainter extends CustomPainter {
-  const _CheckmarkBadgePainter({required this.progress});
+class _SummaryMetaRow extends StatelessWidget {
+  const _SummaryMetaRow({
+    required this.label,
+    required this.value,
+    this.valueColor = const Color(0xFF111D4A),
+  });
 
-  final double progress;
+  final String label;
+  final String value;
+  final Color valueColor;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final baseRadius = size.width * 0.34;
-
-    // 1. Subtle single expanding halo ring
-    final ringT = Curves.easeOutCubic.transform(
-      (progress / 0.72).clamp(0.0, 1.0),
-    );
-    if (ringT > 0 && ringT < 1) {
-      final haloRadius = baseRadius + (size.width * 0.16 * ringT);
-      final haloAlpha = (1.0 - ringT) * 0.28;
-      canvas.drawCircle(
-        center,
-        haloRadius,
-        Paint()
-          ..color = AppColors.green.withValues(alpha: haloAlpha)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5,
-      );
-    }
-
-    // 2. Soft static tint ring behind badge
-    final badgeT = Curves.easeOutBack.transform(
-      ((progress - 0.05) / 0.40).clamp(0.0, 1.0),
-    );
-    if (badgeT <= 0) return;
-
-    canvas.drawCircle(
-      center,
-      baseRadius * 1.18 * badgeT.clamp(0.0, 1.06),
-      Paint()..color = AppColors.greenSoft,
-    );
-
-    // 3. Solid emerald circle
-    canvas.drawCircle(
-      center,
-      baseRadius * badgeT.clamp(0.0, 1.05),
-      Paint()..color = AppColors.green,
-    );
-
-    // 4. Precision vector checkmark drawn along path
-    final checkT = Curves.easeOutCubic.transform(
-      ((progress - 0.34) / 0.42).clamp(0.0, 1.0),
-    );
-    if (checkT <= 0) return;
-
-    final r = baseRadius;
-    final fullPath = Path()
-      ..moveTo(center.dx - r * 0.40, center.dy + r * 0.02)
-      ..lineTo(center.dx - r * 0.10, center.dy + r * 0.32)
-      ..lineTo(center.dx + r * 0.44, center.dy - r * 0.28);
-
-    final metric = fullPath.computeMetrics().first;
-    final partial = metric.extractPath(0, metric.length * checkT);
-
-    canvas.drawPath(
-      partial,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.6
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Color(0xFF64748B),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: valueColor,
+            ),
+          ),
+        ),
+      ],
     );
   }
-
-  @override
-  bool shouldRepaint(covariant _CheckmarkBadgePainter oldDelegate) =>
-      oldDelegate.progress != progress;
 }

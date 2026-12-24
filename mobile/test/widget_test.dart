@@ -385,9 +385,9 @@ void main() {
     );
   });
 
-  testWidgets('showPaymentSuccessAnimation renders cleanly and auto-dismisses',
+  testWidgets('showPaymentSuccessAnimation renders dialog template and actions cleanly',
       (WidgetTester tester) async {
-    var completed = false;
+    PaymentSuccessAction? selected;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -396,14 +396,13 @@ void main() {
             body: Center(
               child: ElevatedButton(
                 onPressed: () async {
-                  await showPaymentSuccessAnimation(
+                  selected = await showPaymentSuccessAnimation(
                     context,
-                    amount: 54000,
-                    paymentMethod: 'Tunai',
-                    changeAmount: 46000,
-                    autoCloseDuration: const Duration(milliseconds: 600),
+                    amount: 220000,
+                    paymentMethod: 'Tunai (Cash)',
+                    changeAmount: 30000,
+                    invoiceId: 'TRX-20261224-3DDB67',
                   );
-                  completed = true;
                 },
                 child: const Text('Bayar'),
               ),
@@ -414,15 +413,18 @@ void main() {
     );
 
     await tester.tap(find.text('Bayar'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Pembayaran Berhasil'), findsOneWidget);
-    expect(find.text('Rp 54.000'), findsOneWidget);
-    expect(find.text('Tunai'), findsOneWidget);
-    expect(find.text('Kembalian Rp 46.000'), findsOneWidget);
+    expect(find.text('Transaksi Berhasil!'), findsOneWidget);
+    expect(find.text('Rp 220.000'), findsOneWidget);
+    expect(find.text('Tunai (Cash)'), findsOneWidget);
+    expect(find.text('#TRX-20261224-3DDB67'), findsOneWidget);
+    expect(find.text('Cetak Struk & Selesai'), findsOneWidget);
+    expect(find.text('Detail Struk'), findsOneWidget);
+    expect(find.text('Kirim WA'), findsOneWidget);
 
-    await tester.pumpAndSettle(const Duration(milliseconds: 800));
-    expect(completed, isTrue);
+    await tester.tap(find.text('Cetak Struk & Selesai'));
+    await tester.pumpAndSettle();
+    expect(selected, PaymentSuccessAction.print);
   });
 }

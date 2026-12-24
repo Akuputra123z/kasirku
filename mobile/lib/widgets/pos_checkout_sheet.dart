@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../screens/receipt_screen.dart';
+import '../services/receipt_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import 'payment_success_overlay.dart';
@@ -202,25 +203,33 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
       final navigator = Navigator.of(context);
       final hostContext = navigator.context;
       navigator.pop();
+      PaymentSuccessAction? action;
       if (hostContext.mounted) {
-        await showPaymentSuccessAnimation(
+        action = await showPaymentSuccessAnimation(
           hostContext,
           amount: trx.totalAmount,
           paymentMethod: trx.paymentMethodName,
           changeAmount: trx.changeAmount,
-          subtitle: trx.transactionCode,
+          invoiceId: trx.transactionCode,
+          onShareWa: () => ReceiptPdfService.shareReceiptPdf(
+            transaction: trx,
+            store: store,
+          ),
         );
       }
       if (!hostContext.mounted) return;
-      navigator.push(
-        MaterialPageRoute<void>(
-          builder: (_) => ReceiptScreen(
-            store: store,
-            transaction: trx,
-            isNewCheckout: true,
+      if (action == PaymentSuccessAction.print ||
+          action == PaymentSuccessAction.detail) {
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => ReceiptScreen(
+              store: store,
+              transaction: trx,
+              isNewCheckout: true,
+            ),
           ),
-        ),
-      );
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

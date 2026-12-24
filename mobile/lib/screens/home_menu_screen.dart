@@ -683,7 +683,11 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // ── Operasional Toko (Berjajar / Grid) ───────────────────
+                    // ── Layanan Digital: Pulsa & PPOB (Highlight Full-Width) ──
+                    _PpobHighlightCard(onTap: _openPpob),
+                    const SizedBox(height: 22),
+
+                    // ── Operasional Toko (Grid 3×3 Simetris) ─────────────────
                     const _SectionHeader('OPERASIONAL TOKO'),
                     const SizedBox(height: 10),
                     LayoutBuilder(
@@ -731,12 +735,6 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                             label: 'Karyawan',
                             meta: 'Staf & Akses',
                             onTap: _openStaff,
-                          ),
-                          _QuickTileData(
-                            icon: Icons.bolt_rounded,
-                            label: 'Pulsa & PPOB',
-                            meta: 'Digiflazz',
-                            onTap: _openPpob,
                           ),
                           _QuickTileData(
                             icon: Icons.warning_amber_rounded,
@@ -1139,15 +1137,18 @@ class _QuickTile extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    data.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
-                      letterSpacing: -0.2,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      data.label,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                        letterSpacing: -0.2,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1164,6 +1165,99 @@ class _QuickTile extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu highlight lebar (full-width) untuk layanan Pulsa, Token PLN & PPOB
+/// agar teks lega, mudah disentuh kasir, dan grid operasional tetap simetris 3×3.
+class _PpobHighlightCard extends StatelessWidget {
+  const _PpobHighlightCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.navy,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.08),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.amber.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: AppColors.amber.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.bolt_rounded,
+                  size: 24,
+                  color: AppColors.amber,
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pulsa, Token PLN & PPOB',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.25,
+                        color: Colors.white,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Jual pulsa, paket data, listrik & e-wallet',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFFCBD5E1),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 17,
+                  color: AppColors.amber,
+                ),
               ),
             ],
           ),

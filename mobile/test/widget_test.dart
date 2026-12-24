@@ -9,6 +9,7 @@ import 'package:kasirku_pos/screens/catalog_screen.dart';
 import 'package:kasirku_pos/screens/history_screen.dart';
 import 'package:kasirku_pos/screens/login_screen.dart';
 import 'package:kasirku_pos/screens/onboarding_screen.dart';
+import 'package:kasirku_pos/screens/register_screen.dart';
 import 'package:kasirku_pos/screens/report_screen.dart';
 import 'package:kasirku_pos/screens/shift_screen.dart';
 import 'package:kasirku_pos/screens/splash_screen.dart';
@@ -426,5 +427,35 @@ void main() {
     await tester.tap(find.text('Cetak Struk & Selesai'));
     await tester.pumpAndSettle();
     expect(selected, PaymentSuccessAction.print);
+  });
+
+  testWidgets('RegisterScreen renders cleanly on compact 320px phone viewport',
+      (WidgetTester tester) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ],
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(320, 568),
+              disableAnimations: true,
+            ),
+            child: RegisterScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Buat Akun Toko'), findsOneWidget);
+    expect(find.text('Daftar Cepat dengan Google'), findsOneWidget);
+    expect(find.text('Daftar Sekarang'), findsOneWidget);
+    expect(find.text('Langkah 1/2'), findsOneWidget);
   });
 }

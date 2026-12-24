@@ -8,6 +8,7 @@ import 'package:kasirku_pos/providers/pos_provider.dart';
 import 'package:kasirku_pos/screens/catalog_screen.dart';
 import 'package:kasirku_pos/screens/history_screen.dart';
 import 'package:kasirku_pos/screens/login_screen.dart';
+import 'package:kasirku_pos/screens/onboarding_screen.dart';
 import 'package:kasirku_pos/screens/report_screen.dart';
 import 'package:kasirku_pos/screens/shift_screen.dart';
 import 'package:kasirku_pos/screens/splash_screen.dart';
@@ -15,6 +16,7 @@ import 'package:kasirku_pos/services/api_client.dart';
 import 'package:kasirku_pos/services/auth_checker.dart';
 import 'package:kasirku_pos/widgets/login_animations.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeApiClient extends ApiClient {
   int transactionsFetchCount = 0;
@@ -309,5 +311,49 @@ void main() {
     expect(find.text('Laporan Penjualan'), findsOneWidget);
     expect(find.text('Grafik Penjualan'), findsOneWidget);
     expect(find.text('12:00 – 15:00'), findsOneWidget);
+  });
+
+  testWidgets('OnboardingScreen navigates 3 slides and triggers callbacks', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var loginTapped = false;
+    var registerTapped = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: true,
+          ),
+          child: OnboardingScreen(
+            onLogin: () => loginTapped = true,
+            onRegister: () => registerTapped = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('KASIR MODERN UMKM'), findsOneWidget);
+    expect(find.text('Lanjut'), findsOneWidget);
+
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('PULSA, TOKEN PLN & E-WALLET'), findsOneWidget);
+
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('LAPORAN & KONTROL TOKO'), findsOneWidget);
+    expect(find.text('Mulai Sekarang'), findsOneWidget);
+
+    await tester.tap(find.text('Mulai Sekarang'));
+    await tester.pumpAndSettle();
+    expect(registerTapped, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('onboarding_login_btn')));
+    await tester.pumpAndSettle();
+    expect(loginTapped, isTrue);
   });
 }

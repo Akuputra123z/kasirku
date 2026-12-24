@@ -5,6 +5,7 @@ import 'providers/auth_provider.dart';
 import 'providers/pos_provider.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/api_client.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
 
   final api = ApiClient();
   final authProvider = AuthProvider(api);
+  final hasSeenOnboarding = await OnboardingScreen.hasCompleted();
 
   runApp(
     MultiProvider(
@@ -24,7 +26,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider(create: (_) => PosProvider(api)),
       ],
-      child: const KasirkuApp(),
+      child: KasirkuApp(initialHasSeenOnboarding: hasSeenOnboarding),
     ),
   );
 }
@@ -34,17 +36,21 @@ class KasirkuApp extends StatefulWidget {
     super.key,
     this.splashDuration = const Duration(milliseconds: 3200),
     this.authChecker,
+    this.initialHasSeenOnboarding = true,
   });
 
   final Duration splashDuration;
   final AuthChecker? authChecker;
+  final bool initialHasSeenOnboarding;
 
   @override
   State<KasirkuApp> createState() => _KasirkuAppState();
 }
 
 class _KasirkuAppState extends State<KasirkuApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _splashCompleted = false;
+  late bool _hasSeenOnboarding = widget.initialHasSeenOnboarding;
 
   @override
   Widget build(BuildContext context) {
@@ -66,11 +72,28 @@ class _KasirkuAppState extends State<KasirkuApp> {
       );
     } else if (isAuthenticated) {
       screen = const HomeShell(key: ValueKey('home'));
+    } else if (!_hasSeenOnboarding) {
+      screen = OnboardingScreen(
+        key: const ValueKey('onboarding'),
+        onLogin: () {
+          if (mounted) {
+            setState(() => _hasSeenOnboarding = true);
+          }
+        },
+        onRegister: () {
+          if (!mounted) return;
+          setState(() => _hasSeenOnboarding = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _navigatorKey.currentState?.pushNamed('/register');
+          });
+        },
+      );
     } else {
       screen = const LoginScreen(key: ValueKey('login'));
     }
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: AppColors.brandName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,

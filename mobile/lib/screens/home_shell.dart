@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/pos_provider.dart';
+import '../services/local_notification_service.dart';
 import '../theme/app_theme.dart';
 import 'active_order_screen.dart';
 import 'history_screen.dart';
@@ -29,6 +30,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<PosProvider>().loadBootstrap();
+      LocalNotificationService.instance.requestPermission();
       _startSyncTimer();
     });
   }

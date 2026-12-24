@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
+import '../services/local_notification_service.dart';
 import '../services/receipt_printer_service.dart';
 import '../theme/app_theme.dart';
 import 'scanner_screen.dart';
@@ -1541,6 +1542,21 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   Future<void> _set(String key, bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, value);
+    if (value) {
+      await LocalNotificationService.instance.requestPermission();
+    }
+  }
+
+  Future<void> _sendTestNotification() async {
+    final granted = await LocalNotificationService.instance.showTestNotification();
+    if (!mounted) return;
+    _showSettingsToast(
+      context,
+      granted
+          ? 'Notifikasi tes dikirim! Periksa bilah notifikasi HP Anda.'
+          : 'Izin notifikasi belum aktif. Aktifkan di Pengaturan HP.',
+      isError: !granted,
+    );
   }
 
   @override
@@ -1615,6 +1631,27 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                 setState(() => _notifSound = v);
                 _set(kNotifSoundKey, v);
               },
+            ),
+            const Divider(height: 1, color: AppColors.border),
+            Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 10),
+              child: SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: OutlinedButton.icon(
+                  onPressed: _sendTestNotification,
+                  icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                  label: const Text(
+                    'Kirim Notifikasi Tes',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.navy,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: const StadiumBorder(),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

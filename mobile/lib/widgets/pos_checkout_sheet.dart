@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../screens/receipt_screen.dart';
+import '../services/local_notification_service.dart';
 import '../services/receipt_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
@@ -199,6 +200,21 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
         paidAmount: paid,
       );
       if (!mounted) return;
+      LocalNotificationService.instance.showTransactionSuccess(
+        amountLabel: formatRupiah(trx.totalAmount),
+        paymentMethod: trx.paymentMethodName,
+        invoiceCode: trx.transactionCode,
+      );
+      for (final p in pos.products) {
+        if (p.stock <= 5) {
+          LocalNotificationService.instance.showLowStockAlert(
+            productId: p.id,
+            productName: p.name,
+            remainingStock: p.stock,
+          );
+          break;
+        }
+      }
       final store = pos.store ?? context.read<AuthProvider>().store;
       final navigator = Navigator.of(context);
       final hostContext = navigator.context;

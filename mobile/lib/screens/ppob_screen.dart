@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../services/local_notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import '../widgets/payment_success_overlay.dart';
@@ -898,6 +899,11 @@ class _PpobScreenState extends State<PpobScreen> {
               if (res['transaction'] is Map<String, dynamic> && mounted) {
                 final tx = _PpobTx.fromJson(
                   res['transaction'] as Map<String, dynamic>,
+                );
+                LocalNotificationService.instance.showPpobSuccess(
+                  productName: product.name,
+                  target: target,
+                  amountLabel: formatRupiah(tx.sellingPrice),
                 );
                 final action = await showPaymentSuccessAnimation(
                   context,

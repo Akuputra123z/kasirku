@@ -10,6 +10,7 @@ import 'screens/register_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/api_client.dart';
 import 'services/auth_checker.dart';
+import 'services/local_notification_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -19,6 +20,7 @@ Future<void> main() async {
   final api = ApiClient();
   final authProvider = AuthProvider(api);
   final hasSeenOnboarding = await OnboardingScreen.hasCompleted();
+  LocalNotificationService.instance.init();
 
   runApp(
     MultiProvider(

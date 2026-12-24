@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../widgets/payment_success_overlay.dart';
 
 class _PpobProduct {
   final int id;
@@ -893,12 +894,25 @@ class _PpobScreenState extends State<PpobScreen> {
                 },
               );
               if (ctx.mounted) Navigator.pop(ctx);
-              await _loadAll(silent: true);
+              final refreshFuture = _loadAll(silent: true);
               if (res['transaction'] is Map<String, dynamic> && mounted) {
-                _showTxDetailSheet(
-                  _PpobTx.fromJson(res['transaction'] as Map<String, dynamic>),
+                final tx = _PpobTx.fromJson(
+                  res['transaction'] as Map<String, dynamic>,
                 );
+                await showPaymentSuccessAnimation(
+                  context,
+                  amount: tx.sellingPrice,
+                  paymentMethod: paymentMethod,
+                  title: tx.status.toLowerCase() == 'sukses'
+                      ? 'Pembayaran Berhasil'
+                      : 'Transaksi Diproses',
+                  subtitle: '${product.name} · $target',
+                  actionLabel: 'Lihat Detail Struk',
+                );
+                await refreshFuture;
+                if (mounted) _showTxDetailSheet(tx);
               } else {
+                await refreshFuture;
                 _toast(res['message'] as String? ?? 'Transaksi diproses.');
               }
             } catch (e) {

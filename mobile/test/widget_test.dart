@@ -15,6 +15,7 @@ import 'package:kasirku_pos/screens/splash_screen.dart';
 import 'package:kasirku_pos/services/api_client.dart';
 import 'package:kasirku_pos/services/auth_checker.dart';
 import 'package:kasirku_pos/widgets/login_animations.dart';
+import 'package:kasirku_pos/widgets/payment_success_overlay.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -382,5 +383,46 @@ void main() {
       ),
       'Email Google ini belum terdaftar.',
     );
+  });
+
+  testWidgets('showPaymentSuccessAnimation renders cleanly and auto-dismisses',
+      (WidgetTester tester) async {
+    var completed = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  await showPaymentSuccessAnimation(
+                    context,
+                    amount: 54000,
+                    paymentMethod: 'Tunai',
+                    changeAmount: 46000,
+                    autoCloseDuration: const Duration(milliseconds: 600),
+                  );
+                  completed = true;
+                },
+                child: const Text('Bayar'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Bayar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('Pembayaran Berhasil'), findsOneWidget);
+    expect(find.text('Rp 54.000'), findsOneWidget);
+    expect(find.text('Tunai'), findsOneWidget);
+    expect(find.text('Kembalian Rp 46.000'), findsOneWidget);
+
+    await tester.pumpAndSettle(const Duration(milliseconds: 800));
+    expect(completed, isTrue);
   });
 }

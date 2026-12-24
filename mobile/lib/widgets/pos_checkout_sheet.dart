@@ -7,6 +7,7 @@ import '../providers/pos_provider.dart';
 import '../screens/receipt_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import 'payment_success_overlay.dart';
 
 /// Menampilkan bottom sheet pembayaran terpadu (Tunai / QRIS Dinamis / Transfer)
 /// yang dipakai bersama oleh Katalog Kasir dan Pesanan Aktif.
@@ -199,7 +200,18 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
       if (!mounted) return;
       final store = pos.store ?? context.read<AuthProvider>().store;
       final navigator = Navigator.of(context);
+      final hostContext = navigator.context;
       navigator.pop();
+      if (hostContext.mounted) {
+        await showPaymentSuccessAnimation(
+          hostContext,
+          amount: trx.totalAmount,
+          paymentMethod: trx.paymentMethodName,
+          changeAmount: trx.changeAmount,
+          subtitle: trx.transactionCode,
+        );
+      }
+      if (!hostContext.mounted) return;
       navigator.push(
         MaterialPageRoute<void>(
           builder: (_) => ReceiptScreen(

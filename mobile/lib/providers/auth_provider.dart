@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
@@ -139,6 +140,102 @@ class AuthProvider extends ChangeNotifier {
     });
   }
 
+  /// Menerjemahkan error teknis Google Sign-In menjadi pesan singkat yang
+  /// ramah pengguna. Mengembalikan `null` jika pengguna hanya menutup popup
+  /// atau membatalkan pilihan akun (tidak perlu tampilkan alert error).
+  static String? mapGoogleSignInError(Object error) {
+    if (error is ApiException) {
+      return error.message;
+    }
+
+    final raw = (error is PlatformException
+            ? '${error.code} ${error.message ?? ''} ${error.details ?? ''}'
+            : error.toString())
+        .toLowerCase();
+
+    if (raw.contains('popup_closed') ||
+        raw.contains('sign_in_canceled') ||
+        raw.contains('sign_in_cancelled') ||
+        raw.contains('access_denied') ||
+        raw.contains('canceled') ||
+        raw.contains('cancelled')) {
+      return null;
+    }
+
+    if (raw.contains('popup_failed_to_open') || raw.contains('popup_blocked')) {
+      return 'Jendela login Google diblokir browser. Izinkan pop-up lalu coba lagi.';
+    }
+
+    if (raw.contains('network_error') ||
+        raw.contains('socketexception') ||
+        raw.contains('timeout') ||
+        raw.contains('xmlhttprequest')) {
+      return 'Koneksi internet terputus. Periksa jaringan Anda lalu coba lagi.';
+    }
+
+    if (raw.contains('apiexception: 10') ||
+        raw.contains('origin_mismatch') ||
+        raw.contains('invalid_client') ||
+        raw.contains('redirect_uri_mismatch')) {
+      return 'Login Google sedang terkendala. Silakan masuk dengan email dan kata sandi.';
+    }
+
+    return 'Gagal masuk dengan Google. Coba lagi sebentar atau gunakan email.';
+  }
+
+  Future<({GoogleSignInAccount account, String? idToken, String? accessToken})?>
+      _pickGoogleAccount({required String unavailableMessage}) async {
+    String? serverClientId = const String.fromEnvironment(
+      'GOOGLE_WEB_CLIENT_ID',
+    );
+    if (serverClientId.isEmpty) {
+      final cfg = await api.get('/auth/google-config');
+      if (cfg['enabled'] != true ||
+          cfg['client_id'] == null ||
+          (cfg['client_id'] as String).isEmpty) {
+        throw ApiException(unavailableMessage);
+      }
+      serverClientId = cfg['client_id'] as String;
+    }
+
+    final googleSignIn = GoogleSignIn(
+      scopes: const ['email', 'profile'],
+      clientId: kIsWeb ? serverClientId : null,
+      serverClientId: kIsWeb ? null : serverClientId,
+    );
+
+    try {
+      await googleSignIn.signOut();
+    } catch (_) {}
+
+    final GoogleSignInAccount? account;
+    final GoogleSignInAuthentication googleAuth;
+    try {
+      account = await googleSignIn.signIn();
+      if (account == null) {
+        return null;
+      }
+      googleAuth = await account.authentication;
+    } catch (e) {
+      final friendly = mapGoogleSignInError(e);
+      if (friendly == null) {
+        return null;
+      }
+      throw ApiException(friendly);
+    }
+
+    final idToken = googleAuth.idToken;
+    final accessToken = googleAuth.accessToken;
+    if ((idToken == null || idToken.isEmpty) &&
+        (accessToken == null || accessToken.isEmpty)) {
+      throw ApiException(
+        'Gagal memverifikasi akun Google. Coba lagi sebentar atau gunakan email.',
+      );
+    }
+
+    return (account: account, idToken: idToken, accessToken: accessToken);
+  }
+
   Future<bool> registerWithGoogle({
     required String serverUrl,
     required String storeName,
@@ -150,53 +247,23 @@ class AuthProvider extends ChangeNotifier {
     try {
       await api.setBaseUrl(serverUrl);
 
-      String? serverClientId = const String.fromEnvironment(
-        'GOOGLE_WEB_CLIENT_ID',
+      final picked = await _pickGoogleAccount(
+        unavailableMessage: 'Daftar dengan Google belum aktif saat ini.',
       );
-      if (serverClientId.isEmpty) {
-        final cfg = await api.get('/auth/google-config');
-        if (cfg['enabled'] != true ||
-            cfg['client_id'] == null ||
-            (cfg['client_id'] as String).isEmpty) {
-          throw ApiException('Daftar dengan Google belum diaktifkan di server.');
-        }
-        serverClientId = cfg['client_id'] as String;
-      }
-
-      final googleSignIn = GoogleSignIn(
-        scopes: const ['email', 'profile'],
-        clientId: kIsWeb ? serverClientId : null,
-        serverClientId: kIsWeb ? null : serverClientId,
-      );
-
-      try {
-        await googleSignIn.signOut();
-      } catch (_) {}
-
-      final account = await googleSignIn.signIn();
-      if (account == null) {
+      if (picked == null) {
         return false;
-      }
-
-      final googleAuth = await account.authentication;
-      final idToken = googleAuth.idToken;
-      final accessToken = googleAuth.accessToken;
-      if ((idToken == null || idToken.isEmpty) &&
-          (accessToken == null || accessToken.isEmpty)) {
-        throw ApiException(
-          'Token Google tidak diterima. Pastikan OAuth Client ID sudah terdaftar.',
-        );
       }
 
       final data = await api.post('/auth/google-register', data: {
         'store_name': storeName.trim(),
-        if (idToken != null && idToken.isNotEmpty) 'id_token': idToken,
-        if (accessToken != null && accessToken.isNotEmpty)
-          'access_token': accessToken,
+        if (picked.idToken != null && picked.idToken!.isNotEmpty)
+          'id_token': picked.idToken,
+        if (picked.accessToken != null && picked.accessToken!.isNotEmpty)
+          'access_token': picked.accessToken,
         'device_name': kIsWeb ? 'mejakas-google-web' : 'mejakas-google-flutter',
       });
 
-      await _persistSession(data, account.email, rememberMe);
+      await _persistSession(data, picked.account.email, rememberMe);
       return true;
     } finally {
       loading = false;
@@ -214,52 +281,22 @@ class AuthProvider extends ChangeNotifier {
     try {
       await api.setBaseUrl(serverUrl);
 
-      String? serverClientId = const String.fromEnvironment(
-        'GOOGLE_WEB_CLIENT_ID',
+      final picked = await _pickGoogleAccount(
+        unavailableMessage: 'Login Google belum aktif saat ini.',
       );
-      if (serverClientId.isEmpty) {
-        final cfg = await api.get('/auth/google-config');
-        if (cfg['enabled'] != true ||
-            cfg['client_id'] == null ||
-            (cfg['client_id'] as String).isEmpty) {
-          throw ApiException('Login Google belum diaktifkan di server.');
-        }
-        serverClientId = cfg['client_id'] as String;
-      }
-
-      final googleSignIn = GoogleSignIn(
-        scopes: const ['email', 'profile'],
-        clientId: kIsWeb ? serverClientId : null,
-        serverClientId: kIsWeb ? null : serverClientId,
-      );
-
-      try {
-        await googleSignIn.signOut();
-      } catch (_) {}
-
-      final account = await googleSignIn.signIn();
-      if (account == null) {
-        return false; // Dibatalkan oleh pengguna
-      }
-
-      final googleAuth = await account.authentication;
-      final idToken = googleAuth.idToken;
-      final accessToken = googleAuth.accessToken;
-      if ((idToken == null || idToken.isEmpty) &&
-          (accessToken == null || accessToken.isEmpty)) {
-        throw ApiException(
-          'Token Google tidak diterima. Pastikan OAuth Client ID sudah terdaftar di Google Cloud Console.',
-        );
+      if (picked == null) {
+        return false;
       }
 
       final data = await api.post('/auth/google', data: {
-        if (idToken != null && idToken.isNotEmpty) 'id_token': idToken,
-        if (accessToken != null && accessToken.isNotEmpty)
-          'access_token': accessToken,
+        if (picked.idToken != null && picked.idToken!.isNotEmpty)
+          'id_token': picked.idToken,
+        if (picked.accessToken != null && picked.accessToken!.isNotEmpty)
+          'access_token': picked.accessToken,
         'device_name': kIsWeb ? 'mejakas-google-web' : 'mejakas-google-flutter',
       });
 
-      await _persistSession(data, account.email, rememberMe);
+      await _persistSession(data, picked.account.email, rememberMe);
       return true;
     } finally {
       loading = false;

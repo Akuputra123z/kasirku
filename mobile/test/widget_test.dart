@@ -356,4 +356,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(loginTapped, isTrue);
   });
+
+  test('AuthProvider.mapGoogleSignInError returns null on popup_closed and friendly messages otherwise', () {
+    expect(
+      AuthProvider.mapGoogleSignInError(
+        Exception('[google_sign_in_web] Error on TokenResponse: popup_closed'),
+      ),
+      isNull,
+    );
+    expect(
+      AuthProvider.mapGoogleSignInError(
+        Exception('popup_failed_to_open'),
+      ),
+      contains('diblokir browser'),
+    );
+    expect(
+      AuthProvider.mapGoogleSignInError(
+        Exception('PlatformException(sign_in_failed, ApiException: 10)'),
+      ),
+      contains('email dan kata sandi'),
+    );
+    expect(
+      AuthProvider.mapGoogleSignInError(
+        ApiException('Email Google ini belum terdaftar.'),
+      ),
+      'Email Google ini belum terdaftar.',
+    );
+  });
 }

@@ -153,14 +153,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _handleAppleSignIn() {
-    if (widget.onApple != null) {
-      widget.onApple!();
-      return;
-    }
-    _showNotice('Login dengan Apple segera hadir. Gunakan Email atau Google.');
-  }
-
   void _openRegister() {
     if (widget.onRegister != null) {
       widget.onRegister!();
@@ -512,37 +504,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                   const _SocialLoginDivider(),
                                   const SizedBox(height: 20),
 
-                                  // SocialAuthButtons
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      _SocialCircleButton(
-                                        onTap: isBusy
-                                            ? null
-                                            : _handleGoogleSignIn,
-                                        semanticLabel: 'Masuk dengan Google',
-                                        child: const Text(
-                                          'G',
-                                          style: TextStyle(
-                                            fontSize: 22,
-                                            fontWeight: FontWeight.w800,
-                                            color: Color(0xFF4285F4),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      _SocialCircleButton(
-                                        onTap: isBusy
-                                            ? null
-                                            : _handleAppleSignIn,
-                                        semanticLabel: 'Masuk dengan Apple',
-                                        child: const Icon(
-                                          Icons.apple,
-                                          size: 26,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ],
+                                  // SocialAuthButton (Full-Width khusus Google)
+                                  _GoogleSignInButton(
+                                    onPressed: isBusy
+                                        ? null
+                                        : _handleGoogleSignIn,
                                   ),
                                   const SizedBox(height: 24),
 
@@ -925,37 +891,85 @@ class _SocialLoginDivider extends StatelessWidget {
   }
 }
 
-class _SocialCircleButton extends StatelessWidget {
-  const _SocialCircleButton({
-    required this.child,
-    required this.onTap,
-    required this.semanticLabel,
-  });
+class _GoogleSignInButton extends StatelessWidget {
+  const _GoogleSignInButton({required this.onPressed});
 
-  final Widget child;
-  final VoidCallback? onTap;
-  final String semanticLabel;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(30),
-        child: Container(
-          width: 50,
-          height: 50,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(color: _LoginPalette.border),
-          ),
-          alignment: Alignment.center,
-          child: child,
+    return SizedBox(
+      height: 50,
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: _LoginPalette.navy,
+          side: const BorderSide(color: _LoginPalette.border, width: 1.2),
+          shape: const StadiumBorder(),
+          elevation: 0,
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CustomPaint(painter: _GoogleLogoPainter()),
+            ),
+            SizedBox(width: 10),
+            Text(
+              'Lanjutkan dengan Google',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: _LoginPalette.navy,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _GoogleLogoPainter extends CustomPainter {
+  const _GoogleLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final c = Offset(s / 2, s / 2);
+    final r = s * 0.42;
+    final stroke = s * 0.19;
+    final rect = Rect.fromCircle(center: c, radius: r);
+
+    Paint arcPaint(Color color) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    // Merah (atas)
+    canvas.drawArc(rect, -2.55, 1.85, false, arcPaint(const Color(0xFFEA4335)));
+    // Kuning (kiri)
+    canvas.drawArc(rect, 2.35, 1.40, false, arcPaint(const Color(0xFFFBBC05)));
+    // Hijau (bawah)
+    canvas.drawArc(rect, 0.65, 1.75, false, arcPaint(const Color(0xFF34A853)));
+    // Biru (kanan)
+    canvas.drawArc(rect, -0.15, 0.88, false, arcPaint(const Color(0xFF4285F4)));
+
+    // Batang horizontal biru huruf G
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(
+      Rect.fromLTWH(c.dx, c.dy - stroke / 2, r + stroke / 2, stroke),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

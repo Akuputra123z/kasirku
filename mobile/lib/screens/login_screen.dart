@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -9,18 +7,22 @@ import '../widgets/login_animations.dart' show FadeSlideIn;
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
-class _P {
-  static const green = Color(0xFF1B1F3B); // Mejakas Navy
-  static const saffron = Color(0xFFF5B83D); // Mejakas Amber
-  static const ink = Color(0xFF1E1B4B); // Mejakas Ink
-  static const paper = Color(0xFFFBFAF7); // Mejakas Paper
-  static const border = Color(0xFFE4E6EE);
-  static const muted = Color(0xFF646A82);
-  static const danger = Color(0xFFDC2626);
+/// Palet warna khusus halaman login MejaKas (selaras dengan onboarding & brand).
+abstract final class _LoginPalette {
+  static const Color navy = Color(0xFF111D4A);
+  static const Color amber = Color(0xFFF5B727);
+  static const Color creamBg = Color(0xFFFFFEF8);
+  static const Color blobLight = Color(0xFFFDE68A);
+  static const Color blobMid = Color(0xFFFCD34D);
+  static const Color border = Color(0xFFE5E7EB);
+  static const Color textMuted = Color(0xFF64748B);
+  static const Color hint = Color(0xFF94A3B8);
+  static const Color danger = Color(0xFFDC2626);
+  static const Color success = Color(0xFF059669);
 }
 
-/// Login bergaya "hero illustration": pemandangan kota kecil di pagi hari
-/// (matahari, awan bergerak, deretan toko) + kartu putih berisi form.
+/// Halaman Login modern MejaKas dengan ilustrasi hero maskot,
+/// dekorasi blob hangat, dan kartu form terintegrasi dengan AuthProvider.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
@@ -43,73 +45,49 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
-  static const _headerH = 330.0;
-  static const _overlap = 32.0;
+class _LoginScreenState extends State<LoginScreen> {
+  static const String _heroAsset = 'assets/images/hero_illustration.png';
 
-  late final AnimationController _loop;
-  final _form = GlobalKey<FormState>();
-  final _storeName = TextEditingController();
-  final _email = TextEditingController();
-  final _pass = TextEditingController();
-  final _server = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _serverController = TextEditingController();
 
-  bool _isRegister = false;
-  bool _hide = true;
-  bool _remember = true;
+  bool _obscurePassword = true;
+  bool _rememberMe = true;
   bool _busy = false;
+  bool _precached = false;
 
   @override
   void initState() {
     super.initState();
-    _loop = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 60),
-    );
     final auth = context.read<AuthProvider>();
-    _server.text = auth.api.baseUrl;
+    _serverController.text = auth.api.baseUrl;
     if (auth.rememberedEmail != null && auth.rememberedEmail!.isNotEmpty) {
-      _email.text = auth.rememberedEmail!;
-      _remember = true;
+      _emailController.text = auth.rememberedEmail!;
+      _rememberMe = true;
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _loop.stop();
-      _loop.value = 0.15;
-    } else if (!_loop.isAnimating) {
-      _loop.repeat();
+    if (!_precached) {
+      _precached = true;
+      precacheImage(const AssetImage(_heroAsset), context);
     }
   }
 
   @override
   void dispose() {
-    _loop.dispose();
-    _storeName.dispose();
-    _email.dispose();
-    _pass.dispose();
-    _server.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _serverController.dispose();
     super.dispose();
   }
 
-  void _toggleRegister() {
-    if (widget.onRegister != null) {
-      widget.onRegister!();
-      return;
-    }
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RegisterScreen(initialServerUrl: _server.text),
-      ),
-    );
-  }
-
-  void _showNotice(String message, {bool isError = false}) {
+  void _showNotice(String message, {bool isError = false, bool isSuccess = false}) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -119,63 +97,81 @@ class _LoginScreenState extends State<LoginScreen>
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          backgroundColor: isError ? _P.danger : _P.ink,
+          backgroundColor: isError
+              ? _LoginPalette.danger
+              : isSuccess
+                  ? _LoginPalette.success
+                  : _LoginPalette.navy,
         ),
       );
   }
 
-  Future<void> _submit() async {
+  Future<void> _handleLogin() async {
     FocusScope.of(context).unfocus();
-    if (!(_form.currentState?.validate() ?? false) || _busy) return;
+    if (!(_formKey.currentState?.validate() ?? false) || _busy) return;
     setState(() => _busy = true);
     try {
-      if (widget.onSubmit != null && !_isRegister) {
-        await widget.onSubmit!(_email.text.trim(), _pass.text, _remember);
+      if (widget.onSubmit != null) {
+        await widget.onSubmit!(
+          _emailController.text.trim(),
+          _passwordController.text,
+          _rememberMe,
+        );
       } else {
-        final auth = context.read<AuthProvider>();
-        if (_isRegister) {
-          await auth.register(
-            serverUrl: _server.text,
-            storeName: _storeName.text,
-            email: _email.text,
-            password: _pass.text,
-            rememberMe: _remember,
-          );
-        } else {
-          await auth.login(
-            serverUrl: _server.text,
-            email: _email.text,
-            password: _pass.text,
-            rememberMe: _remember,
-          );
-        }
+        await context.read<AuthProvider>().login(
+              serverUrl: _serverController.text,
+              email: _emailController.text.trim(),
+              password: _passwordController.text,
+              rememberMe: _rememberMe,
+            );
       }
       TextInput.finishAutofillContext();
     } catch (e) {
-      if (mounted) {
-        _showNotice(e.toString(), isError: true);
-      }
+      _showNotice(e.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _handleGoogleSignIn() async {
+    if (widget.onGoogle != null) {
+      widget.onGoogle!();
+      return;
+    }
     if (_busy) return;
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     try {
       await context.read<AuthProvider>().loginWithGoogle(
-            serverUrl: _server.text,
-            rememberMe: _remember,
+            serverUrl: _serverController.text,
+            rememberMe: _rememberMe,
           );
     } catch (e) {
-      if (mounted) {
-        _showNotice(e.toString(), isError: true);
-      }
+      _showNotice(e.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _handleAppleSignIn() {
+    if (widget.onApple != null) {
+      widget.onApple!();
+      return;
+    }
+    _showNotice('Login dengan Apple segera hadir. Gunakan Email atau Google.');
+  }
+
+  void _openRegister() {
+    if (widget.onRegister != null) {
+      widget.onRegister!();
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RegisterScreen(initialServerUrl: _serverController.text),
+      ),
+    );
   }
 
   Future<void> _openForgotPassword() async {
@@ -186,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen>
     final result = await Navigator.of(context).push<Map<String, String>>(
       MaterialPageRoute<Map<String, String>>(
         builder: (_) => ForgotPasswordScreen(
-          initialEmail: _email.text.trim(),
+          initialEmail: _emailController.text.trim(),
         ),
       ),
     );
@@ -194,27 +190,16 @@ class _LoginScreenState extends State<LoginScreen>
     final resetEmail = result['email'];
     final message = result['message'];
     if (resetEmail != null && resetEmail.isNotEmpty) {
-      _email.text = resetEmail;
+      _emailController.text = resetEmail;
     }
-    _pass.clear();
+    _passwordController.clear();
     if (message != null && message.isNotEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(message),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            backgroundColor: _P.green,
-          ),
-        );
+      _showNotice(message, isSuccess: true);
     }
   }
 
   void _openServerConfigSheet() {
-    final tempCtrl = TextEditingController(text: _server.text);
+    final tempCtrl = TextEditingController(text: _serverController.text);
 
     showModalBottomSheet<void>(
       context: context,
@@ -241,24 +226,30 @@ class _LoginScreenState extends State<LoginScreen>
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: _P.ink,
+                  color: _LoginPalette.navy,
                 ),
               ),
               const SizedBox(height: 6),
               const Text(
-                'iOS Simulator / Web: http://127.0.0.1:8000\nHP fisik (Wi-Fi sama): http://<IP-Laptop>:8000',
+                'Produksi: https://mejakas.com\nLokal: http://<IP-Laptop>:8000',
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.5,
-                  color: _P.muted,
+                  color: _LoginPalette.textMuted,
                 ),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: tempCtrl,
                 keyboardType: TextInputType.url,
-                decoration: _dec('http://127.0.0.1:8000', Icons.dns_outlined)
-                    .copyWith(labelText: 'URL Server'),
+                decoration: InputDecoration(
+                  labelText: 'URL Server',
+                  hintText: 'https://mejakas.com',
+                  prefixIcon: const Icon(Icons.dns_outlined, size: 20),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               FilledButton(
@@ -272,13 +263,13 @@ class _LoginScreenState extends State<LoginScreen>
                     );
                     return;
                   }
-                  setState(() => _server.text = value);
+                  setState(() => _serverController.text = value);
                   context.read<AuthProvider>().api.setBaseUrl(value);
                   Navigator.pop(ctx);
-                  _showNotice('URL server disimpan: $value');
+                  _showNotice('URL server disimpan: $value', isSuccess: true);
                 },
                 style: FilledButton.styleFrom(
-                  backgroundColor: _P.green,
+                  backgroundColor: _LoginPalette.navy,
                   minimumSize: const Size.fromHeight(48),
                 ),
                 child: const Text('Simpan URL Server'),
@@ -296,76 +287,290 @@ class _LoginScreenState extends State<LoginScreen>
     final isBusy = _busy || providerLoading;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
       child: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
-          backgroundColor: Colors.white,
-          body: LayoutBuilder(
-            builder: (context, c) => Stack(
-              children: [
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: _headerH,
-                  child: RepaintBoundary(
-                    child: CustomPaint(painter: _ScenePainter(_loop)),
+          backgroundColor: _LoginPalette.creamBg,
+          body: Stack(
+            children: [
+              // 1. Komponen: BackgroundDecoration
+              const _BackgroundDecoration(),
+
+              // 2. Konten Utama
+              SafeArea(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 18,
                   ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 28),
-                      child: FadeSlideIn(
-                        delay: const Duration(milliseconds: 100),
-                        child: const _Brand(),
-                      ),
-                    ),
-                  ),
-                ),
-                SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: _headerH - _overlap),
+                      // BrandHeader (tekan lama untuk pengaturan URL server)
                       FadeSlideIn(
-                        delay: const Duration(milliseconds: 200),
-                        dy: 48,
-                        child: Container(
-                          width: double.infinity,
-                          constraints: BoxConstraints(
-                            minHeight: math.max(
-                              0.0,
-                              c.maxHeight - (_headerH - _overlap),
-                            ),
+                        delay: Duration.zero,
+                        child: GestureDetector(
+                          onLongPress: _openServerConfigSheet,
+                          child: const _BrandHeader(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // HeroIllustration
+                      FadeSlideIn(
+                        delay: const Duration(milliseconds: 70),
+                        child: Center(
+                          child: Image.asset(
+                            _heroAsset,
+                            height: 168,
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.medium,
+                            semanticLabel: 'Ilustrasi kasir MejaKas',
                           ),
-                          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                          decoration: const BoxDecoration(
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // WelcomeHeader
+                      const FadeSlideIn(
+                        delay: Duration(milliseconds: 120),
+                        child: _WelcomeHeader(),
+                      ),
+                      const SizedBox(height: 22),
+
+                      // Card Form Login
+                      FadeSlideIn(
+                        delay: const Duration(milliseconds: 170),
+                        child: Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(_overlap),
-                            ),
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(color: Colors.grey.shade100),
                             boxShadow: [
                               BoxShadow(
-                                color: Color(0x1A000000),
+                                color: Colors.black.withValues(alpha: 0.045),
                                 blurRadius: 24,
-                                offset: Offset(0, -6),
+                                offset: const Offset(0, 8),
                               ),
                             ],
                           ),
-                          child: SafeArea(
-                            top: false,
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxWidth: 430),
-                                child: _buildForm(isBusy),
+                          child: AutofillGroup(
+                            child: Form(
+                              key: _formKey,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // Input Email
+                                  _InputField(
+                                    label: 'Email',
+                                    icon: Icons.mail_outline_rounded,
+                                    hintText: 'Masukkan email Anda',
+                                    controller: _emailController,
+                                    keyboardType: TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.next,
+                                    autofillHints: const [AutofillHints.email],
+                                    enabled: !isBusy,
+                                    validator: (val) {
+                                      final v = val?.trim() ?? '';
+                                      if (v.isEmpty) {
+                                        return 'Email tidak boleh kosong';
+                                      }
+                                      if (!v.contains('@') ||
+                                          !v.contains('.')) {
+                                        return 'Format email tidak valid';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  const SizedBox(height: 18),
+
+                                  // Input Kata Sandi
+                                  _InputField(
+                                    label: 'Kata Sandi',
+                                    icon: Icons.lock_outline_rounded,
+                                    hintText: 'Masukkan kata sandi',
+                                    controller: _passwordController,
+                                    obscureText: _obscurePassword,
+                                    textInputAction: TextInputAction.done,
+                                    autofillHints: const [
+                                      AutofillHints.password,
+                                    ],
+                                    enabled: !isBusy,
+                                    onFieldSubmitted: (_) => _handleLogin(),
+                                    suffixIcon: IconButton(
+                                      onPressed: () {
+                                        setState(() {
+                                          _obscurePassword = !_obscurePassword;
+                                        });
+                                      },
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_off_outlined
+                                            : Icons.visibility_outlined,
+                                        color: _LoginPalette.navy
+                                            .withValues(alpha: 0.75),
+                                        size: 22,
+                                      ),
+                                    ),
+                                    validator: (val) =>
+                                        val == null || val.isEmpty
+                                            ? 'Kata sandi tidak boleh kosong'
+                                            : null,
+                                  ),
+                                  const SizedBox(height: 14),
+
+                                  // FormActionsRow (Ingat saya & Lupa kata sandi?)
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      InkWell(
+                                        onTap: isBusy
+                                            ? null
+                                            : () {
+                                                setState(() {
+                                                  _rememberMe = !_rememberMe;
+                                                });
+                                              },
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            SizedBox(
+                                              width: 22,
+                                              height: 22,
+                                              child: Checkbox(
+                                                value: _rememberMe,
+                                                onChanged: isBusy
+                                                    ? null
+                                                    : (val) {
+                                                        setState(() {
+                                                          _rememberMe =
+                                                              val ?? false;
+                                                        });
+                                                      },
+                                                activeColor: _LoginPalette.navy,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(5),
+                                                ),
+                                                side: const BorderSide(
+                                                  color: _LoginPalette.border,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            const Text(
+                                              'Ingat saya',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w500,
+                                                color: _LoginPalette.navy,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: isBusy
+                                            ? null
+                                            : _openForgotPassword,
+                                        style: TextButton.styleFrom(
+                                          padding: EdgeInsets.zero,
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        child: const Text(
+                                          'Lupa kata sandi?',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: _LoginPalette.navy,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 24),
+
+                                  // PrimaryButton (Masuk)
+                                  _PrimaryButton(
+                                    label: 'Masuk',
+                                    loading: isBusy,
+                                    onPressed: isBusy ? null : _handleLogin,
+                                  ),
+                                  const SizedBox(height: 24),
+
+                                  // SocialLoginDivider
+                                  const _SocialLoginDivider(),
+                                  const SizedBox(height: 20),
+
+                                  // SocialAuthButtons
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      _SocialCircleButton(
+                                        onTap: isBusy
+                                            ? null
+                                            : _handleGoogleSignIn,
+                                        semanticLabel: 'Masuk dengan Google',
+                                        child: const Text(
+                                          'G',
+                                          style: TextStyle(
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF4285F4),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      _SocialCircleButton(
+                                        onTap: isBusy
+                                            ? null
+                                            : _handleAppleSignIn,
+                                        semanticLabel: 'Masuk dengan Apple',
+                                        child: const Icon(
+                                          Icons.apple,
+                                          size: 26,
+                                          color: Colors.black,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 24),
+
+                                  // AuthFooterLink
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Text(
+                                        'Belum punya akun? ',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: _LoginPalette.textMuted,
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: isBusy ? null : _openRegister,
+                                        child: const Text(
+                                          'Daftar',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: _LoginPalette.navy,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -374,564 +579,383 @@ class _LoginScreenState extends State<LoginScreen>
                     ],
                   ),
                 ),
-                Positioned(
-                  top: 0,
-                  right: 8,
-                  child: SafeArea(
-                    bottom: false,
-                    child: IconButton(
-                      tooltip: 'Atur URL Server',
-                      onPressed: _openServerConfigSheet,
-                      icon: const Icon(
-                        Icons.tune_rounded,
-                        color: _P.green,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildForm(bool isBusy) {
-    return AutofillGroup(
-      child: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+// =======================
+// KOMPONEN MODULAR
+// =======================
+
+class _BackgroundDecoration extends StatelessWidget {
+  const _BackgroundDecoration();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          Positioned(
+            top: -70,
+            right: -60,
+            child: Container(
+              width: 210,
+              height: 210,
+              decoration: BoxDecoration(
+                color: _LoginPalette.blobLight.withValues(alpha: 0.45),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Positioned(
+            top: -30,
+            right: -30,
+            child: Container(
+              width: 140,
+              height: 140,
+              decoration: BoxDecoration(
+                color: _LoginPalette.blobMid.withValues(alpha: 0.30),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -80,
+            left: -70,
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                color: _LoginPalette.blobLight.withValues(alpha: 0.45),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BrandHeader extends StatelessWidget {
+  const _BrandHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: _LoginPalette.navy,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text(
+                'M',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Container(
+                width: 18,
+                height: 2.5,
+                decoration: BoxDecoration(
+                  color: _LoginPalette.amber,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Text(
+          'mejakas',
+          style: TextStyle(
+            color: _LoginPalette.navy,
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WelcomeHeader extends StatelessWidget {
+  const _WelcomeHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        const Text(
+          'Selamat Datang',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: _LoginPalette.navy,
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Masuk untuk mulai melayani pelanggan',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: _LoginPalette.textMuted,
+            fontSize: 15,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+        const SizedBox(height: 14),
+        // PageIndicator accent
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Center(
-              child: Text(
-                _isRegister ? 'Mulai Toko Anda' : 'Selamat Datang',
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  color: _P.green,
-                  letterSpacing: -0.5,
-                ),
+            Container(
+              width: 28,
+              height: 6,
+              decoration: BoxDecoration(
+                color: _LoginPalette.amber,
+                borderRadius: BorderRadius.circular(6),
               ),
             ),
-            const SizedBox(height: 6),
-            Center(
-              child: Text(
-                _isRegister
-                    ? 'Daftarkan toko Anda untuk mulai mencatat transaksi'
-                    : 'Masuk untuk mulai melayani pelanggan',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: _P.muted),
-              ),
-            ),
-            const SizedBox(height: 24),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              child: !_isRegister
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const _Label('Nama Toko'),
-                          TextFormField(
-                            controller: _storeName,
-                            textInputAction: TextInputAction.next,
-                            decoration: _dec(
-                              'Contoh: Kedai Kopi Nusantara',
-                              Icons.storefront_outlined,
-                            ),
-                            validator: (v) {
-                              if (!_isRegister) return null;
-                              if (v == null || v.trim().length < 2) {
-                                return 'Nama toko minimal 2 karakter';
-                              }
-                              return null;
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-            const _Label('Email'),
-            TextFormField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              textInputAction: TextInputAction.next,
-              decoration: _dec('Masukkan email Anda', Icons.mail_outline),
-              validator: (v) {
-                final s = v?.trim() ?? '';
-                if (s.isEmpty) return 'Email wajib diisi';
-                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(s)) {
-                  return 'Format email tidak valid';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-            const _Label('Kata Sandi'),
-            TextFormField(
-              controller: _pass,
-              obscureText: _hide,
-              autofillHints: [
-                _isRegister
-                    ? AutofillHints.newPassword
-                    : AutofillHints.password,
-              ],
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _submit(),
-              decoration: _dec(
-                'Masukkan kata sandi',
-                Icons.lock_outline,
-                suffix: IconButton(
-                  tooltip:
-                      _hide ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
-                  icon: Icon(
-                    _hide
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                  ),
-                  onPressed: () => setState(() => _hide = !_hide),
-                ),
-              ),
-              validator: (v) {
-                if (v == null || v.isEmpty) return 'Kata sandi wajib diisi';
-                if (_isRegister && v.length < 8) {
-                  return 'Kata sandi minimal 8 karakter';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() => _remember = !_remember),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Checkbox(
-                          value: _remember,
-                          activeColor: _P.green,
-                          onChanged: (v) =>
-                              setState(() => _remember = v ?? false),
-                        ),
-                        const Text(
-                          'Ingat saya',
-                          style: TextStyle(color: _P.ink),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!_isRegister)
-                    TextButton(
-                      onPressed: _openForgotPassword,
-                      style: TextButton.styleFrom(foregroundColor: _P.green),
-                      child: const Text(
-                        'Lupa kata sandi?',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: FilledButton(
-                onPressed: isBusy ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _P.green,
-                  disabledBackgroundColor: _P.green.withValues(alpha: 0.6),
-                  shape: const StadiumBorder(),
-                ),
-                child: isBusy
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(
-                        _isRegister ? 'Daftar Toko' : 'Masuk',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 22),
-            const Row(
-              children: [
-                Expanded(child: Divider(color: _P.border)),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    'Atau masuk dengan',
-                    style: TextStyle(fontSize: 12, color: _P.muted),
-                  ),
-                ),
-                Expanded(child: Divider(color: _P.border)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _Social(
-                  label: 'Masuk dengan Google',
-                  onTap: widget.onGoogle ?? _handleGoogleSignIn,
-                  child: const Text(
-                    'G',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF4285F4),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 20),
-                _Social(
-                  label: 'Masuk dengan Apple',
-                  onTap: widget.onApple ??
-                      () => _showNotice(
-                            'Login Apple akan segera tersedia di versi iOS.',
-                          ),
-                  child: const Icon(Icons.apple, size: 26, color: Colors.black),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Center(
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    _isRegister ? 'Sudah punya akun? ' : 'Belum punya akun? ',
-                    style: const TextStyle(color: _P.muted),
-                  ),
-                  GestureDetector(
-                    onTap: _toggleRegister,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        _isRegister ? 'Masuk' : 'Daftar',
-                        style: const TextStyle(
-                          color: _P.green,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+            const SizedBox(width: 6),
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                shape: BoxShape.circle,
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  InputDecoration _dec(String hint, IconData icon, {Widget? suffix}) {
-    OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: c, width: w),
-        );
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF9AA5A0)),
-      prefixIcon: Icon(icon, color: _P.muted),
-      suffixIcon: suffix,
-      filled: true,
-      fillColor: const Color(0xFFFAFBFA),
-      contentPadding: const EdgeInsets.symmetric(vertical: 18),
-      enabledBorder: b(_P.border),
-      focusedBorder: b(_P.green, 1.6),
-      errorBorder: b(Colors.red.shade400),
-      focusedErrorBorder: b(Colors.red.shade400, 1.6),
+      ],
     );
   }
 }
 
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            color: _P.ink,
-            fontSize: 14,
-          ),
-        ),
-      );
-}
+class _InputField extends StatelessWidget {
+  const _InputField({
+    required this.label,
+    required this.icon,
+    required this.hintText,
+    required this.controller,
+    this.obscureText = false,
+    this.suffixIcon,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofillHints,
+    this.enabled = true,
+    this.onFieldSubmitted,
+    this.validator,
+  });
 
-class _Social extends StatelessWidget {
-  const _Social({required this.child, required this.label, this.onTap});
-  final Widget child;
   final String label;
-  final VoidCallback? onTap;
+  final IconData icon;
+  final String hintText;
+  final TextEditingController controller;
+  final bool obscureText;
+  final Widget? suffixIcon;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
+  final bool enabled;
+  final ValueChanged<String>? onFieldSubmitted;
+  final String? Function(String?)? validator;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: InkResponse(
-          onTap: onTap,
-          radius: 32,
-          child: Container(
-            width: 56,
-            height: 56,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: _P.border),
-              color: const Color(0xFFFAFBFA),
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 18, color: _LoginPalette.navy),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                color: _LoginPalette.navy,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            child: child,
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: controller,
+          obscureText: obscureText,
+          keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          autofillHints: autofillHints,
+          enabled: enabled,
+          onFieldSubmitted: onFieldSubmitted,
+          validator: validator,
+          style: const TextStyle(color: _LoginPalette.navy, fontSize: 14),
+          decoration: InputDecoration(
+            hintText: hintText,
+            hintStyle: const TextStyle(color: _LoginPalette.hint, fontSize: 14),
+            suffixIcon: suffixIcon,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 14,
+            ),
+            filled: true,
+            fillColor: Colors.white,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: _LoginPalette.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(
+                color: _LoginPalette.navy,
+                width: 1.5,
+              ),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.redAccent),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+            ),
           ),
         ),
-      );
-}
-
-/// Logo + nama Mejakas.
-class _Brand extends StatelessWidget {
-  const _Brand();
-  @override
-  Widget build(BuildContext context) => Image.asset(
-        'assets/icon/mejakas-terang.png',
-        height: 46,
-        fit: BoxFit.contain,
-      );
-}
-
-class _MarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 120);
-    final r = Path()
-      ..moveTo(24, 12)
-      ..lineTo(96, 12)
-      ..lineTo(96, 98);
-    for (var x = 90.0; x >= 24; x -= 6) {
-      r.lineTo(x, ((x - 24) / 6).round().isEven ? 98 : 92);
-    }
-    r.close();
-    canvas.drawPath(r, Paint()..color = _P.green);
-    Paint s(Color c) => Paint()
-      ..color = c
-      ..strokeWidth = 9
-      ..strokeCap = StrokeCap.square
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(const Offset(45, 32), const Offset(45, 78), s(_P.paper));
-    canvas.drawLine(const Offset(45, 57), const Offset(74, 32), s(_P.paper));
-    canvas.drawLine(const Offset(52, 58), const Offset(76, 80), s(_P.saffron));
+      ],
+    );
   }
-
-  @override
-  bool shouldRepaint(_MarkPainter old) => false;
 }
 
-/// Pemandangan: langit pagi, matahari berdenyut pelan, awan melayang,
-/// bukit berlapis, deretan toko berkanopi, dan pohon.
-/// t = 0..1 selama 60 detik; semua gerakan berulang mulus.
-class _ScenePainter extends CustomPainter {
-  _ScenePainter(this.anim) : super(repaint: anim);
-  final Animation<double> anim;
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool loading;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final w = size.width, h = size.height, t = anim.value;
-    final rect = Offset.zero & size;
-
-    // Langit
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFBFE6F2), Color(0xFFF8F3E3), Color(0xFFFBD9A8)],
-          stops: [0, 0.55, 1],
-        ).createShader(rect),
-    );
-
-    // Matahari + halo (denyut 15x per 60 dtk = 4 dtk sekali)
-    final sun = Offset(w * 0.8, h * 0.3);
-    final pulse = 1 + 0.07 * math.sin(t * 2 * math.pi * 15);
-    canvas.drawCircle(
-      sun,
-      130 * pulse,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xAAFFF3B0), Color(0x00FFF3B0)],
-        ).createShader(Rect.fromCircle(center: sun, radius: 130 * pulse)),
-    );
-    canvas.drawCircle(sun, 24, Paint()..color = const Color(0xFFFFF4C2));
-
-    // Awan melayang (k bilangan bulat => loop mulus)
-    final cp = Paint()..color = Colors.white.withValues(alpha: 0.9);
-    for (final (x0, y, s, k) in const [
-      (0.1, 0.2, 1.0, 1),
-      (0.55, 0.38, 0.75, 2),
-      (0.85, 0.12, 0.6, 1),
-    ]) {
-      final span = w + 200;
-      final x = (x0 * w + k * t * span) % span - 100;
-      _cloud(canvas, x, h * y, s, cp);
-    }
-
-    // Bukit
-    _hill(canvas, size, h * 0.62, 1.2, 0.6, 0.04, const Color(0xFFD5DAEC));
-    _hill(canvas, size, h * 0.72, 1.8, 2.0, 0.035, const Color(0xFFB3BCD9));
-
-    // Deretan toko
-    final y0 = h * 0.87;
-    const walls = [
-      Color(0xFFF3E3C7),
-      Color(0xFFE9CBA7),
-      Color(0xFFF7EFDC),
-      Color(0xFFD9EBE4),
-    ];
-    const specs = [
-      (-0.02, 0.2, 70.0),
-      (0.17, 0.19, 98.0),
-      (0.34, 0.17, 62.0),
-      (0.49, 0.2, 88.0),
-      (0.67, 0.18, 66.0),
-      (0.83, 0.2, 82.0),
-    ];
-    for (var i = 0; i < specs.length; i++) {
-      final (fx, fw, bh) = specs[i];
-      final x = fx * w, bw = fw * w, top = y0 - bh;
-      final wall = walls[i % walls.length];
-      canvas.drawRect(Rect.fromLTWH(x, top, bw, bh), Paint()..color = wall);
-      canvas.drawRect(
-        Rect.fromLTWH(x - 2, top - 6, bw + 4, 8),
-        Paint()..color = Color.lerp(wall, Colors.black, 0.14)!,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + bw * 0.15, top + bh * 0.16, bw * 0.7, 14),
-          const Radius.circular(3),
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _LoginPalette.navy,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: _LoginPalette.navy.withValues(alpha: 0.65),
+          disabledForegroundColor: Colors.white,
+          elevation: 4,
+          shadowColor: _LoginPalette.navy.withValues(alpha: 0.35),
+          shape: const StadiumBorder(),
         ),
-        Paint()..color = _P.green,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(x + bw * 0.25, top + bh * 0.16 + 6, bw * 0.5, 2),
-        Paint()..color = _P.saffron,
-      );
-      final ay = top + bh * 0.45;
-      canvas.drawRect(
-        Rect.fromLTRB(x + 6, ay + 14, x + bw - 6, y0),
-        Paint()..color = const Color(0xFFBFE3D6).withValues(alpha: 0.85),
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(x + bw / 2 - 7, ay + 22, 14, y0 - ay - 22),
-        Paint()..color = _P.green.withValues(alpha: 0.35),
-      );
-      _awning(canvas, x + 2, ay, bw - 4, i.isEven ? _P.green : _P.saffron);
-    }
-
-    // Trotoar
-    canvas.drawRect(
-      Rect.fromLTRB(0, y0, w, h),
-      Paint()..color = const Color(0xFFD9C7A5),
-    );
-
-    // Pohon
-    for (final fx in const [0.05, 0.95]) {
-      final cx = fx * w;
-      canvas.drawRect(
-        Rect.fromLTWH(cx - 3, y0 - 30, 6, 32),
-        Paint()..color = const Color(0xFF6B4A2E),
-      );
-      canvas.drawCircle(
-        Offset(cx, y0 - 44),
-        24,
-        Paint()..color = const Color(0xFF3E8F68),
-      );
-      canvas.drawCircle(
-        Offset(cx + 12, y0 - 34),
-        16,
-        Paint()..color = const Color(0xFF2F7A57),
-      );
-    }
-  }
-
-  void _cloud(Canvas c, double cx, double cy, double s, Paint p) {
-    c.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx, cy + 6 * s),
-          width: 96 * s,
-          height: 22 * s,
-        ),
-        Radius.circular(11 * s),
+        child: loading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward_rounded, size: 20),
+                ],
+              ),
       ),
-      p,
     );
-    c.drawCircle(Offset(cx - 18 * s, cy - 2 * s), 16 * s, p);
-    c.drawCircle(Offset(cx + 8 * s, cy - 10 * s), 20 * s, p);
-    c.drawCircle(Offset(cx + 30 * s, cy), 13 * s, p);
   }
+}
 
-  void _hill(
-    Canvas c,
-    Size size,
-    double base,
-    double freq,
-    double phase,
-    double amp,
-    Color color,
-  ) {
-    final p = Path()..moveTo(0, size.height);
-    for (var x = 0.0; x <= size.width + 8; x += 8) {
-      p.lineTo(
-        x,
-        base +
-            math.sin(x / size.width * 2 * math.pi * freq + phase) *
-                size.height *
-                amp,
-      );
-    }
-    p.lineTo(size.width, size.height);
-    p.close();
-    c.drawPath(p, Paint()..color = color);
-  }
-
-  void _awning(Canvas c, double x, double y, double w, Color col) {
-    const sw = 10.0;
-    final n = (w / sw).floor();
-    final off = (w - n * sw) / 2;
-    for (var i = 0; i < n; i++) {
-      final p = Paint()..color = i.isEven ? col : Colors.white;
-      final px = x + off + i * sw;
-      c.drawRect(Rect.fromLTWH(px, y, sw, 11), p);
-      c.drawArc(Rect.fromLTWH(px, y + 5, sw, 12), 0, math.pi, true, p);
-    }
-  }
+class _SocialLoginDivider extends StatelessWidget {
+  const _SocialLoginDivider();
 
   @override
-  bool shouldRepaint(_ScenePainter old) => false;
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: Divider(color: Colors.grey.shade200, thickness: 1)),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            'Atau masuk dengan',
+            style: TextStyle(
+              color: _LoginPalette.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        Expanded(child: Divider(color: Colors.grey.shade200, thickness: 1)),
+      ],
+    );
+  }
+}
+
+class _SocialCircleButton extends StatelessWidget {
+  const _SocialCircleButton({
+    required this.child,
+    required this.onTap,
+    required this.semanticLabel,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final String semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(30),
+        child: Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: _LoginPalette.border),
+          ),
+          alignment: Alignment.center,
+          child: child,
+        ),
+      ),
+    );
+  }
 }

@@ -54,6 +54,7 @@ import { cn } from '@/lib/utils';
 interface WalletState {
     wallet_balance: number;
     markup_amount: number;
+    round_step?: number;
     platform_margin: number;
     can_manage: boolean;
 }
@@ -274,6 +275,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     // Margin Settings Modal
     const [marginOpen, setMarginOpen] = useState<boolean>(false);
     const [marginDraft, setMarginDraft] = useState<string>(String(initialWallet.markup_amount));
+    const [roundStepDraft, setRoundStepDraft] = useState<number>(initialWallet.round_step ?? 500);
     const [savingMargin, setSavingMargin] = useState<boolean>(false);
 
     // ---- Fetchers ----
@@ -595,14 +597,19 @@ export default function TenantPpobPage({ initialWallet }: Props) {
             const res = await apiJson<{
                 message: string;
                 markup_amount: number;
+                round_step: number;
                 wallet_balance: number;
             }>('/store-ppob/settings', {
                 method: 'PUT',
-                body: JSON.stringify({ markup_amount: num }),
+                body: JSON.stringify({
+                    markup_amount: num,
+                    round_step: roundStepDraft,
+                }),
             });
             setWallet((prev) => ({
                 ...prev,
                 markup_amount: res.markup_amount,
+                round_step: res.round_step ?? roundStepDraft,
                 wallet_balance: res.wallet_balance ?? prev.wallet_balance,
             }));
             setMarginOpen(false);
@@ -725,6 +732,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                             size="sm"
                             onClick={() => {
                                 setMarginDraft(String(wallet.markup_amount));
+                                setRoundStepDraft(wallet.round_step ?? 500);
                                 setMarginOpen(true);
                             }}
                         >
@@ -1885,7 +1893,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                         <div className="space-y-1.5">
                             <Label htmlFor="ppob-margin-input">Margin Toko (Rp / transaksi)</Label>
                             <Input
@@ -1898,9 +1906,42 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                 onChange={(e) => setMarginDraft(e.target.value)}
                             />
                         </div>
+
+                        <div className="space-y-1.5">
+                            <Label>Pembulatan Harga Jual (Ke Atas)</Label>
+                            <div className="grid grid-cols-3 gap-2">
+                                {[
+                                    { value: 500, label: 'Rp 500' },
+                                    { value: 1000, label: 'Rp 1.000' },
+                                    { value: 0, label: 'Tanpa' },
+                                ].map((opt) => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() => setRoundStepDraft(opt.value)}
+                                        className={cn(
+                                            'rounded-lg border py-2 text-xs font-semibold transition',
+                                            roundStepDraft === opt.value
+                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                : 'bg-background hover:bg-muted',
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
                         <p className="text-xs text-muted-foreground">
-                            Contoh: Jika modal toko Rp 20.400 dan margin Rp 1.500, maka harga jual ke
-                            pelanggan menjadi Rp 21.900 (profit bersih toko Rp 1.500).
+                            Contoh: Modal Rp 52.250 + Margin Rp 1.500 = Rp 53.750 → otomatis dibulatkan menjadi{' '}
+                            <strong>
+                                {roundStepDraft === 1000
+                                    ? 'Rp 54.000'
+                                    : roundStepDraft === 500
+                                      ? 'Rp 54.000'
+                                      : 'Rp 53.750'}
+                            </strong>{' '}
+                            (selisih pembulatan masuk sebagai tambahan profit toko).
                         </p>
                     </div>
 

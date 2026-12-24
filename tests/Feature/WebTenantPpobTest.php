@@ -85,3 +85,25 @@ it('renders web store PPOB page and processes wallet purchase with platform marg
         ->assertJsonPath('wallet_balance', 79500)
         ->assertJsonPath('transaction.digiflazz_status', 'Sukses');
 });
+
+it('rounds store PPOB selling price upward to Rp 500 or Rp 1000 cleanly', function () {
+    $wallet = app(\App\Services\PpobWalletService::class);
+
+    // 52.250 + 1.500 = 53.750 -> Rp 54.000 (profit toko 1.750)
+    $r500 = $wallet->calculateStoreSellingPrice(52250, 1500, 500);
+    expect($r500['selling_price'])->toBe(54000.0)
+        ->and($r500['effective_markup'])->toBe(1750.0);
+
+    // 6.455 + 1.500 = 7.955 -> Rp 8.000
+    $rSmall = $wallet->calculateStoreSellingPrice(6455, 1500, 500);
+    expect($rSmall['selling_price'])->toBe(8000.0);
+
+    // 102.235 + 1.500 = 103.735 -> Rp 104.000 (kelipatan 1000)
+    $r1000 = $wallet->calculateStoreSellingPrice(102235, 1500, 1000);
+    expect($r1000['selling_price'])->toBe(104000.0);
+
+    // Tanpa pembulatan (0) -> tepat 53.750
+    $rExact = $wallet->calculateStoreSellingPrice(52250, 1500, 0);
+    expect($rExact['selling_price'])->toBe(53750.0)
+        ->and($rExact['effective_markup'])->toBe(1500.0);
+});

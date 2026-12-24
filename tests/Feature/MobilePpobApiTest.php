@@ -66,11 +66,12 @@ it('enforces store wallet balance, platform margin, idempotency, and auto-refund
 
     expect((float) $tenant->fresh()->ppob_balance)->toBe(50000.0);
 
-    // 3. Check product catalog includes platform margin (10200 + 400 = 10600 modal toko, +1500 = 12100 jual)
+    // 3. Check product catalog includes platform margin + default Rp 500 upward rounding
+    // (10200 + 400 = 10600 modal toko, +1500 = 12100 -> dibulatkan ke atas Rp 500 = 12500)
     $this->getJson('/api/v1/ppob/products?category=Pulsa')
         ->assertOk()
         ->assertJsonPath('products.0.seller_price', 10600)
-        ->assertJsonPath('products.0.selling_price', 12100);
+        ->assertJsonPath('products.0.selling_price', 12500);
 
     // 4. Successful purchase deducts storeCost (10600) & records platform margin (400)
     Http::fake([
@@ -103,7 +104,7 @@ it('enforces store wallet balance, platform margin, idempotency, and auto-refund
     $order = Order::where('tenant_id', $tenant->id)->where('type', 'ppob')->first();
     expect((float) $order->ppob_seller_price)->toBe(10200.0);
     expect((float) $order->ppob_platform_margin)->toBe(400.0);
-    expect((float) $order->ppob_markup)->toBe(1500.0);
+    expect((float) $order->ppob_markup)->toBe(1900.0); // 1500 margin + 400 selisih pembulatan Rp 500
 
     // 5. Wallet ledgers endpoint lists topup & debit
     $this->getJson('/api/v1/ppob/wallet/ledgers')

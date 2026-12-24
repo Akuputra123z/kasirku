@@ -143,6 +143,7 @@ class _PpobScreenState extends State<PpobScreen> {
 
   bool _canManage = false;
   int _markupAmount = 1500;
+  int _roundStep = 500;
   double _walletBalance = 0;
 
   String _selectedCategory = 'Pulsa';
@@ -263,6 +264,7 @@ class _PpobScreenState extends State<PpobScreen> {
       setState(() {
         _canManage = cfg['can_manage'] == true;
         _markupAmount = (cfg['markup_amount'] as num?)?.toInt() ?? 1500;
+        _roundStep = (cfg['round_step'] as num?)?.toInt() ?? 500;
         _walletBalance = (cfg['wallet_balance'] as num?)?.toDouble() ?? 0;
 
         _categories = mergedCats;
@@ -395,6 +397,7 @@ class _PpobScreenState extends State<PpobScreen> {
 
   Future<void> _openMarginSheet() async {
     final markupCtrl = TextEditingController(text: '$_markupAmount');
+    int selectedRound = _roundStep;
     bool saving = false;
 
     await showModalBottomSheet<void>(
@@ -412,6 +415,7 @@ class _PpobScreenState extends State<PpobScreen> {
                 '/ppob/settings',
                 data: {
                   'markup_amount': int.tryParse(markupCtrl.text.trim()) ?? 1500,
+                  'round_step': selectedRound,
                 },
               );
               if (ctx.mounted) Navigator.pop(ctx);
@@ -425,7 +429,7 @@ class _PpobScreenState extends State<PpobScreen> {
 
           return _SheetWrap(
             title: 'Margin Keuntungan Toko',
-            subtitle: 'Tambahan keuntungan otomatis di atas harga modal PPOB',
+            subtitle: 'Tambahan keuntungan & pembulatan harga jual PPOB',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -449,6 +453,32 @@ class _PpobScreenState extends State<PpobScreen> {
                         markupCtrl.text = '$v';
                         setSheetState(() {});
                       },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Pembulatan Harga Jual (Ke Atas)',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: const [
+                    (500, 'Kelipatan Rp 500'),
+                    (1000, 'Kelipatan Rp 1.000'),
+                    (0, 'Tanpa Pembulatan'),
+                  ].map((opt) {
+                    final active = selectedRound == opt.$1;
+                    return ChoiceChip(
+                      label: Text(opt.$2),
+                      selected: active,
+                      onSelected: (_) =>
+                          setSheetState(() => selectedRound = opt.$1),
                     );
                   }).toList(),
                 ),

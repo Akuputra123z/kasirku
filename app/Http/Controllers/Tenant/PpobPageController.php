@@ -38,6 +38,7 @@ class PpobPageController extends Controller
             'initialWallet' => [
                 'wallet_balance' => (float) ($tenant?->ppob_balance ?? 0),
                 'markup_amount' => (int) ($cfg['markup_amount'] ?? 1500),
+                'round_step' => (int) ($cfg['round_step'] ?? 500),
                 'platform_margin' => $this->wallet->platformMarginForTenant($tenant),
                 'can_manage' => $canManage,
             ],

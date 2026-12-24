@@ -64,6 +64,27 @@ class PpobWalletService
     }
 
     /**
+     * Hitung harga jual kasir toko (B2B) dengan pembulatan ke atas (default kelipatan Rp 500)
+     * agar kembalian kasir selalu bulat dan selisih pembulatan masuk sebagai profit toko.
+     *
+     * @return array{selling_price: float, effective_markup: float}
+     */
+    public function calculateStoreSellingPrice(float $storeCost, int $markupAmount, int $roundStep = 500): array
+    {
+        $raw = $storeCost + max(0, $markupAmount);
+        $step = in_array($roundStep, [500, 1000], true) ? $roundStep : 0;
+
+        $sellingPrice = $step > 0
+            ? (float) (ceil($raw / $step) * $step)
+            : (float) round($raw);
+
+        return [
+            'selling_price' => $sellingPrice,
+            'effective_markup' => max(0.0, $sellingPrice - $storeCost),
+        ];
+    }
+
+    /**
      * Atomically deduct store PPOB balance with row-level lock & idempotency.
      *
      * @throws RuntimeException when balance is insufficient

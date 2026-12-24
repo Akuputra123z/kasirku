@@ -39,6 +39,7 @@ class PpobController extends Controller
             'configured' => true,
             'wallet_balance' => (float) ($tenant->ppob_balance ?? 0),
             'markup_amount' => (int) ($cfg['markup_amount'] ?? 1500),
+            'round_step' => (int) ($cfg['round_step'] ?? 500),
             'platform_margin' => $this->wallet->platformMarginForTenant($tenant),
             'can_manage' => $this->isManager($request->user()->id, $tenant->id),
         ]);
@@ -59,18 +60,25 @@ class PpobController extends Controller
 
         $validated = $request->validate([
             'markup_amount' => ['required', 'integer', 'min:0', 'max:500000'],
+            'round_step' => ['nullable', 'integer', Rule::in([0, 500, 1000])],
         ]);
 
         $settings = is_array($tenant->settings) ? $tenant->settings : [];
         $settings['digiflazz'] = is_array($settings['digiflazz'] ?? null) ? $settings['digiflazz'] : [];
         $settings['digiflazz']['markup_amount'] = (int) $validated['markup_amount'];
+        if (array_key_exists('round_step', $validated) && $validated['round_step'] !== null) {
+            $settings['digiflazz']['round_step'] = (int) $validated['round_step'];
+        } elseif (! isset($settings['digiflazz']['round_step'])) {
+            $settings['digiflazz']['round_step'] = 500;
+        }
 
         $tenant->update(['settings' => $settings]);
         $tenant->refresh();
 
         return response()->json([
-            'message' => 'Margin keuntungan PPOB toko berhasil disimpan.',
+            'message' => 'Pengaturan margin & pembulatan PPOB toko berhasil disimpan.',
             'markup_amount' => $settings['digiflazz']['markup_amount'],
+            'round_step' => (int) ($settings['digiflazz']['round_step'] ?? 500),
             'wallet_balance' => (float) ($tenant->ppob_balance ?? 0),
         ]);
     }
@@ -100,6 +108,7 @@ class PpobController extends Controller
     {
         $tenant = tenant();
         $storeMarkup = (int) ($tenant?->settings['digiflazz']['markup_amount'] ?? 1500);
+        $roundStep = (int) ($tenant?->settings['digiflazz']['round_step'] ?? 500);
         $platformMargin = $this->wallet->platformMarginForTenant($tenant);
 
         $category = trim((string) $request->query('category', ''));
@@ -163,10 +172,10 @@ class PpobController extends Controller
                 }
             )
             ->take(250)
-            ->map(function (array $p) use ($platformMargin, $storeMarkup) {
+            ->map(function (array $p) use ($platformMargin, $storeMarkup, $roundStep) {
                 $sellerPrice = (float) ($p['seller_price'] ?? 0);
                 $storeCost = (float) ($sellerPrice + $platformMargin);
-                $sellingPrice = (float) ($storeCost + $storeMarkup);
+                $calc = $this->wallet->calculateStoreSellingPrice($storeCost, $storeMarkup, $roundStep);
 
                 return [
                     'id' => $p['id'],
@@ -177,8 +186,8 @@ class PpobController extends Controller
                     'type' => $p['type'],
                     // Store sees store_cost (includes platform margin) as their modal price.
                     'seller_price' => $storeCost,
-                    'selling_price' => $sellingPrice,
-                    'markup' => (float) $storeMarkup,
+                    'selling_price' => $calc['selling_price'],
+                    'markup' => $calc['effective_markup'],
                     'description' => $p['description'] ?? '',
                 ];
             })
@@ -188,6 +197,7 @@ class PpobController extends Controller
             'categories' => $categories,
             'brands' => $brands,
             'markup_amount' => $storeMarkup,
+            'round_step' => $roundStep,
             'products' => $filtered,
         ]);
     }
@@ -247,9 +257,12 @@ class PpobController extends Controller
         $storeCost = $digiflazzPrice + $platformMargin;
 
         $defaultStoreMarkup = (int) ($tenant->settings['digiflazz']['markup_amount'] ?? 1500);
+        $roundStep = (int) ($tenant->settings['digiflazz']['round_step'] ?? 500);
+        $defaultPricing = $this->wallet->calculateStoreSellingPrice($storeCost, $defaultStoreMarkup, $roundStep);
+
         $sellingPrice = isset($validated['selling_price']) && (float) $validated['selling_price'] >= $storeCost
             ? (float) $validated['selling_price']
-            : $storeCost + $defaultStoreMarkup;
+            : $defaultPricing['selling_price'];
         $storeProfit = max(0, $sellingPrice - $storeCost);
 
         $customerNo = preg_replace('/\s+/', '', trim($validated['customer_no']));

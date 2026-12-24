@@ -73,6 +73,20 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * Daftar OAuth Client ID Google yang sah (Web, iOS, & tambahan dari env).
+     *
+     * @return list<string>
+     */
+    private function allowedGoogleClientIds(): array
+    {
+        return array_values(array_unique(array_filter([
+            trim((string) config('services.google.client_id', '')),
+            trim((string) config('services.google.ios_client_id', '')),
+            ...((array) config('services.google.allowed_client_ids', [])),
+        ])));
+    }
+
     public function googleConfig(): JsonResponse
     {
         $clientId = trim((string) config('services.google.client_id', ''));
@@ -91,8 +105,8 @@ class AuthController extends Controller
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $expectedClientId = trim((string) config('services.google.client_id', ''));
-        if ($expectedClientId === '') {
+        $allowedClientIds = $this->allowedGoogleClientIds();
+        if ($allowedClientIds === []) {
             return response()->json([
                 'message' => 'Login Google belum dikonfigurasi di server.',
             ], 503);
@@ -101,6 +115,7 @@ class AuthController extends Controller
         $email = '';
         $emailVerified = false;
         $aud = '';
+        $azp = '';
 
         try {
             if (! empty($validated['id_token'])) {
@@ -116,6 +131,7 @@ class AuthController extends Controller
 
                 $payload = $tokenInfo->json();
                 $aud = (string) ($payload['aud'] ?? '');
+                $azp = (string) ($payload['azp'] ?? '');
                 $email = strtolower(trim((string) ($payload['email'] ?? '')));
                 $emailVerified = filter_var($payload['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
             } else {
@@ -131,6 +147,7 @@ class AuthController extends Controller
 
                 $info = $tokenInfo->json();
                 $aud = (string) ($info['aud'] ?? $info['azp'] ?? '');
+                $azp = (string) ($info['azp'] ?? '');
                 $email = strtolower(trim((string) ($info['email'] ?? '')));
                 $emailVerified = filter_var($info['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
@@ -152,7 +169,10 @@ class AuthController extends Controller
             ], 502);
         }
 
-        if ($aud !== $expectedClientId || $email === '' || ! $emailVerified) {
+        $clientMatches = in_array($aud, $allowedClientIds, true)
+            || ($azp !== '' && in_array($azp, $allowedClientIds, true));
+
+        if (! $clientMatches || $email === '' || ! $emailVerified) {
             return response()->json([
                 'message' => 'Verifikasi akun Google gagal. Pastikan Client ID sudah sesuai.',
             ], 401);
@@ -467,8 +487,8 @@ class AuthController extends Controller
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $expectedClientId = trim((string) config('services.google.client_id', ''));
-        if ($expectedClientId === '') {
+        $allowedClientIds = $this->allowedGoogleClientIds();
+        if ($allowedClientIds === []) {
             return response()->json([
                 'message' => 'Login Google belum dikonfigurasi di server.',
             ], 503);
@@ -478,6 +498,7 @@ class AuthController extends Controller
         $name = '';
         $emailVerified = false;
         $aud = '';
+        $azp = '';
 
         try {
             if (! empty($validated['id_token'])) {
@@ -491,6 +512,7 @@ class AuthController extends Controller
 
                 $payload = $tokenInfo->json();
                 $aud = (string) ($payload['aud'] ?? '');
+                $azp = (string) ($payload['azp'] ?? '');
                 $email = strtolower(trim((string) ($payload['email'] ?? '')));
                 $name = trim((string) ($payload['name'] ?? ''));
                 $emailVerified = filter_var($payload['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -505,6 +527,7 @@ class AuthController extends Controller
 
                 $info = $tokenInfo->json();
                 $aud = (string) ($info['aud'] ?? $info['azp'] ?? '');
+                $azp = (string) ($info['azp'] ?? '');
                 $email = strtolower(trim((string) ($info['email'] ?? '')));
                 $emailVerified = filter_var($info['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
@@ -523,7 +546,10 @@ class AuthController extends Controller
             return response()->json(['message' => 'Gagal memverifikasi akun Google.'], 502);
         }
 
-        if ($aud !== $expectedClientId || $email === '' || ! $emailVerified) {
+        $clientMatches = in_array($aud, $allowedClientIds, true)
+            || ($azp !== '' && in_array($azp, $allowedClientIds, true));
+
+        if (! $clientMatches || $email === '' || ! $emailVerified) {
             return response()->json(['message' => 'Verifikasi akun Google gagal.'], 401);
         }
 

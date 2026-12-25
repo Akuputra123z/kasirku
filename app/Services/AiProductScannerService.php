@@ -26,7 +26,7 @@ class AiProductScannerService
      */
     public function scanImage(UploadedFile $image, Tenant $tenant, int $userId): array
     {
-        $apiKey = trim((string) config('services.gemini.api_key', ''));
+        $apiKey = trim((string) config('services.gemini.api_key', ''), " \t\n\r\0\x0B\"'<>");
         if ($apiKey === '') {
             throw new RuntimeException('Fitur AI Kamera belum diaktifkan di server.');
         }
@@ -148,7 +148,10 @@ class AiProductScannerService
                 throw new RuntimeException('Batas permintaan AI sementara tercapai. Tunggu beberapa detik lalu coba lagi.');
             }
 
-            throw new RuntimeException('Layanan AI Kamera sedang sibuk (HTTP '.$response->status().'). Coba foto ulang atau gunakan scan barcode.');
+            $apiMsg = trim((string) data_get($response->json(), 'error.message', ''));
+            $detail = $apiMsg !== '' ? ' — '.mb_substr($apiMsg, 0, 140) : '';
+
+            throw new RuntimeException('Layanan AI Kamera gagal (HTTP '.$response->status().')'.$detail);
         }
 
         $body = $response->json();

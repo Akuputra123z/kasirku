@@ -482,62 +482,113 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              const Text(
-                                'OMZET HARI INI',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.1,
-                                  color: Color(0xFF94A3B8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Text(
+                                          'OMZET HARI INI',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.1,
+                                            color: Color(0xFF94A3B8),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            '· $todayLabel',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                              color: Color(0xFF94A3B8),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    _loading
+                                        ? Container(
+                                            height: 36,
+                                            width: 170,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white12,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          )
+                                        : FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              formatRupiah(_todayRevenue),
+                                              maxLines: 1,
+                                              style: const TextStyle(
+                                                fontSize: 30,
+                                                fontWeight: FontWeight.w800,
+                                                color: Colors.white,
+                                                letterSpacing: -0.8,
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      width: 36,
+                                      height: 3.5,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.amber,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                todayLabel,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: Color(0xFF94A3B8),
+                              const SizedBox(width: 14),
+                              Container(
+                                width: 76,
+                                height: 76,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: const Color(0xFFFFF8E1),
+                                  border: Border.all(
+                                    color:
+                                        AppColors.amber.withValues(alpha: 0.75),
+                                    width: 2.2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.22),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Transform.scale(
+                                  scale: 1.24,
+                                  child: Image.asset(
+                                    'assets/images/home_mascot.jpg',
+                                    fit: BoxFit.cover,
+                                    gaplessPlayback: true,
+                                    filterQuality: FilterQuality.medium,
+                                    semanticLabel: 'Maskot Omzet MejaKas',
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 10),
-                          _loading
-                              ? Container(
-                                  height: 36,
-                                  width: 190,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white12,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                )
-                              : FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    formatRupiah(_todayRevenue),
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                      fontSize: 31,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
-                                      letterSpacing: -0.8,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                          const SizedBox(height: 12),
-                          Container(
-                            width: 36,
-                            height: 3.5,
-                            decoration: BoxDecoration(
-                              color: AppColors.amber,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
                           ),
                           const SizedBox(height: 18),
                           Container(

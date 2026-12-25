@@ -56,21 +56,21 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       title: 'Kasir Cepat,\nStruk Langsung Jadi',
       subtitle:
           'Catat pesanan dalam hitungan detik, cetak struk thermal Bluetooth, atau kirim struk PDF langsung ke WhatsApp pelanggan.',
-      imageAsset: 'assets/images/mejakas-maskot.png',
+      imageAsset: 'assets/images/onboarding_slide_1.jpg',
     ),
     _OnboardingSlideData(
       badge: 'PULSA, TOKEN PLN & E-WALLET',
       title: 'Cuan Tambahan\ndari Transaksi PPOB',
       subtitle:
           'Jual token listrik, pulsa, dan top-up e-wallet dari satu aplikasi. Harga jual otomatis dibulatkan rapi tanpa ribet uang receh.',
-      imageAsset: 'assets/images/mejakas-maskot-ppob.png',
+      imageAsset: 'assets/images/onboarding_slide_2.jpg',
     ),
     _OnboardingSlideData(
       badge: 'LAPORAN & KONTROL TOKO',
       title: 'Pantau Omzet &\nShift Real-Time',
       subtitle:
           'Grafik penjualan harian, kontrol stok otomatis, hingga manajemen kasir dan banyak cabang langsung dari genggaman Anda.',
-      imageAsset: 'assets/images/mejakas-maskot-omzet.png',
+      imageAsset: 'assets/images/onboarding_slide_3.jpg',
     ),
   ];
 
@@ -140,7 +140,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         statusBarColor: Colors.transparent,
       ),
       child: Scaffold(
-        backgroundColor: AppColors.paper,
+        backgroundColor: Colors.white,
         body: SafeArea(
           child: Column(
             children: [

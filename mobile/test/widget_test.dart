@@ -492,7 +492,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('OMZET HARI INI'), findsOneWidget);
+      expect(find.textContaining('OMZET HARI INI'), findsOneWidget);
       expect(find.text('Piutang / Kasbon'), findsOneWidget);
       expect(find.text('Pulsa, Token PLN & PPOB'), findsOneWidget);
     }

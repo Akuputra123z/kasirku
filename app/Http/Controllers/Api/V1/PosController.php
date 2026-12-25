@@ -137,7 +137,7 @@ class PosController extends Controller
     public function aiScan(Request $request, AiProductScannerService $scanner): JsonResponse
     {
         $request->validate([
-            'image' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
+            'image' => ['required', 'file', 'mimes:jpeg,jpg,png,webp,heic,heif', 'max:8192'],
         ]);
 
         $tenant = tenant();

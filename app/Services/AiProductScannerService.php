@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -127,6 +128,12 @@ class AiProductScannerService
         $latencyMs = (int) round((microtime(true) - $startedAt) * 1000);
 
         if (! $response->ok()) {
+            Log::warning('Gemini AI product scan failed', [
+                'tenant_id' => $tenant->id,
+                'status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 500),
+            ]);
+
             AiUsageLog::create([
                 'user_id' => $userId,
                 'feature' => self::FEATURE,
@@ -137,7 +144,11 @@ class AiProductScannerService
                 'created_at' => now(),
             ]);
 
-            throw new RuntimeException('Layanan AI Kamera sedang sibuk. Coba foto ulang atau gunakan scan barcode.');
+            if ($response->status() === 429) {
+                throw new RuntimeException('Batas permintaan AI sementara tercapai. Tunggu beberapa detik lalu coba lagi.');
+            }
+
+            throw new RuntimeException('Layanan AI Kamera sedang sibuk (HTTP '.$response->status().'). Coba foto ulang atau gunakan scan barcode.');
         }
 
         $body = $response->json();

@@ -45,7 +45,7 @@ class PosController extends Controller
             ->where('status', 'active')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get()
+            ->get(['id', 'sku', 'barcode', 'name', 'price', 'stock', 'category_id', 'image_url'])
             ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'sku' => $p->sku,
@@ -76,19 +76,27 @@ class PosController extends Controller
 
         $activeShift = Shift::where('user_id', $request->user()->id)
             ->whereNull('end_time')
-            ->first();
+            ->first(['id', 'start_time', 'starting_cash']);
 
-        $customers = Customer::whereHas('stores', fn ($q) => $q->where('tenant_id', tenant_id()))
-            ->with(['storeCustomer' => fn ($q) => $q->where('tenant_id', tenant_id())])
-            ->select('id', 'name', 'phone', 'email')
-            ->orderBy('name')
+        $customers = Customer::query()
+            ->join('store_customer', function ($join) {
+                $join->on('customers.id', '=', 'store_customer.customer_id')
+                    ->where('store_customer.tenant_id', '=', tenant_id());
+            })
+            ->select([
+                'customers.id',
+                'customers.name',
+                'customers.phone',
+                'store_customer.loyalty_points',
+            ])
+            ->orderBy('customers.name')
             ->take(100)
             ->get()
             ->map(fn ($c) => [
                 'id' => $c->id,
                 'name' => $c->name,
                 'phone' => $c->phone,
-                'loyalty_points' => (int) ($c->storeCustomer?->first()?->loyalty_points ?? 0),
+                'loyalty_points' => (int) ($c->loyalty_points ?? 0),
             ]);
 
         return response()->json([

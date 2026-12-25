@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
+import '../services/local_cache.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import 'catalog_screen.dart';
@@ -63,27 +64,44 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
     }
   }
 
+  void _applyDashboardData(Map<String, dynamic> data) {
+    _todayRevenue = (data['today_revenue'] as num?)?.toDouble() ?? 0;
+    _todayTransactions = (data['today_transactions'] as num?)?.toInt() ?? 0;
+    _totalReceivables = (data['total_receivables'] as num?)?.toDouble() ?? 0;
+    _openReceivablesCount =
+        (data['open_receivables_count'] as num?)?.toInt() ?? 0;
+    _receivableCustomersCount =
+        (data['receivable_customers_count'] as num?)?.toInt() ?? 0;
+    _apiTotalProducts = (data['total_products'] as num?)?.toInt();
+    _apiLowStockCount = (data['low_stock_count'] as num?)?.toInt();
+    _paymentBreakdown = ((data['payment_breakdown'] as List?) ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+  }
+
   Future<void> _loadDashboard({bool silent = false}) async {
-    if (!silent && mounted) {
+    var hydratedFromCache = false;
+    if (!silent && _loading) {
+      final cached = await LocalCache.readJson(LocalCache.dashboardKey);
+      if (cached != null && mounted) {
+        setState(() {
+          _applyDashboardData(cached);
+          _loading = false;
+        });
+        hydratedFromCache = true;
+      }
+    }
+
+    if (!silent && !hydratedFromCache && mounted) {
       setState(() => _loading = true);
     }
     try {
       final api = context.read<AuthProvider>().api;
       final data = await api.get('/dashboard');
       if (!mounted) return;
+      LocalCache.writeJson(LocalCache.dashboardKey, data);
       setState(() {
-        _todayRevenue = (data['today_revenue'] as num?)?.toDouble() ?? 0;
-        _todayTransactions = (data['today_transactions'] as num?)?.toInt() ?? 0;
-        _totalReceivables = (data['total_receivables'] as num?)?.toDouble() ?? 0;
-        _openReceivablesCount =
-            (data['open_receivables_count'] as num?)?.toInt() ?? 0;
-        _receivableCustomersCount =
-            (data['receivable_customers_count'] as num?)?.toInt() ?? 0;
-        _apiTotalProducts = (data['total_products'] as num?)?.toInt();
-        _apiLowStockCount = (data['low_stock_count'] as num?)?.toInt();
-        _paymentBreakdown = ((data['payment_breakdown'] as List?) ?? [])
-            .whereType<Map<String, dynamic>>()
-            .toList();
+        _applyDashboardData(data);
         _loading = false;
       });
     } catch (_) {

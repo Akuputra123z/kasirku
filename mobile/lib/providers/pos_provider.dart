@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
+import '../services/local_cache.dart';
 
 class PosProvider extends ChangeNotifier {
   final ApiClient api;
@@ -132,8 +133,41 @@ class PosProvider extends ChangeNotifier {
     return sum;
   }
 
+  void _applyBootstrapData(Map<String, dynamic> data) {
+    categories = ((data['categories'] as List?) ?? [])
+        .map((e) => CategoryItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    products = ((data['products'] as List?) ?? [])
+        .map((e) => ProductItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    paymentMethods = ((data['payment_methods'] as List?) ?? [])
+        .map((e) => PaymentMethodItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    customers = ((data['customers'] as List?) ?? [])
+        .map((e) => CustomerItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    activeShift = data['active_shift'] is Map<String, dynamic>
+        ? ShiftItem.fromJson(data['active_shift'] as Map<String, dynamic>)
+        : null;
+    store = data['store'] is Map<String, dynamic>
+        ? StoreInfo.fromJson(data['store'] as Map<String, dynamic>)
+        : null;
+  }
+
   Future<void> loadBootstrap({bool silent = false}) async {
-    if (!silent) {
+    var hydratedFromCache = false;
+    if (!silent && products.isEmpty) {
+      final cached = await LocalCache.readJson(LocalCache.posBootstrapKey);
+      if (cached != null) {
+        _applyBootstrapData(cached);
+        hydratedFromCache = true;
+        loading = false;
+        error = null;
+        notifyListeners();
+      }
+    }
+
+    if (!silent && !hydratedFromCache) {
       loading = true;
       error = null;
       notifyListeners();
@@ -141,30 +175,14 @@ class PosProvider extends ChangeNotifier {
 
     try {
       final data = await api.get('/pos/bootstrap');
-      categories = ((data['categories'] as List?) ?? [])
-          .map((e) => CategoryItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-      products = ((data['products'] as List?) ?? [])
-          .map((e) => ProductItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-      paymentMethods = ((data['payment_methods'] as List?) ?? [])
-          .map((e) => PaymentMethodItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-      customers = ((data['customers'] as List?) ?? [])
-          .map((e) => CustomerItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-      activeShift = data['active_shift'] is Map<String, dynamic>
-          ? ShiftItem.fromJson(data['active_shift'] as Map<String, dynamic>)
-          : null;
-      store = data['store'] is Map<String, dynamic>
-          ? StoreInfo.fromJson(data['store'] as Map<String, dynamic>)
-          : null;
+      _applyBootstrapData(data);
+      LocalCache.writeJson(LocalCache.posBootstrapKey, data);
     } catch (e) {
-      if (!silent) {
+      if (!silent && !hydratedFromCache) {
         error = e.toString();
       }
     } finally {
-      if (!silent) {
+      if (!silent && !hydratedFromCache) {
         loading = false;
       }
       notifyListeners();

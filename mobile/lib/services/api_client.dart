@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'local_cache.dart';
+
 class ApiException implements Exception {
   final String message;
   final int? statusCode;
@@ -34,6 +36,7 @@ class ApiClient {
         receiveTimeout: const Duration(seconds: 20),
         headers: const {
           'Accept': 'application/json',
+          'Accept-Encoding': 'gzip',
           'Content-Type': 'application/json',
         },
       ),
@@ -83,6 +86,9 @@ class ApiClient {
 
   Future<void> setToken(String? token) async {
     _token = token;
+    if (token == null || token.isEmpty) {
+      await LocalCache.clearAll();
+    }
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
       if (token == null || token.isEmpty) {

@@ -14,22 +14,33 @@ class DashboardController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $todayTransactions = Transaction::whereDate('created_at', today())
-            ->where('status', 'completed')
-            ->with('paymentMethod:id,name,type')
+        $dayStart = now()->startOfDay();
+        $dayEnd = now()->endOfDay();
+
+        // Single index-friendly SQL aggregation grouped by payment method (avoids loading all Transaction rows into PHP memory).
+        $breakdownRows = Transaction::query()
+            ->leftJoin('payment_methods', 'transactions.payment_method_id', '=', 'payment_methods.id')
+            ->where('transactions.status', 'completed')
+            ->whereBetween('transactions.created_at', [$dayStart, $dayEnd])
+            ->groupBy('transactions.payment_method_id', 'payment_methods.name')
+            ->selectRaw("COALESCE(payment_methods.name, 'Lainnya') as method_name, COUNT(*) as tx_count, COALESCE(SUM(transactions.total_amount), 0) as tx_total")
             ->get();
 
-        $todayRevenue = round((float) $todayTransactions->sum('total_amount'), 2);
-        $todayCount = $todayTransactions->count();
+        $todayRevenue = round((float) $breakdownRows->sum('tx_total'), 2);
+        $todayCount = (int) $breakdownRows->sum('tx_count');
 
-        $paymentBreakdown = $todayTransactions
-            ->groupBy(fn ($t) => $t->paymentMethod?->name ?? 'Lainnya')
-            ->map(fn ($group, $name) => [
-                'name' => $name,
-                'count' => $group->count(),
-                'total' => round((float) $group->sum('total_amount'), 2),
+        $paymentBreakdown = $breakdownRows
+            ->map(fn ($row) => [
+                'name' => (string) $row->method_name,
+                'count' => (int) $row->tx_count,
+                'total' => round((float) $row->tx_total, 2),
             ])
             ->values();
+
+        // Combine total active products & low stock count into 1 SQL query.
+        $productStats = Product::where('status', 'active')
+            ->selectRaw('COUNT(*) as total_products, COALESCE(SUM(CASE WHEN stock <= 5 THEN 1 ELSE 0 END), 0) as low_stock_count')
+            ->first();
 
         $lowStockProducts = Product::where('status', 'active')
             ->where('stock', '<=', 5)
@@ -46,7 +57,7 @@ class DashboardController extends Controller
 
         $activeShift = Shift::where('user_id', $request->user()->id)
             ->whereNull('end_time')
-            ->first();
+            ->first(['id', 'start_time', 'starting_cash']);
 
         $receivableSummary = CustomerReceivable::whereIn('status', ['unpaid', 'partial'])
             ->selectRaw('COALESCE(SUM(remaining_amount), 0) as total, COUNT(*) as open_count, COUNT(DISTINCT customer_id) as customers_count')
@@ -55,8 +66,8 @@ class DashboardController extends Controller
         return response()->json([
             'today_revenue' => $todayRevenue,
             'today_transactions' => $todayCount,
-            'total_products' => Product::where('status', 'active')->count(),
-            'low_stock_count' => Product::where('status', 'active')->where('stock', '<=', 5)->count(),
+            'total_products' => (int) ($productStats->total_products ?? 0),
+            'low_stock_count' => (int) ($productStats->low_stock_count ?? 0),
             'low_stock_products' => $lowStockProducts,
             'payment_breakdown' => $paymentBreakdown,
             'total_receivables' => round((float) ($receivableSummary->total ?? 0), 2),

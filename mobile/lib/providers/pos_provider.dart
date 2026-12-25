@@ -407,6 +407,7 @@ class PosProvider extends ChangeNotifier {
     required double paidAmount,
     bool isKasbon = false,
     int? overrideCustomerId,
+    String? dueDate,
     String? kasbonNotes,
   }) async {
     submitting = true;
@@ -430,6 +431,8 @@ class PosProvider extends ChangeNotifier {
         'order_type': 'direct',
         if (customerId != null) 'customer_id': customerId,
         if (isKasbon) 'is_kasbon': true,
+        if (isKasbon && dueDate != null && dueDate.trim().isNotEmpty)
+          'due_date': dueDate.trim(),
         if (isKasbon && kasbonNotes != null && kasbonNotes.trim().isNotEmpty)
           'kasbon_notes': kasbonNotes.trim(),
       });

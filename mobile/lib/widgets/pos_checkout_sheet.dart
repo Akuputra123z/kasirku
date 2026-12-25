@@ -62,8 +62,12 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
   PaymentMethodItem? _selectedMethod;
   final _paidCtrl = TextEditingController();
   final _kasbonNotesCtrl = TextEditingController();
+  final _newCustomerNameCtrl = TextEditingController();
+  final _newCustomerPhoneCtrl = TextEditingController();
   bool _isKasbon = false;
+  bool _createNewKasbonCustomer = false;
   int? _kasbonCustomerId;
+  DateTime? _kasbonDueDate;
   DynamicQrisData? _qrisData;
   bool _qrisLoading = false;
   String? _qrisError;
@@ -76,6 +80,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
       _selectedMethod = pos.paymentMethods.first;
     }
     _kasbonCustomerId = pos.selectedCustomer?.id;
+    _createNewKasbonCustomer = pos.customers.isEmpty;
     _paidCtrl.text = pos.total.round().toString();
     if (_selectedMethod?.isQris == true) {
       _loadQris();
@@ -86,6 +91,8 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
   void dispose() {
     _paidCtrl.dispose();
     _kasbonNotesCtrl.dispose();
+    _newCustomerNameCtrl.dispose();
+    _newCustomerPhoneCtrl.dispose();
     super.dispose();
   }
 
@@ -192,12 +199,48 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
     if (_selectedMethod == null) return;
 
     final paid = double.tryParse(_paidCtrl.text.replaceAll('.', '')) ?? 0;
+    int? resolvedCustomerId;
     if (_isKasbon) {
-      final cid = _kasbonCustomerId ?? pos.selectedCustomer?.id;
-      if (cid == null) {
+      if (_createNewKasbonCustomer) {
+        final name = _newCustomerNameCtrl.text.trim();
+        if (name.length < 2) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Masukkan nama pelanggan minimal 2 karakter.'),
+            ),
+          );
+          return;
+        }
+        try {
+          final created = await context.read<AuthProvider>().api.post(
+            '/customers',
+            data: {
+              'name': name,
+              if (_newCustomerPhoneCtrl.text.trim().isNotEmpty)
+                'phone': _newCustomerPhoneCtrl.text.trim(),
+            },
+          );
+          final customerMap = created['customer'] as Map<String, dynamic>?;
+          resolvedCustomerId = (customerMap?['id'] as num?)?.toInt();
+        } catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.toString().replaceFirst('Exception: ', '')),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+          return;
+        }
+      } else {
+        resolvedCustomerId = _kasbonCustomerId ?? pos.selectedCustomer?.id;
+      }
+
+      if (resolvedCustomerId == null) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Pilih pelanggan terlebih dahulu untuk transaksi Kasbon.'),
+            content: Text('Pilih atau buat pelanggan terlebih dahulu untuk Kasbon.'),
           ),
         );
         return;
@@ -209,12 +252,20 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
       return;
     }
 
+    String? dueDateStr;
+    if (_isKasbon && _kasbonDueDate != null) {
+      final d = _kasbonDueDate!;
+      dueDateStr =
+          '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    }
+
     try {
       final trx = await pos.checkout(
         paymentMethodId: _selectedMethod!.id,
         paidAmount: paid,
         isKasbon: _isKasbon,
-        overrideCustomerId: _isKasbon ? (_kasbonCustomerId ?? pos.selectedCustomer?.id) : null,
+        overrideCustomerId: _isKasbon ? resolvedCustomerId : null,
+        dueDate: dueDateStr,
         kasbonNotes: _isKasbon ? _kasbonNotesCtrl.text : null,
       );
       if (!mounted) return;
@@ -451,82 +502,230 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                 },
               ),
               const SizedBox(height: 12),
-              // Toggle Kasbon (Bayar Nanti)
+              // Toggle & Form Lengkap Kasbon (Bayar Nanti)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                 decoration: BoxDecoration(
                   color: _isKasbon ? AppColors.orangeSoft : AppColors.slate50,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: _isKasbon ? AppColors.orangeBorder : AppColors.border,
                   ),
                 ),
-                child: SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  activeThumbColor: AppColors.navy,
-                  title: const Text(
-                    'Catat sebagai Kasbon (Bayar Nanti)',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.navy,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      activeThumbColor: AppColors.navy,
+                      title: const Text(
+                        'Catat sebagai Kasbon (Bayar Nanti)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      subtitle: Text(
+                        _isKasbon
+                            ? 'Sisa tagihan otomatis masuk Buku Kasbon pelanggan'
+                            : 'Aktifkan jika pelanggan bayar nanti / DP sebagian',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.slate500,
+                        ),
+                      ),
+                      value: _isKasbon,
+                      onChanged: (v) {
+                        setState(() {
+                          _isKasbon = v;
+                          if (v) {
+                            _paidCtrl.text = '0';
+                            _kasbonCustomerId ??= pos.selectedCustomer?.id ??
+                                (pos.customers.isNotEmpty
+                                    ? pos.customers.first.id
+                                    : null);
+                            if (pos.customers.isEmpty) {
+                              _createNewKasbonCustomer = true;
+                            }
+                          } else {
+                            _paidCtrl.text = pos.total.round().toString();
+                          }
+                        });
+                      },
                     ),
-                  ),
-                  subtitle: Text(
-                    _isKasbon
-                        ? 'Sisa tagihan otomatis masuk Buku Kasbon pelanggan'
-                        : 'Aktifkan jika pelanggan bayar nanti / DP sebagian',
-                    style: const TextStyle(fontSize: 11, color: AppColors.slate500),
-                  ),
-                  value: _isKasbon,
-                  onChanged: (v) {
-                    setState(() {
-                      _isKasbon = v;
-                      if (v) {
-                        _paidCtrl.text = '0';
-                        _kasbonCustomerId ??= pos.selectedCustomer?.id ??
-                            (pos.customers.isNotEmpty
-                                ? pos.customers.first.id
-                                : null);
-                      } else {
-                        _paidCtrl.text = pos.total.round().toString();
-                      }
-                    });
-                  },
-                ),
-              ),
-              if (_isKasbon) ...[
-                const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  initialValue: _kasbonCustomerId,
-                  decoration: const InputDecoration(
-                    labelText: 'Pilih Pelanggan Kasbon *',
-                  ),
-                  items: pos.customers
-                      .map(
-                        (c) => DropdownMenuItem<int>(
-                          value: c.id,
-                          child: Text(
-                            c.phone != null && c.phone!.isNotEmpty
-                                ? '${c.name} (${c.phone})'
-                                : c.name,
-                            overflow: TextOverflow.ellipsis,
+                    if (_isKasbon) ...[
+                      const Divider(height: 12, color: AppColors.orangeBorder),
+                      // Switcher: Pelanggan Terdaftar vs Tambah Baru
+                      Row(
+                        children: [
+                          ChoiceChip(
+                            label: const Text('Pelanggan Lama'),
+                            selected: !_createNewKasbonCustomer,
+                            showCheckmark: false,
+                            selectedColor: AppColors.navy,
+                            labelStyle: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: !_createNewKasbonCustomer
+                                  ? Colors.white
+                                  : AppColors.navy,
+                            ),
+                            onSelected: pos.customers.isEmpty
+                                ? null
+                                : (_) => setState(
+                                      () => _createNewKasbonCustomer = false,
+                                    ),
+                          ),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: const Text('+ Pelanggan Baru'),
+                            selected: _createNewKasbonCustomer,
+                            showCheckmark: false,
+                            selectedColor: AppColors.navy,
+                            labelStyle: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: _createNewKasbonCustomer
+                                  ? Colors.white
+                                  : AppColors.navy,
+                            ),
+                            onSelected: (_) => setState(
+                              () => _createNewKasbonCustomer = true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (!_createNewKasbonCustomer)
+                        DropdownButtonFormField<int>(
+                          initialValue: _kasbonCustomerId,
+                          decoration: const InputDecoration(
+                            labelText: 'Pilih Pelanggan Kasbon *',
+                            fillColor: Colors.white,
+                            filled: true,
+                          ),
+                          items: pos.customers
+                              .map(
+                                (c) => DropdownMenuItem<int>(
+                                  value: c.id,
+                                  child: Text(
+                                    c.phone != null && c.phone!.isNotEmpty
+                                        ? '${c.name} (${c.phone})'
+                                        : c.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) =>
+                              setState(() => _kasbonCustomerId = v),
+                        )
+                      else ...[
+                        TextField(
+                          controller: _newCustomerNameCtrl,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            labelText: 'Nama Pelanggan *',
+                            hintText: 'Contoh: Pak Budi',
+                            fillColor: Colors.white,
+                            filled: true,
                           ),
                         ),
-                      )
-                      .toList(),
-                  onChanged: (v) => setState(() => _kasbonCustomerId = v),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _newCustomerPhoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'No. WhatsApp / HP (Opsional)',
+                            hintText: '0812xxxxxxxx',
+                            fillColor: Colors.white,
+                            filled: true,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      // Jatuh Tempo Cepat
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Jatuh Tempo (Opsional)',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                          if (_kasbonDueDate != null)
+                            GestureDetector(
+                              onTap: () =>
+                                  setState(() => _kasbonDueDate = null),
+                              child: Text(
+                                '${_kasbonDueDate!.day}/${_kasbonDueDate!.month}/${_kasbonDueDate!.year} ✕',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.danger,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final days in [3, 7, 14])
+                            ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text('+$days hari'),
+                              backgroundColor: Colors.white,
+                              onPressed: () => setState(
+                                () => _kasbonDueDate =
+                                    DateTime.now().add(Duration(days: days)),
+                              ),
+                            ),
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            avatar: const Icon(
+                              Icons.calendar_today_rounded,
+                              size: 13,
+                            ),
+                            label: const Text('Pilih'),
+                            backgroundColor: Colors.white,
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _kasbonDueDate ??
+                                    DateTime.now().add(const Duration(days: 7)),
+                                firstDate: DateTime.now(),
+                                lastDate:
+                                    DateTime.now().add(const Duration(days: 365)),
+                              );
+                              if (picked != null && mounted) {
+                                setState(() => _kasbonDueDate = picked);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _kasbonNotesCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Catatan Kasbon (Opsional)',
+                          hintText: 'Contoh: Bayar akhir minggu',
+                          fillColor: Colors.white,
+                          filled: true,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _kasbonNotesCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Catatan Kasbon (Opsional)',
-                    hintText: 'Contoh: Bayar akhir minggu',
-                  ),
-                ),
-              ],
+              ),
               const SizedBox(height: 12),
               if (!_isKasbon && _selectedMethod?.isQris == true) ...[
                 Container(

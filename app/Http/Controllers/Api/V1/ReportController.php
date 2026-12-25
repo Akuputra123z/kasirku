@@ -129,7 +129,7 @@ class ReportController extends Controller
             ->values();
 
         // Audit transaksi batal/void
-        $voidSummary = Transaction::where('status', 'voided')
+        $voidSummary = Transaction::whereIn('status', ['cancelled', 'voided'])
             ->whereBetween('created_at', [$start, $end])
             ->selectRaw('COUNT(*) as voided_count, COALESCE(SUM(total_amount), 0) as voided_total')
             ->first();

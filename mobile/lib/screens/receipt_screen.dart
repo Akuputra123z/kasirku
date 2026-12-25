@@ -33,7 +33,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   bool _printing = false;
   bool _sharingPdf = false;
   late bool _isVoided =
-      widget.transaction.status.toLowerCase() == 'voided';
+      const {'cancelled', 'voided'}
+          .contains(widget.transaction.status.toLowerCase());
   String? _voidReason;
   String? _toastMessage;
   bool _toastError = false;

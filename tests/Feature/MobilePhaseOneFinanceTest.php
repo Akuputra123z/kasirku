@@ -158,12 +158,12 @@ it('requires Owner PIN to void transaction, restores stock atomically, and block
         'owner_pin' => '999999',
     ])->assertStatus(422);
 
-    // 3. Void dengan PIN benar -> sukses, stok 10 + 2 = 12, StockMovement tercatat
+    // 3. Void dengan PIN benar -> sukses, status cancelled, stok 10 + 2 = 12, StockMovement tercatat
     $this->postJson("/api/v1/transactions/{$trx->id}/void", [
         'reason' => 'Salah input item',
         'owner_pin' => '123456',
     ])->assertOk()
-        ->assertJsonPath('transaction.status', 'voided')
+        ->assertJsonPath('transaction.status', 'cancelled')
         ->assertJsonPath('transaction.void_reason', 'Salah input item');
 
     expect($product->fresh()->stock)->toBe(12);

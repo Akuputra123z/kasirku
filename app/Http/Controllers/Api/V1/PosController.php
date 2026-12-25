@@ -522,7 +522,7 @@ class PosController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if (! $locked || $locked->status === 'voided') {
+            if (! $locked || in_array($locked->status, ['cancelled', 'voided'], true)) {
                 $alreadyVoided = true;
 
                 return;
@@ -564,7 +564,7 @@ class PosController extends Controller
             }
 
             $locked->update([
-                'status' => 'voided',
+                'status' => 'cancelled',
                 'voided_at' => now(),
                 'voided_by' => $user->id,
                 'void_reason' => trim($validated['reason']),

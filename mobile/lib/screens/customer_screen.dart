@@ -933,6 +933,75 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       fontFeatures: _tabular,
                     ),
                   ),
+                  if (c.receivableBalance > 0) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        SizedBox(
+                          height: 30,
+                          child: FilledButton.icon(
+                            onPressed: () => _openKasbonSheet(c),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.navy,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(
+                              Icons.payments_outlined,
+                              size: 14,
+                            ),
+                            label: const Text(
+                              'Bayar / Detail',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          height: 30,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              final storeName =
+                                  context.read<AuthProvider>().store?.name ??
+                                      'MejaKas';
+                              launchKasbonWhatsAppReminder(
+                                storeName: storeName,
+                                customerName: c.name,
+                                customerPhone: c.phone,
+                                totalBalance: c.receivableBalance,
+                                onNotice: _toast,
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.green,
+                              side: BorderSide(
+                                color: AppColors.green.withValues(alpha: 0.45),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(
+                              Icons.chat_rounded,
+                              size: 14,
+                              color: AppColors.green,
+                            ),
+                            label: const Text(
+                              'Tagih WA',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

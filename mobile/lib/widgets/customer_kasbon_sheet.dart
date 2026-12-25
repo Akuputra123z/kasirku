@@ -2,10 +2,79 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+
+/// Menormalkan nomor HP Indonesia ke format internasional `62...` untuk `wa.me`.
+String normalizeWhatsAppPhone(String raw) {
+  final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.isEmpty) return '';
+  if (digits.startsWith('0')) return '62${digits.substring(1)}';
+  if (digits.startsWith('62')) return digits;
+  if (digits.startsWith('8')) return '62$digits';
+  return digits;
+}
+
+/// Membuka chat WhatsApp langsung ke nomor pelanggan (`https://wa.me/62...`)
+/// dengan pesan pengingat kasbon yang sudah terisi rapi. Jika nomor HP kosong
+/// atau WhatsApp tidak tersedia, otomatis fallback ke Share Sheet / Clipboard.
+Future<void> launchKasbonWhatsAppReminder({
+  required String storeName,
+  required String customerName,
+  required String customerPhone,
+  required double totalBalance,
+  List<String> invoiceLines = const [],
+  void Function(String message)? onNotice,
+}) async {
+  final buf = StringBuffer()
+    ..writeln('Halo Kak $customerName,')
+    ..writeln(
+      'Kami dari *$storeName* ingin menginformasikan catatan kasbon yang masih berjalan:',
+    )
+    ..writeln();
+
+  if (invoiceLines.isNotEmpty) {
+    for (final line in invoiceLines) {
+      buf.writeln(line);
+    }
+    buf.writeln();
+  }
+
+  buf
+    ..writeln('*Total Sisa: ${formatRupiah(totalBalance)}*')
+    ..writeln()
+    ..writeln(
+      'Pembayaran bisa dilakukan langsung di kasir atau transfer. Terima kasih banyak ya Kak!',
+    );
+
+  final message = buf.toString();
+  final phone = normalizeWhatsAppPhone(customerPhone);
+
+  if (phone.length >= 9) {
+    final uri = Uri.parse(
+      'https://wa.me/$phone?text=${Uri.encodeComponent(message)}',
+    );
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (launched) return;
+    } catch (_) {
+      // Fallback ke Share Sheet
+    }
+  }
+
+  try {
+    await Share.share(message);
+  } catch (_) {
+    await Clipboard.setData(ClipboardData(text: message));
+    onNotice?.call('Pesan pengingat WA disalin ke clipboard.');
+  }
+}
 
 /// Bottom sheet Buku Kasbon per pelanggan: lihat daftar piutang,
 /// bayar cicilan/lunasi, catat kasbon manual, dan 1-klik Tagih via WA.
@@ -107,29 +176,22 @@ class _CustomerKasbonSheetBodyState extends State<_CustomerKasbonSheetBody> {
   }
 
   Future<void> _shareReminderWa() async {
-    final openInvoices = _items
+    final openLines = _items
         .where((e) => e['status'] != 'paid')
-        .map((e) => '• ${e['invoice_code']}: ${formatRupiah((e['remaining_amount'] as num?)?.toDouble() ?? 0)}')
-        .join('\n');
+        .map(
+          (e) =>
+              '• ${e['invoice_code']}: ${formatRupiah((e['remaining_amount'] as num?)?.toDouble() ?? 0)}',
+        )
+        .toList();
 
-    final msg = StringBuffer()
-      ..writeln('Halo Kak ${widget.customerName},')
-      ..writeln(
-        'Kami dari *${widget.storeName}* ingin menginformasikan catatan kasbon yang masih berjalan:',
-      )
-      ..writeln()
-      ..writeln(openInvoices)
-      ..writeln()
-      ..writeln('*Total Sisa: ${formatRupiah(_balance)}*')
-      ..writeln()
-      ..writeln('Pembayaran bisa dilakukan langsung di kasir atau transfer. Terima kasih banyak ya Kak!');
-
-    try {
-      await Share.share(msg.toString());
-    } catch (_) {
-      await Clipboard.setData(ClipboardData(text: msg.toString()));
-      _toast('Pesan pengingat WA disalin ke clipboard.');
-    }
+    await launchKasbonWhatsAppReminder(
+      storeName: widget.storeName,
+      customerName: widget.customerName,
+      customerPhone: widget.customerPhone,
+      totalBalance: _balance,
+      invoiceLines: openLines,
+      onNotice: _toast,
+    );
   }
 
   Future<void> _openPayDialog(Map<String, dynamic> rec) async {

@@ -235,6 +235,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
     Uint8List? pickedImageBytes;
     String? pickedImageName;
     bool removeImage = false;
+    bool addingNewCategory = false;
+    bool addingNewBrand = false;
+    bool creatingTaxonomy = false;
+    final newCatCtrl = TextEditingController();
+    final newBrandCtrl = TextEditingController();
 
     if (selectedCatId != null &&
         !_categories.any((c) => c.id == selectedCatId)) {
@@ -252,10 +257,93 @@ class _CatalogScreenState extends State<CatalogScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          Future<int?> createInlineCategory() async {
+            final name = newCatCtrl.text.trim();
+            if (name.length < 2) {
+              _toast('Nama kategori minimal 2 karakter.', isError: true);
+              return null;
+            }
+            setSheetState(() => creatingTaxonomy = true);
+            try {
+              final res = await context.read<AuthProvider>().api.post(
+                '/catalog/categories',
+                data: {'name': name},
+              );
+              final raw = res['category'] as Map<String, dynamic>?;
+              if (raw != null) {
+                final created = _CatalogTaxonomy.fromJson(raw);
+                if (mounted) {
+                  setState(() => _categories = [..._categories, created]);
+                }
+                setSheetState(() {
+                  selectedCatId = created.id;
+                  addingNewCategory = false;
+                  newCatCtrl.clear();
+                });
+                _toast('Kategori "${created.name}" ditambahkan.');
+                return created.id;
+              }
+            } catch (e) {
+              _toast(e.toString(), isError: true);
+            } finally {
+              if (ctx.mounted) setSheetState(() => creatingTaxonomy = false);
+            }
+            return null;
+          }
+
+          Future<int?> createInlineBrand() async {
+            final name = newBrandCtrl.text.trim();
+            if (name.length < 2) {
+              _toast('Nama brand minimal 2 karakter.', isError: true);
+              return null;
+            }
+            setSheetState(() => creatingTaxonomy = true);
+            try {
+              final res = await context.read<AuthProvider>().api.post(
+                '/catalog/brands',
+                data: {'name': name},
+              );
+              final raw = res['brand'] as Map<String, dynamic>?;
+              if (raw != null) {
+                final created = _CatalogTaxonomy.fromJson(raw);
+                if (mounted) {
+                  setState(() => _brands = [..._brands, created]);
+                }
+                setSheetState(() {
+                  selectedBrandId = created.id;
+                  addingNewBrand = false;
+                  newBrandCtrl.clear();
+                });
+                _toast('Brand "${created.name}" ditambahkan.');
+                return created.id;
+              }
+            } catch (e) {
+              _toast(e.toString(), isError: true);
+            } finally {
+              if (ctx.mounted) setSheetState(() => creatingTaxonomy = false);
+            }
+            return null;
+          }
+
           Future<void> submit() async {
             if (!(formKey.currentState?.validate() ?? false) || saving) return;
             setSheetState(() => saving = true);
             try {
+              if (addingNewCategory && newCatCtrl.text.trim().isNotEmpty) {
+                final cid = await createInlineCategory();
+                if (cid == null) {
+                  if (ctx.mounted) setSheetState(() => saving = false);
+                  return;
+                }
+              }
+              if (addingNewBrand && newBrandCtrl.text.trim().isNotEmpty) {
+                final bid = await createInlineBrand();
+                if (bid == null) {
+                  if (ctx.mounted) setSheetState(() => saving = false);
+                  return;
+                }
+              }
+
               final api = context.read<AuthProvider>().api;
               final payload = <String, dynamic>{
                 'name': nameCtrl.text.trim(),
@@ -647,31 +735,87 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        _FieldLabel('Kategori'),
-                                        DropdownButtonFormField<int?>(
-                                          initialValue: selectedCatId,
-                                          isExpanded: true,
-                                          decoration: _inputDec('Pilih kategori'),
-                                          items: [
-                                            const DropdownMenuItem<int?>(
-                                              value: null,
-                                              child: Text('Tanpa Kategori'),
-                                            ),
-                                            ..._categories.map(
-                                              (c) => DropdownMenuItem<int?>(
-                                                value: c.id,
-                                                child: Text(
-                                                  c.name,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const _FieldLabel('Kategori'),
+                                            GestureDetector(
+                                              onTap: creatingTaxonomy
+                                                  ? null
+                                                  : () => setSheetState(() {
+                                                        addingNewCategory =
+                                                            !addingNewCategory;
+                                                        newCatCtrl.clear();
+                                                      }),
+                                              child: Text(
+                                                addingNewCategory
+                                                    ? 'Batal'
+                                                    : '+ Baru',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: addingNewCategory
+                                                      ? AppColors.danger
+                                                      : AppColors.navy,
                                                 ),
                                               ),
                                             ),
                                           ],
-                                          onChanged: (v) => setSheetState(
-                                            () => selectedCatId = v,
-                                          ),
                                         ),
+                                        if (addingNewCategory)
+                                          TextField(
+                                            controller: newCatCtrl,
+                                            enabled: !creatingTaxonomy,
+                                            textCapitalization:
+                                                TextCapitalization.words,
+                                            onSubmitted: (_) =>
+                                                createInlineCategory(),
+                                            decoration: _inputDec(
+                                              'Nama kategori baru',
+                                            ).copyWith(
+                                              suffixIcon: IconButton(
+                                                tooltip: 'Simpan kategori',
+                                                icon: const Icon(
+                                                  Icons.check_circle_rounded,
+                                                  color: AppColors.green,
+                                                  size: 20,
+                                                ),
+                                                onPressed: creatingTaxonomy
+                                                    ? null
+                                                    : createInlineCategory,
+                                              ),
+                                            ),
+                                          )
+                                        else
+                                          DropdownButtonFormField<int?>(
+                                            key: ValueKey(
+                                              'cat_${selectedCatId}_${_categories.length}',
+                                            ),
+                                            initialValue: selectedCatId,
+                                            isExpanded: true,
+                                            decoration:
+                                                _inputDec('Pilih kategori'),
+                                            items: [
+                                              const DropdownMenuItem<int?>(
+                                                value: null,
+                                                child: Text('Tanpa Kategori'),
+                                              ),
+                                              ..._categories.map(
+                                                (c) => DropdownMenuItem<int?>(
+                                                  value: c.id,
+                                                  child: Text(
+                                                    c.name,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            onChanged: (v) => setSheetState(
+                                              () => selectedCatId = v,
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -681,31 +825,86 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        _FieldLabel('Brand'),
-                                        DropdownButtonFormField<int?>(
-                                          initialValue: selectedBrandId,
-                                          isExpanded: true,
-                                          decoration: _inputDec('Pilih brand'),
-                                          items: [
-                                            const DropdownMenuItem<int?>(
-                                              value: null,
-                                              child: Text('Tanpa Brand'),
-                                            ),
-                                            ..._brands.map(
-                                              (b) => DropdownMenuItem<int?>(
-                                                value: b.id,
-                                                child: Text(
-                                                  b.name,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const _FieldLabel('Brand'),
+                                            GestureDetector(
+                                              onTap: creatingTaxonomy
+                                                  ? null
+                                                  : () => setSheetState(() {
+                                                        addingNewBrand =
+                                                            !addingNewBrand;
+                                                        newBrandCtrl.clear();
+                                                      }),
+                                              child: Text(
+                                                addingNewBrand
+                                                    ? 'Batal'
+                                                    : '+ Baru',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: addingNewBrand
+                                                      ? AppColors.danger
+                                                      : AppColors.navy,
                                                 ),
                                               ),
                                             ),
                                           ],
-                                          onChanged: (v) => setSheetState(
-                                            () => selectedBrandId = v,
-                                          ),
                                         ),
+                                        if (addingNewBrand)
+                                          TextField(
+                                            controller: newBrandCtrl,
+                                            enabled: !creatingTaxonomy,
+                                            textCapitalization:
+                                                TextCapitalization.words,
+                                            onSubmitted: (_) =>
+                                                createInlineBrand(),
+                                            decoration: _inputDec(
+                                              'Nama brand baru',
+                                            ).copyWith(
+                                              suffixIcon: IconButton(
+                                                tooltip: 'Simpan brand',
+                                                icon: const Icon(
+                                                  Icons.check_circle_rounded,
+                                                  color: AppColors.green,
+                                                  size: 20,
+                                                ),
+                                                onPressed: creatingTaxonomy
+                                                    ? null
+                                                    : createInlineBrand,
+                                              ),
+                                            ),
+                                          )
+                                        else
+                                          DropdownButtonFormField<int?>(
+                                            key: ValueKey(
+                                              'brand_${selectedBrandId}_${_brands.length}',
+                                            ),
+                                            initialValue: selectedBrandId,
+                                            isExpanded: true,
+                                            decoration: _inputDec('Pilih brand'),
+                                            items: [
+                                              const DropdownMenuItem<int?>(
+                                                value: null,
+                                                child: Text('Tanpa Brand'),
+                                              ),
+                                              ..._brands.map(
+                                                (b) => DropdownMenuItem<int?>(
+                                                  value: b.id,
+                                                  child: Text(
+                                                    b.name,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            onChanged: (v) => setSheetState(
+                                              () => selectedBrandId = v,
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -875,6 +1074,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
       skuCtrl.dispose();
       barcodeCtrl.dispose();
       descCtrl.dispose();
+      newCatCtrl.dispose();
+      newBrandCtrl.dispose();
     });
   }
 

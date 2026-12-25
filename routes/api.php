@@ -68,6 +68,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::middleware('permission:manage-pos')->group(function () {
             Route::get('pos/bootstrap', [PosController::class, 'bootstrap'])->name('pos.bootstrap');
             Route::get('pos/scan/{barcode}', [PosController::class, 'scanBarcode'])->name('pos.scan');
+            Route::post('pos/ai-scan', [PosController::class, 'aiScan'])->middleware('throttle:20,1')->name('pos.ai-scan');
             Route::get('pos/qris-dynamic', [PosController::class, 'dynamicQris'])->name('pos.qris-dynamic');
             Route::post('pos/transactions', [PosController::class, 'storeTransaction'])->name('pos.transactions.store');
             Route::post('store/qris', [PosController::class, 'updateStoreQris'])->name('store.qris.update');

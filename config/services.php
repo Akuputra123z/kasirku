@@ -43,4 +43,11 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URL'),
     ],
 
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        'daily_limit_free' => (int) env('GEMINI_AI_SCAN_DAILY_LIMIT_FREE', 20),
+        'daily_limit_pro' => (int) env('GEMINI_AI_SCAN_DAILY_LIMIT_PRO', 500),
+    ],
+
 ];

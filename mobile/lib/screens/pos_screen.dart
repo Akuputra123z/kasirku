@@ -6,6 +6,7 @@ import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../widgets/ai_scan_sheet.dart';
 import '../widgets/pos_checkout_sheet.dart';
 import '../widgets/pos_widgets.dart';
 import 'scanner_screen.dart';
@@ -75,6 +76,10 @@ class _PosScreenState extends State<PosScreen> {
     }
 
     _onAddProduct(product);
+  }
+
+  Future<void> _scanWithAi() async {
+    await runAiProductScanFlow(context, onToast: _showToast);
   }
 
   void _onAddProduct(ProductItem product) {
@@ -209,6 +214,7 @@ class _PosScreenState extends State<PosScreen> {
                     userInitial: userInitial,
                     hasActiveShift: hasActiveShift,
                     onScanTap: _scanBarcode,
+                    onAiScanTap: _scanWithAi,
                     onProfileTap: () => widget.onOpenProfileTab?.call(),
                   ),
                   if (!hasActiveShift && !isLoading)

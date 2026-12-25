@@ -17,6 +17,7 @@ use App\Models\TenantUser;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Models\Voucher;
+use App\Services\AiProductScannerService;
 use App\Services\BarcodeService;
 use App\Services\PointService;
 use App\Services\QrisDynamicService;
@@ -131,6 +132,30 @@ class PosController extends Controller
             'found' => true,
             'product' => $result,
         ]);
+    }
+
+    public function aiScan(Request $request, AiProductScannerService $scanner): JsonResponse
+    {
+        $request->validate([
+            'image' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
+        ]);
+
+        $tenant = tenant();
+        if (! $tenant) {
+            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
+        }
+
+        try {
+            $result = $scanner->scanImage(
+                $request->file('image'),
+                $tenant,
+                (int) $request->user()->id,
+            );
+
+            return response()->json($result);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
     }
 
     public function dynamicQris(Request $request, QrisDynamicService $qris): JsonResponse

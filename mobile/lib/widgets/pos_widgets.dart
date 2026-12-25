@@ -12,6 +12,7 @@ class PosHeader extends StatelessWidget {
   final String userInitial;
   final bool hasActiveShift;
   final VoidCallback onScanTap;
+  final VoidCallback? onAiScanTap;
   final VoidCallback onProfileTap;
 
   const PosHeader({
@@ -21,6 +22,7 @@ class PosHeader extends StatelessWidget {
     required this.userInitial,
     required this.hasActiveShift,
     required this.onScanTap,
+    this.onAiScanTap,
     required this.onProfileTap,
   });
 
@@ -132,6 +134,29 @@ class PosHeader extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (onAiScanTap != null) ...[
+                          Tooltip(
+                            message: 'AI Kamera Foto Barang',
+                            child: Material(
+                              color: AppColors.navy,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: onAiScanTap,
+                                child: const SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 18,
+                                    color: AppColors.amber,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                         Material(
                           color: Colors.white,
                           shape: const CircleBorder(

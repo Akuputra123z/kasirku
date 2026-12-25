@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:kasirku_pos/main.dart';
 import 'package:kasirku_pos/providers/auth_provider.dart';
 import 'package:kasirku_pos/providers/pos_provider.dart';
 import 'package:kasirku_pos/screens/catalog_screen.dart';
 import 'package:kasirku_pos/screens/history_screen.dart';
+import 'package:kasirku_pos/screens/home_menu_screen.dart';
 import 'package:kasirku_pos/screens/login_screen.dart';
 import 'package:kasirku_pos/screens/onboarding_screen.dart';
 import 'package:kasirku_pos/screens/register_screen.dart';
@@ -457,5 +459,43 @@ void main() {
     expect(find.text('Daftar Cepat dengan Google'), findsOneWidget);
     expect(find.text('Daftar Sekarang'), findsOneWidget);
     expect(find.text('Langkah 1/2'), findsOneWidget);
+  });
+
+  testWidgets('HomeMenuScreen renders cleanly across 320px, 390px, and 834px devices',
+      (WidgetTester tester) async {
+    await initializeDateFormatting('id_ID', null);
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+
+    for (final size in const [
+      Size(320, 568), // Compact phone (iPhone SE / small Android)
+      Size(390, 844), // Standard phone
+      Size(834, 1194), // Tablet / iPad
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider(create: (_) => PosProvider(api)),
+          ],
+          child: MaterialApp(
+            home: HomeMenuScreen(
+              isActive: true,
+              onOpenPos: () {},
+              onOpenHistory: () {},
+              onOpenShift: () {},
+              onOpenSettings: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('OMZET HARI INI'), findsOneWidget);
+      expect(find.text('Piutang / Kasbon'), findsOneWidget);
+      expect(find.text('Pulsa, Token PLN & PPOB'), findsOneWidget);
+    }
+    await tester.binding.setSurfaceSize(null);
   });
 }

@@ -370,18 +370,26 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
     return Scaffold(
       backgroundColor: AppColors.paper,
       body: SafeArea(
-        child: RefreshIndicator(
-          color: AppColors.navy,
-          onRefresh: _refreshAll,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+        child: LayoutBuilder(
+          builder: (context, viewport) {
+            final compact = viewport.maxWidth < 360;
+            final isTablet = viewport.maxWidth >= 640;
+            final hPad = compact ? 14.0 : (isTablet ? 28.0 : 20.0);
+            final heroPad = compact ? 16.0 : 22.0;
+            final mascotSize = compact ? 58.0 : (isTablet ? 86.0 : 74.0);
+
+            return RefreshIndicator(
+              color: AppColors.navy,
+              onRefresh: _refreshAll,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 28),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 860),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                     // ── Top Store Identity & Shift Pill ──────────────────────
                     Row(
                       children: [
@@ -473,7 +481,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
 
                     // ── Hero Operational Summary Card ────────────────────────
                     Container(
-                      padding: const EdgeInsets.all(22),
+                      padding: EdgeInsets.all(heroPad),
                       decoration: BoxDecoration(
                         color: AppColors.navy,
                         borderRadius: BorderRadius.circular(22),
@@ -488,28 +496,27 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 2,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
                                       children: [
                                         const Text(
                                           'OMZET HARI INI',
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w700,
-                                            letterSpacing: 1.1,
+                                            letterSpacing: 1.0,
                                             color: Color(0xFF94A3B8),
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          child: Text(
-                                            '· $todayLabel',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w500,
-                                              color: Color(0xFF94A3B8),
-                                            ),
+                                        Text(
+                                          '· $todayLabel',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: Color(0xFF94A3B8),
                                           ),
                                         ),
                                       ],
@@ -531,12 +538,12 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                                             child: Text(
                                               formatRupiah(_todayRevenue),
                                               maxLines: 1,
-                                              style: const TextStyle(
-                                                fontSize: 30,
+                                              style: TextStyle(
+                                                fontSize: compact ? 25 : 30,
                                                 fontWeight: FontWeight.w800,
                                                 color: Colors.white,
                                                 letterSpacing: -0.8,
-                                                fontFeatures: [
+                                                fontFeatures: const [
                                                   FontFeature.tabularFigures(),
                                                 ],
                                               ),
@@ -555,10 +562,10 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 14),
+                              SizedBox(width: compact ? 10 : 14),
                               Container(
-                                width: 76,
-                                height: 76,
+                                width: mascotSize,
+                                height: mascotSize,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: const Color(0xFFFFF8E1),
@@ -745,19 +752,39 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // ── Ringkasan Piutang / Kasbon Pelanggan ──────────────────
-                    _ReceivablesSummaryCard(
-                      totalReceivables: _totalReceivables,
-                      customersCount: _receivableCustomersCount,
-                      openCount: _openReceivablesCount,
-                      onTap: () => _openCustomers(
-                        onlyKasbon: _totalReceivables > 0,
+                    // ── Piutang/Kasbon & Pulsa/PPOB (2 kolom di tablet, 1 kolom di HP) ──
+                    if (isTablet)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _ReceivablesSummaryCard(
+                              totalReceivables: _totalReceivables,
+                              customersCount: _receivableCustomersCount,
+                              openCount: _openReceivablesCount,
+                              onTap: () => _openCustomers(
+                                onlyKasbon: _totalReceivables > 0,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _PpobHighlightCard(onTap: _openPpob),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      _ReceivablesSummaryCard(
+                        totalReceivables: _totalReceivables,
+                        customersCount: _receivableCustomersCount,
+                        openCount: _openReceivablesCount,
+                        onTap: () => _openCustomers(
+                          onlyKasbon: _totalReceivables > 0,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // ── Layanan Digital: Pulsa & PPOB (Highlight Full-Width) ──
-                    _PpobHighlightCard(onTap: _openPpob),
+                      const SizedBox(height: 14),
+                      _PpobHighlightCard(onTap: _openPpob),
+                    ],
                     const SizedBox(height: 22),
 
                     // ── Operasional Toko (Grid 3×3 Simetris) ─────────────────
@@ -870,6 +897,8 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
               ),
             ),
           ),
+        );
+          },
         ),
       ),
     );
@@ -1306,12 +1335,16 @@ class _ReceivablesSummaryCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        const Text(
-                          'Piutang / Kasbon',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.slate500,
+                        const Flexible(
+                          child: Text(
+                            'Piutang / Kasbon',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.slate500,
+                            ),
                           ),
                         ),
                         if (hasDebt) ...[
@@ -1338,14 +1371,19 @@ class _ReceivablesSummaryCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      formatRupiah(totalReceivables),
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.3,
-                        color: hasDebt ? AppColors.danger : AppColors.ink,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        formatRupiah(totalReceivables),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                          color: hasDebt ? AppColors.danger : AppColors.ink,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                     Text(

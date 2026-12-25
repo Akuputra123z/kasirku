@@ -46,7 +46,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const String _heroAsset = 'assets/images/hero_illustration.png';
+  static const String _heroAsset = 'assets/images/login_hero.jpg';
 
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
@@ -316,13 +316,34 @@ class _LoginScreenState extends State<LoginScreen> {
                       FadeSlideIn(
                         delay: const Duration(milliseconds: 70),
                         child: Center(
-                          child: Image.asset(
-                            _heroAsset,
-                            height: 168,
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                            filterQuality: FilterQuality.medium,
-                            semanticLabel: 'Ilustrasi kasir MejaKas',
+                          child: Container(
+                            width: 172,
+                            height: 172,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: _LoginPalette.blobLight.withValues(alpha: 0.7),
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _LoginPalette.navy.withValues(alpha: 0.06),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(26.5),
+                              child: Image.asset(
+                                _heroAsset,
+                                fit: BoxFit.cover,
+                                gaplessPlayback: true,
+                                filterQuality: FilterQuality.medium,
+                                semanticLabel: 'Ilustrasi kasir MejaKas',
+                              ),
+                            ),
                           ),
                         ),
                       ),

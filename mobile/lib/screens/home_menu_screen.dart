@@ -39,6 +39,9 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   bool _loading = true;
   double _todayRevenue = 0;
   int _todayTransactions = 0;
+  double _totalReceivables = 0;
+  int _openReceivablesCount = 0;
+  int _receivableCustomersCount = 0;
   int? _apiTotalProducts;
   int? _apiLowStockCount;
   List<Map<String, dynamic>> _paymentBreakdown = [];
@@ -71,6 +74,11 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
       setState(() {
         _todayRevenue = (data['today_revenue'] as num?)?.toDouble() ?? 0;
         _todayTransactions = (data['today_transactions'] as num?)?.toInt() ?? 0;
+        _totalReceivables = (data['total_receivables'] as num?)?.toDouble() ?? 0;
+        _openReceivablesCount =
+            (data['open_receivables_count'] as num?)?.toInt() ?? 0;
+        _receivableCustomersCount =
+            (data['receivable_customers_count'] as num?)?.toInt() ?? 0;
         _apiTotalProducts = (data['total_products'] as num?)?.toInt();
         _apiLowStockCount = (data['low_stock_count'] as num?)?.toInt();
         _paymentBreakdown = ((data['payment_breakdown'] as List?) ?? [])
@@ -106,10 +114,13 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
     );
   }
 
-  void _openCustomers() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const CustomerScreen()),
+  Future<void> _openCustomers({bool onlyKasbon = false}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerScreen(initialOnlyKasbon: onlyKasbon),
+      ),
     );
+    if (mounted) _loadDashboard(silent: true);
   }
 
   void _openPromos() {
@@ -681,7 +692,18 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
+
+                    // ── Ringkasan Piutang / Kasbon Pelanggan ──────────────────
+                    _ReceivablesSummaryCard(
+                      totalReceivables: _totalReceivables,
+                      customersCount: _receivableCustomersCount,
+                      openCount: _openReceivablesCount,
+                      onTap: () => _openCustomers(
+                        onlyKasbon: _totalReceivables > 0,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
 
                     // ── Layanan Digital: Pulsa & PPOB (Highlight Full-Width) ──
                     _PpobHighlightCard(onTap: _openPpob),
@@ -1165,6 +1187,156 @@ class _QuickTile extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu ringkasan Piutang / Kasbon pelanggan di Home agar pemilik toko
+/// langsung memantau total tagihan berjalan & 1-ketuk menuju daftar kasbon.
+class _ReceivablesSummaryCard extends StatelessWidget {
+  const _ReceivablesSummaryCard({
+    required this.totalReceivables,
+    required this.customersCount,
+    required this.openCount,
+    required this.onTap,
+  });
+
+  final double totalReceivables;
+  final int customersCount;
+  final int openCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasDebt = totalReceivables > 0;
+    final accent = hasDebt ? AppColors.danger : AppColors.green;
+    final softBg = hasDebt ? const Color(0xFFFEF2F2) : AppColors.greenSoft;
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: hasDebt
+                  ? AppColors.danger.withValues(alpha: 0.25)
+                  : AppColors.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: softBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 21,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'Piutang / Kasbon',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.slate500,
+                          ),
+                        ),
+                        if (hasDebt) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: softBg,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '$customersCount org',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatRupiah(totalReceivables),
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        color: hasDebt ? AppColors.danger : AppColors.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      hasDebt
+                          ? '$openCount nota belum lunas · Ketuk untuk tagih'
+                          : 'Semua transaksi pelanggan sudah lunas',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: hasDebt ? softBg : AppColors.slate50,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      hasDebt ? 'Tagih' : 'Lihat',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: hasDebt ? accent : AppColors.navy,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: hasDebt ? accent : AppColors.navy,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

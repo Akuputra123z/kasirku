@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\CustomerReceivable;
 use App\Models\Product;
 use App\Models\Shift;
 use App\Models\Transaction;
@@ -47,6 +48,10 @@ class DashboardController extends Controller
             ->whereNull('end_time')
             ->first();
 
+        $receivableSummary = CustomerReceivable::whereIn('status', ['unpaid', 'partial'])
+            ->selectRaw('COALESCE(SUM(remaining_amount), 0) as total, COUNT(*) as open_count, COUNT(DISTINCT customer_id) as customers_count')
+            ->first();
+
         return response()->json([
             'today_revenue' => $todayRevenue,
             'today_transactions' => $todayCount,
@@ -54,6 +59,9 @@ class DashboardController extends Controller
             'low_stock_count' => Product::where('status', 'active')->where('stock', '<=', 5)->count(),
             'low_stock_products' => $lowStockProducts,
             'payment_breakdown' => $paymentBreakdown,
+            'total_receivables' => round((float) ($receivableSummary->total ?? 0), 2),
+            'open_receivables_count' => (int) ($receivableSummary->open_count ?? 0),
+            'receivable_customers_count' => (int) ($receivableSummary->customers_count ?? 0),
             'active_shift' => $activeShift ? [
                 'id' => $activeShift->id,
                 'start_time' => $activeShift->start_time?->toIso8601String(),

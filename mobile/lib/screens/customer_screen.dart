@@ -49,7 +49,9 @@ class _CustomerRecord {
 }
 
 class CustomerScreen extends StatefulWidget {
-  const CustomerScreen({super.key});
+  const CustomerScreen({super.key, this.initialOnlyKasbon = false});
+
+  final bool initialOnlyKasbon;
 
   @override
   State<CustomerScreen> createState() => _CustomerScreenState();
@@ -67,7 +69,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   List<TransactionItem> _transactions = [];
   _CustomerRecord? _filterCustomer;
   double _totalReceivables = 0;
-  bool _onlyKasbon = false;
+  late bool _onlyKasbon = widget.initialOnlyKasbon;
 
   final _searchCtrl = TextEditingController();
 

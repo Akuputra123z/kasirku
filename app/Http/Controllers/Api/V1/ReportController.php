@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashExpense;
 use App\Models\Transaction;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -86,6 +87,58 @@ class ReportController extends Controller
 
         $chartSeries = $this->buildChartSeries($period, $start, $end, $daily);
 
+        // HPP (Cost of Goods Sold) dari item transaksi selesai
+        $totalCogs = (float) DB::table('transaction_details')
+            ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
+            ->leftJoin('products', 'transaction_details.product_id', '=', 'products.id')
+            ->where('transactions.tenant_id', tenant_id())
+            ->where('transactions.status', 'completed')
+            ->whereBetween('transactions.created_at', [$start, $end])
+            ->selectRaw('COALESCE(SUM(transaction_details.quantity * COALESCE(products.cost_price, 0)), 0) as total_cogs')
+            ->value('total_cogs');
+
+        // Pengeluaran Operasional & Kas Keluar pada rentang tanggal
+        $expenseBreakdown = CashExpense::whereBetween('expense_date', [$start, $end])
+            ->selectRaw('category, COUNT(*) as count, COALESCE(SUM(amount), 0) as total')
+            ->groupBy('category')
+            ->orderByDesc('total')
+            ->get()
+            ->map(fn ($row) => [
+                'category' => (string) $row->category,
+                'count' => (int) $row->count,
+                'total' => round((float) $row->total, 2),
+            ])
+            ->values();
+
+        $totalExpenses = round((float) $expenseBreakdown->sum('total'), 2);
+
+        $recentExpenses = CashExpense::with('user:id,name')
+            ->whereBetween('expense_date', [$start, $end])
+            ->latest('expense_date')
+            ->limit(25)
+            ->get()
+            ->map(fn (CashExpense $e) => [
+                'id' => $e->id,
+                'shift_id' => $e->shift_id,
+                'category' => $e->category,
+                'amount' => (float) $e->amount,
+                'notes' => $e->notes,
+                'cashier_name' => $e->user?->name ?? '-',
+                'expense_date' => $e->expense_date?->toIso8601String(),
+            ])
+            ->values();
+
+        // Audit transaksi batal/void
+        $voidSummary = Transaction::where('status', 'voided')
+            ->whereBetween('created_at', [$start, $end])
+            ->selectRaw('COUNT(*) as voided_count, COALESCE(SUM(total_amount), 0) as voided_total')
+            ->first();
+
+        $totalRevenue = round((float) ($summaryRow->total_revenue ?? 0), 2);
+        $totalCogs = round($totalCogs, 2);
+        $grossProfit = round($totalRevenue - $totalCogs, 2);
+        $netProfit = round($grossProfit - $totalExpenses, 2);
+
         return response()->json([
             'period' => $period,
             'start_date' => $start->toDateString(),
@@ -95,10 +148,19 @@ class ReportController extends Controller
                 'total_subtotal' => round((float) ($summaryRow->total_subtotal ?? 0), 2),
                 'total_tax' => round((float) ($summaryRow->total_tax ?? 0), 2),
                 'total_discount' => round((float) ($summaryRow->total_discount ?? 0), 2),
-                'total_revenue' => round((float) ($summaryRow->total_revenue ?? 0), 2),
+                'total_revenue' => $totalRevenue,
                 'avg_transaction' => round((float) ($summaryRow->avg_transaction ?? 0), 2),
+                'total_cogs' => $totalCogs,
+                'gross_profit' => $grossProfit,
+                'total_expenses' => $totalExpenses,
+                'net_profit' => $netProfit,
+                'voided_count' => (int) ($voidSummary->voided_count ?? 0),
+                'voided_total' => round((float) ($voidSummary->voided_total ?? 0), 2),
             ],
             'payment_breakdown' => $paymentBreakdown,
+            'expense_breakdown' => $expenseBreakdown,
+            'expenses' => $recentExpenses,
+            'expense_categories' => CashExpense::CATEGORIES,
             'top_products' => $topProducts,
             'daily' => $daily,
             'chart_series' => $chartSeries,

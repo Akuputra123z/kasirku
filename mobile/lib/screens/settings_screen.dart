@@ -134,6 +134,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             '${store?.paperSize ?? 58}mm · ${_savedPrinterName ?? 'Printer belum dipilih'}',
                         onTap: () => _openPage(const ReceiptSettingsPage()),
                       ),
+                      _SettingsItem(
+                        icon: Icons.pin_outlined,
+                        title: 'PIN Keamanan Owner',
+                        subtitle: 'Otorisasi pembatalan & retur transaksi kasir',
+                        onTap: () => _openPage(const OwnerPinSettingsPage()),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 22),

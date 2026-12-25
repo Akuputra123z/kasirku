@@ -37,4 +37,9 @@ class Shift extends Model
     {
         return $this->hasMany(Transaction::class);
     }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(CashExpense::class);
+    }
 }

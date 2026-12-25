@@ -28,11 +28,13 @@ class Transaction extends Model
         'discount_amount', 'total_amount', 'paid_amount',
         'change_amount', 'payment_method_id', 'user_id',
         'shift_id', 'order_type', 'table_number', 'status',
+        'voided_at', 'voided_by', 'void_reason',
         'customer_id', 'voucher_id', 'redeemed_points',
     ];
 
     protected $casts = [
         'redeemed_points' => 'integer',
+        'voided_at' => 'datetime',
     ];
 
     public function details(): HasMany
@@ -48,6 +50,11 @@ class Transaction extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function voidedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by');
     }
 
     public function shift(): BelongsTo

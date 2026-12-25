@@ -59,6 +59,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('shifts/current', [ShiftController::class, 'current'])->name('shifts.current');
         Route::post('shifts/start', [ShiftController::class, 'start'])->name('shifts.start');
         Route::post('shifts/{shift}/close', [ShiftController::class, 'close'])->name('shifts.close');
+        Route::post('shifts/expenses', [ShiftController::class, 'storeExpense'])->name('shifts.expenses.store');
+        Route::delete('shifts/expenses/{expense}', [ShiftController::class, 'destroyExpense'])->name('shifts.expenses.destroy');
+
+        Route::get('store/owner-pin', [AccountSettingsController::class, 'ownerPinStatus'])->name('store.owner-pin.show');
+        Route::put('store/owner-pin', [AccountSettingsController::class, 'updateOwnerPin'])->name('store.owner-pin.update');
 
         Route::middleware('permission:manage-pos')->group(function () {
             Route::get('pos/bootstrap', [PosController::class, 'bootstrap'])->name('pos.bootstrap');
@@ -70,6 +75,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::get('transactions', [PosController::class, 'transactions'])->name('transactions.index');
         Route::get('transactions/{transaction}', [PosController::class, 'showTransaction'])->name('transactions.show');
+        Route::post('transactions/{transaction}/void', [PosController::class, 'voidTransaction'])->name('transactions.void');
 
         Route::prefix('customers')->name('customers.')->group(function () {
             Route::get('/', [CustomerController::class, 'index'])->name('index');

@@ -1662,6 +1662,247 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
 
 
 // ═════════════════════════════════════════════════════════════════════════════
+// 3B. FULL PAGE: PIN KEAMANAN OWNER (OTORISASI VOID / RETUR)
+// ═════════════════════════════════════════════════════════════════════════════
+class OwnerPinSettingsPage extends StatefulWidget {
+  const OwnerPinSettingsPage({super.key});
+
+  @override
+  State<OwnerPinSettingsPage> createState() => _OwnerPinSettingsPageState();
+}
+
+class _OwnerPinSettingsPageState extends State<OwnerPinSettingsPage> {
+  final _currentCtrl = TextEditingController();
+  final _pinCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+
+  bool _loading = true;
+  bool _saving = false;
+  bool _hasPin = false;
+  bool _canManage = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStatus();
+  }
+
+  @override
+  void dispose() {
+    _currentCtrl.dispose();
+    _pinCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadStatus() async {
+    try {
+      final res =
+          await context.read<AuthProvider>().api.get('/store/owner-pin');
+      if (!mounted) return;
+      setState(() {
+        _hasPin = res['has_pin'] == true;
+        _canManage = res['can_manage'] == true;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _savePin() async {
+    FocusScope.of(context).unfocus();
+    final pin = _pinCtrl.text.trim();
+    final confirm = _confirmCtrl.text.trim();
+    final current = _currentCtrl.text.trim();
+
+    if (_hasPin && current.length != 6) {
+      _showSettingsToast(context, 'Masukkan 6 digit PIN saat ini.', isError: true);
+      return;
+    }
+    if (pin.length != 6) {
+      _showSettingsToast(context, 'PIN baru harus 6 digit angka.', isError: true);
+      return;
+    }
+    if (pin != confirm) {
+      _showSettingsToast(context, 'Konfirmasi PIN tidak cocok.', isError: true);
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await context.read<AuthProvider>().api.put(
+        '/store/owner-pin',
+        data: {
+          'pin': pin,
+          if (_hasPin) 'current_pin': current,
+        },
+      );
+      if (!mounted) return;
+      _currentCtrl.clear();
+      _pinCtrl.clear();
+      _confirmCtrl.clear();
+      setState(() => _hasPin = true);
+      _showSettingsToast(context, 'PIN Keamanan Owner berhasil disimpan.');
+    } catch (e) {
+      if (mounted) {
+        _showSettingsToast(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsPageScaffold(
+      title: 'PIN Keamanan Owner',
+      body: _loading
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: CircularProgressIndicator(color: AppColors.navy),
+              ),
+            )
+          : _SettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: _hasPin
+                              ? AppColors.greenSoft
+                              : AppColors.orangeSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          _hasPin
+                              ? Icons.verified_user_rounded
+                              : Icons.pin_outlined,
+                          color: _hasPin ? AppColors.green : AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _hasPin
+                                  ? 'PIN Owner Aktif'
+                                  : 'PIN Owner Belum Diatur',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'Diminta setiap kali kasir membatalkan / retur transaksi.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.slate500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!_canManage) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Hanya Pemilik atau Admin toko yang dapat mengatur PIN Keamanan.',
+                      style: TextStyle(fontSize: 13, color: AppColors.slate500),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 18),
+                    if (_hasPin) ...[
+                      TextField(
+                        controller: _currentCtrl,
+                        obscureText: true,
+                        maxLength: 6,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: const InputDecoration(
+                          counterText: '',
+                          labelText: 'PIN Saat Ini (6 digit)',
+                          hintText: '••••••',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(
+                      controller: _pinCtrl,
+                      obscureText: true,
+                      maxLength: 6,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        counterText: '',
+                        labelText: 'PIN Baru (6 digit angka)',
+                        hintText: '••••••',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _confirmCtrl,
+                      obscureText: true,
+                      maxLength: 6,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        counterText: '',
+                        labelText: 'Konfirmasi PIN Baru',
+                        hintText: '••••••',
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: _saving ? null : _savePin,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.navy,
+                          foregroundColor: Colors.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: _saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                _hasPin ? 'Perbarui PIN Owner' : 'Simpan PIN Owner',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 // 4. FULL PAGE: KEBIJAKAN PRIVASI (IN-APP PLAY STORE COMPLIANCE)
 // ═════════════════════════════════════════════════════════════════════════════
 class PrivacyPolicyPage extends StatelessWidget {

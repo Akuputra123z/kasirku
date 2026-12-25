@@ -179,4 +179,65 @@ class AccountSettingsController extends Controller
             ],
         ]);
     }
+
+    public function ownerPinStatus(Request $request): JsonResponse
+    {
+        $tenant = tenant();
+        if (! $tenant) {
+            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
+        }
+
+        $canManage = TenantUser::where('user_id', $request->user()->id)
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('role', ['owner', 'admin'])
+            ->exists();
+
+        return response()->json([
+            'has_pin' => ! empty($tenant->settings['owner_pin_hash']),
+            'can_manage' => $canManage,
+        ]);
+    }
+
+    public function updateOwnerPin(Request $request): JsonResponse
+    {
+        $tenant = tenant();
+        if (! $tenant) {
+            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
+        }
+
+        $isManager = TenantUser::where('user_id', $request->user()->id)
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('role', ['owner', 'admin'])
+            ->exists();
+
+        if (! $isManager) {
+            return response()->json([
+                'message' => 'Hanya pemilik atau admin toko yang dapat mengatur PIN Keamanan.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'pin' => ['required', 'string', 'digits:6'],
+            'current_pin' => ['nullable', 'string', 'digits:6'],
+        ]);
+
+        $settings = $tenant->settings ?? [];
+        $existingHash = $settings['owner_pin_hash'] ?? null;
+
+        if (is_string($existingHash) && $existingHash !== '') {
+            if (empty($validated['current_pin']) || ! Hash::check($validated['current_pin'], $existingHash)) {
+                return response()->json([
+                    'message' => 'PIN saat ini tidak sesuai.',
+                ], 422);
+            }
+        }
+
+        $settings['owner_pin_hash'] = Hash::make($validated['pin']);
+        $tenant->update(['settings' => $settings]);
+
+        return response()->json([
+            'message' => 'PIN Keamanan Owner berhasil disimpan.',
+            'has_pin' => true,
+        ]);
+    }
 }

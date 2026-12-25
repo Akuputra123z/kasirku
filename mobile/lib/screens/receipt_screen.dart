@@ -2,7 +2,10 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../models/models.dart';
+import '../providers/auth_provider.dart';
+import '../providers/pos_provider.dart';
 import '../services/receipt_pdf_service.dart';
 import '../services/receipt_printer_service.dart';
 import '../theme/app_theme.dart';
@@ -29,6 +32,9 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   String? _savedPrinterName;
   bool _printing = false;
   bool _sharingPdf = false;
+  late bool _isVoided =
+      widget.transaction.status.toLowerCase() == 'voided';
+  String? _voidReason;
   String? _toastMessage;
   bool _toastError = false;
   Timer? _toastTimer;
@@ -179,6 +185,188 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     }
   }
 
+  Future<void> _openVoidSheet() async {
+    final reasonCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
+    bool hasPin = false;
+    try {
+      final res =
+          await context.read<AuthProvider>().api.get('/store/owner-pin');
+      hasPin = res['has_pin'] == true;
+    } catch (_) {}
+
+    if (!mounted) {
+      reasonCtrl.dispose();
+      pinCtrl.dispose();
+      return;
+    }
+
+    bool submitting = false;
+    String? errorMsg;
+
+    final voided = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              22,
+              4,
+              22,
+              MediaQuery.of(ctx).viewInsets.bottom + 22,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Batalkan / Retur Transaksi',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.danger,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Stok barang akan otomatis dikembalikan dan transaksi ${widget.transaction.transactionCode} dicatat sebagai Void.',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.slate500,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reasonCtrl,
+                  enabled: !submitting,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Alasan Pembatalan *',
+                    hintText: 'Contoh: Pembeli batal / salah input item',
+                  ),
+                ),
+                if (hasPin) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pinCtrl,
+                    enabled: !submitting,
+                    obscureText: true,
+                    maxLength: 6,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      counterText: '',
+                      labelText: 'PIN Owner (6 digit) *',
+                      hintText: '••••••',
+                      prefixIcon: Icon(Icons.pin_outlined, size: 20),
+                    ),
+                  ),
+                ],
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.danger,
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            final reason = reasonCtrl.text.trim();
+                            final pin = pinCtrl.text.trim();
+                            if (reason.length < 3) {
+                              setSheetState(
+                                () => errorMsg = 'Isi alasan minimal 3 huruf.',
+                              );
+                              return;
+                            }
+                            if (hasPin && pin.length != 6) {
+                              setSheetState(
+                                () => errorMsg = 'Masukkan 6 digit PIN Owner.',
+                              );
+                              return;
+                            }
+                            setSheetState(() {
+                              submitting = true;
+                              errorMsg = null;
+                            });
+                            try {
+                              await context.read<AuthProvider>().api.post(
+                                '/transactions/${widget.transaction.id}/void',
+                                data: {
+                                  'reason': reason,
+                                  if (pin.isNotEmpty) 'owner_pin': pin,
+                                },
+                              );
+                              if (ctx.mounted) Navigator.of(ctx).pop(reason);
+                            } catch (e) {
+                              setSheetState(() {
+                                submitting = false;
+                                errorMsg =
+                                    e.toString().replaceFirst('Exception: ', '');
+                              });
+                            }
+                          },
+                    child: submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Konfirmasi Batalkan Transaksi',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      reasonCtrl.dispose();
+      pinCtrl.dispose();
+    });
+
+    if (voided != null && mounted) {
+      setState(() {
+        _isVoided = true;
+        _voidReason = voided;
+      });
+      context.read<PosProvider>().syncFromServer();
+      _showPillToast('Transaksi dibatalkan & stok dikembalikan.');
+    }
+  }
+
   String _buildWhatsAppReceiptText() {
     final trx = widget.transaction;
     final store = widget.store;
@@ -278,7 +466,43 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 48),
+                    if (!_isVoided)
+                      PopupMenuButton<String>(
+                        tooltip: 'Opsi Transaksi',
+                        icon: const Icon(
+                          Icons.more_vert_rounded,
+                          size: 20,
+                          color: AppColors.navy,
+                        ),
+                        onSelected: (value) {
+                          if (value == 'void') _openVoidSheet();
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem<String>(
+                            value: 'void',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.cancel_outlined,
+                                  size: 18,
+                                  color: AppColors.danger,
+                                ),
+                                SizedBox(width: 10),
+                                Text(
+                                  'Batalkan / Retur (Void)',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.danger,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      const SizedBox(width: 48),
                   ],
                 ),
               ),
@@ -295,6 +519,53 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (_isVoided) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 16),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.danger.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.cancel_rounded,
+                                color: AppColors.danger,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'TRANSAKSI DIBATALKAN (VOID)',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.danger,
+                                      ),
+                                    ),
+                                    if (_voidReason != null &&
+                                        _voidReason!.isNotEmpty)
+                                      Text(
+                                        'Alasan: $_voidReason',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.slate600,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       _SuccessHeader(
                         transactionCode: trx.transactionCode,
                         createdAt: trx.createdAt,

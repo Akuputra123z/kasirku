@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../widgets/expense_sheet.dart';
 
 class ReportScreen extends StatefulWidget {
   final String initialPeriod;
@@ -80,6 +81,14 @@ class _ReportScreenState extends State<ReportScreen> {
     final data = _data;
     final summary = (data?['summary'] as Map<String, dynamic>?) ?? const {};
     final revenue = (summary['total_revenue'] as num?)?.toDouble() ?? 0;
+    final totalCogs = (summary['total_cogs'] as num?)?.toDouble() ?? 0;
+    final grossProfit =
+        (summary['gross_profit'] as num?)?.toDouble() ?? (revenue - totalCogs);
+    final totalExpenses = (summary['total_expenses'] as num?)?.toDouble() ?? 0;
+    final netProfit = (summary['net_profit'] as num?)?.toDouble() ??
+        (grossProfit - totalExpenses);
+    final voidedCount = (summary['voided_count'] as num?)?.toInt() ?? 0;
+    final voidedTotal = (summary['voided_total'] as num?)?.toDouble() ?? 0;
     final totalTrx = (summary['total_transactions'] as num?)?.toInt() ?? 0;
     final avgTrx = (summary['avg_transaction'] as num?)?.toDouble() ?? 0;
     final totalDiscount = (summary['total_discount'] as num?)?.toDouble() ?? 0;
@@ -242,6 +251,28 @@ class _ReportScreenState extends State<ReportScreen> {
                                   avgTrx: avgTrx,
                                   totalDiscount: totalDiscount,
                                 ),
+                                const SizedBox(height: 12),
+                                // Laba Bersih Riil (P&L) + Pengeluaran
+                                _NetProfitCard(
+                                  totalCogs: totalCogs,
+                                  grossProfit: grossProfit,
+                                  totalExpenses: totalExpenses,
+                                  netProfit: netProfit,
+                                  voidedCount: voidedCount,
+                                  voidedTotal: voidedTotal,
+                                  onAddExpense: () async {
+                                    final saved = await showAddExpenseSheet(
+                                      context,
+                                      attachToActiveShift: false,
+                                      title: 'Catat Pengeluaran Operasional',
+                                      subtitle:
+                                          'Biaya listrik, sewa, gaji, atau keperluan toko lainnya.',
+                                    );
+                                    if (saved && mounted) {
+                                      _load(period: _period, force: true);
+                                    }
+                                  },
+                                ),
                                 const SizedBox(height: 14),
                                 // Grafik Penjualan Interaktif
                                 _RevenueChartCard(
@@ -297,6 +328,186 @@ class _ReportScreenState extends State<ReportScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _NetProfitCard extends StatelessWidget {
+  const _NetProfitCard({
+    required this.totalCogs,
+    required this.grossProfit,
+    required this.totalExpenses,
+    required this.netProfit,
+    required this.voidedCount,
+    required this.voidedTotal,
+    required this.onAddExpense,
+  });
+
+  final double totalCogs;
+  final double grossProfit;
+  final double totalExpenses;
+  final double netProfit;
+  final int voidedCount;
+  final double voidedTotal;
+  final VoidCallback onAddExpense;
+
+  @override
+  Widget build(BuildContext context) {
+    final isNegative = netProfit < 0;
+    final profitColor = isNegative ? AppColors.danger : AppColors.green;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'LABA BERSIH RIIL',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Omzet − HPP Modal − Pengeluaran',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.slate400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onAddExpense,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.navy,
+                  backgroundColor: AppColors.slate50,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text(
+                  'Kas Keluar',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${isNegative ? '-' : ''}${formatRupiah(netProfit.abs())}',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+              color: profitColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: AppColors.border),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _PnlMiniCol(
+                  label: 'HPP Modal',
+                  value: formatRupiah(totalCogs),
+                ),
+              ),
+              Expanded(
+                child: _PnlMiniCol(
+                  label: 'Laba Kotor',
+                  value: formatRupiah(grossProfit),
+                ),
+              ),
+              Expanded(
+                child: _PnlMiniCol(
+                  label: 'Pengeluaran',
+                  value: formatRupiah(totalExpenses),
+                  valueColor:
+                      totalExpenses > 0 ? AppColors.danger : AppColors.ink,
+                ),
+              ),
+            ],
+          ),
+          if (voidedCount > 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$voidedCount transaksi dibatalkan (Void) senilai ${formatRupiah(voidedTotal)}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.danger,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PnlMiniCol extends StatelessWidget {
+  const _PnlMiniCol({
+    required this.label,
+    required this.value,
+    this.valueColor = AppColors.ink,
+  });
+
+  final String label;
+  final String value;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppColors.slate500),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: valueColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../widgets/expense_sheet.dart';
 
 class ShiftScreen extends StatefulWidget {
   const ShiftScreen({super.key, this.isActive = true});
@@ -26,6 +27,8 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
   bool _inFlight = false;
   bool _pendingReload = false;
   ShiftItem? _activeShift;
+  double _activeShiftExpensesTotal = 0;
+  List<Map<String, dynamic>> _activeShiftExpenses = [];
   List<ShiftItem> _recentShifts = [];
   String? _error;
 
@@ -106,9 +109,14 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
     try {
       final api = context.read<AuthProvider>().api;
       final res = await api.get('/shifts/current');
-      final active = res['active_shift'] is Map<String, dynamic>
-          ? ShiftItem.fromJson(res['active_shift'] as Map<String, dynamic>)
+      final activeMap = res['active_shift'] is Map<String, dynamic>
+          ? res['active_shift'] as Map<String, dynamic>
           : null;
+      final active = activeMap != null ? ShiftItem.fromJson(activeMap) : null;
+      final expTotal = (activeMap?['expenses_total'] as num?)?.toDouble() ?? 0;
+      final expList = ((activeMap?['expenses'] as List?) ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
       final recent = ((res['recent_shifts'] as List?) ?? [])
           .map((e) => ShiftItem.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -117,6 +125,8 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
       setState(() {
         _error = null;
         _activeShift = active;
+        _activeShiftExpensesTotal = expTotal;
+        _activeShiftExpenses = expList;
         _recentShifts = recent;
       });
       _posProvider.setActiveShift(active);
@@ -132,6 +142,26 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
         _pendingReload = false;
         _load(silent: true);
       }
+    }
+  }
+
+  Future<void> _openAddExpense() async {
+    final saved = await showAddExpenseSheet(context);
+    if (saved && mounted) {
+      _toast('Kas keluar berhasil dicatat.');
+      await _load(silent: true);
+    }
+  }
+
+  Future<void> _deleteExpense(int id) async {
+    try {
+      await context.read<AuthProvider>().api.delete('/shifts/expenses/$id');
+      if (mounted) {
+        _toast('Catatan kas keluar dihapus.');
+        await _load(silent: true);
+      }
+    } catch (e) {
+      _toast(e.toString(), isError: true);
     }
   }
 
@@ -539,13 +569,22 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (_activeShift != null)
+                              if (_activeShift != null) ...[
                                 _ActiveShiftHeroCard(
                                   shift: _activeShift!,
+                                  expensesTotal: _activeShiftExpensesTotal,
+                                  onAddExpense: _openAddExpense,
                                   onCloseShift: () =>
                                       _openCloseSheet(_activeShift!),
-                                )
-                              else
+                                ),
+                                if (_activeShiftExpenses.isNotEmpty) ...[
+                                  const SizedBox(height: 16),
+                                  _ShiftExpensesCard(
+                                    expenses: _activeShiftExpenses,
+                                    onDelete: _deleteExpense,
+                                  ),
+                                ],
+                              ] else
                                 _NoShiftCard(onStartShift: _openStartSheet),
                               const SizedBox(height: 24),
                               Row(
@@ -654,10 +693,14 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
 
 class _ActiveShiftHeroCard extends StatelessWidget {
   final ShiftItem shift;
+  final double expensesTotal;
+  final VoidCallback onAddExpense;
   final VoidCallback onCloseShift;
 
   const _ActiveShiftHeroCard({
     required this.shift,
+    required this.expensesTotal,
+    required this.onAddExpense,
     required this.onCloseShift,
   });
 
@@ -780,8 +823,8 @@ class _ActiveShiftHeroCard extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(left: 12),
                     child: _HeroMetric(
-                      label: 'Transaksi',
-                      value: '${shift.transactionsCount} trx',
+                      label: 'Kas Keluar',
+                      value: formatRupiah(expensesTotal),
                     ),
                   ),
                 ),
@@ -789,24 +832,170 @@ class _ActiveShiftHeroCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 46,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.danger,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.28),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: onAddExpense,
+                    icon: const Icon(
+                      Icons.outbox_rounded,
+                      size: 17,
+                      color: AppColors.amber,
+                    ),
+                    label: const Text(
+                      'Kas Keluar',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              onPressed: onCloseShift,
-              icon: const Icon(Icons.lock_outline_rounded, size: 18),
-              label: const Text(
-                'Tutup Shift Kasir',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.danger,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: onCloseShift,
+                    icon: const Icon(Icons.lock_outline_rounded, size: 17),
+                    label: const Text(
+                      'Tutup Shift',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
               ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShiftExpensesCard extends StatelessWidget {
+  const _ShiftExpensesCard({
+    required this.expenses,
+    required this.onDelete,
+  });
+
+  final List<Map<String, dynamic>> expenses;
+  final ValueChanged<int> onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'KAS KELUAR SHIFT INI',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.9,
+                    color: AppColors.slate500,
+                  ),
+                ),
+                Text(
+                  '${expenses.length} catatan',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.slate500,
+                  ),
+                ),
+              ],
             ),
           ),
+          const Divider(height: 1, color: AppColors.border),
+          ...expenses.map((e) {
+            final id = (e['id'] as num?)?.toInt() ?? 0;
+            final category = (e['category'] ?? 'Operasional') as String;
+            final notes = (e['notes'] ?? '-') as String;
+            final amount = (e['amount'] as num?)?.toDouble() ?? 0;
+            return ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 2,
+              ),
+              title: Text(
+                notes,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+              subtitle: Text(
+                category,
+                style: const TextStyle(fontSize: 11.5, color: AppColors.slate500),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '-${formatRupiah(amount)}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: AppColors.slate400,
+                    ),
+                    tooltip: 'Hapus',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: id > 0 ? () => onDelete(id) : null,
+                  ),
+                ],
+              ),
+            );
+          }),
         ],
       ),
     );

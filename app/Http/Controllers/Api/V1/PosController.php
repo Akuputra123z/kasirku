@@ -11,6 +11,7 @@ use App\Models\ProductVariant;
 use App\Models\Shift;
 use App\Models\StockMovement;
 use App\Models\StoreCustomer;
+use App\Models\TenantUser;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Models\Voucher;
@@ -20,6 +21,7 @@ use App\Services\QrisDynamicService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
@@ -468,10 +470,118 @@ class PosController extends Controller
     {
         abort_unless((int) $transaction->tenant_id === (int) tenant_id(), 403);
 
-        $transaction->load(['details', 'paymentMethod:id,name,type', 'user:id,name', 'customer:id,name']);
+        $transaction->load(['details', 'paymentMethod:id,name,type', 'user:id,name', 'voidedByUser:id,name', 'customer:id,name']);
 
         return response()->json([
             'transaction' => $this->formatTransaction($transaction),
+        ]);
+    }
+
+    /**
+     * Membatalkan / Retur (Void) transaksi dengan otorisasi PIN Owner,
+     * pengembalian stok atomik (lockForUpdate), dan pencatatan StockMovement.
+     */
+    public function voidTransaction(Request $request, Transaction $transaction): JsonResponse
+    {
+        abort_unless((int) $transaction->tenant_id === (int) tenant_id(), 403);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:300'],
+            'owner_pin' => ['nullable', 'string', 'digits:6'],
+        ]);
+
+        $tenant = tenant();
+        $user = $request->user();
+        $pinHash = $tenant?->settings['owner_pin_hash'] ?? null;
+
+        if (is_string($pinHash) && $pinHash !== '') {
+            if (empty($validated['owner_pin']) || ! Hash::check($validated['owner_pin'], $pinHash)) {
+                return response()->json([
+                    'message' => 'PIN Owner tidak valid. Hubungi pemilik toko untuk otorisasi pembatalan.',
+                ], 422);
+            }
+        } else {
+            $isManager = TenantUser::where('user_id', $user->id)
+                ->where('tenant_id', $tenant?->id)
+                ->whereIn('role', ['owner', 'admin'])
+                ->exists();
+
+            if (! $isManager) {
+                return response()->json([
+                    'message' => 'PIN Owner belum diatur. Minta pemilik toko mengatur PIN di Pengaturan → PIN Keamanan.',
+                ], 403);
+            }
+        }
+
+        $voided = null;
+        $alreadyVoided = false;
+
+        DB::transaction(function () use ($transaction, $validated, $user, &$voided, &$alreadyVoided) {
+            $locked = Transaction::with('details')
+                ->whereKey($transaction->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $locked || $locked->status === 'voided') {
+                $alreadyVoided = true;
+
+                return;
+            }
+
+            foreach ($locked->details as $detail) {
+                if (! $detail->product_id || $detail->quantity <= 0) {
+                    continue;
+                }
+
+                $product = Product::whereKey($detail->product_id)->lockForUpdate()->first();
+                if (! $product) {
+                    continue;
+                }
+
+                $before = (int) $product->stock;
+                $after = $before + (int) $detail->quantity;
+                $product->update(['stock' => $after]);
+
+                if (! empty($detail->product_variant_id)) {
+                    ProductVariant::whereKey($detail->product_variant_id)
+                        ->lockForUpdate()
+                        ->increment('stock', (int) $detail->quantity);
+                }
+
+                StockMovement::create([
+                    'product_id' => $product->id,
+                    'product_variant_id' => $detail->product_variant_id ?? null,
+                    'user_id' => $user->id,
+                    'type' => 'in',
+                    'quantity' => (int) $detail->quantity,
+                    'stock_before' => $before,
+                    'stock_after' => $after,
+                    'reference_type' => Transaction::class,
+                    'reference_id' => $locked->id,
+                    'reason' => 'void_return',
+                    'notes' => "Void/Retur #{$locked->transaction_code}: ".trim($validated['reason']),
+                ]);
+            }
+
+            $locked->update([
+                'status' => 'voided',
+                'voided_at' => now(),
+                'voided_by' => $user->id,
+                'void_reason' => trim($validated['reason']),
+            ]);
+
+            $voided = $locked->fresh(['details', 'paymentMethod:id,name,type', 'user:id,name', 'voidedByUser:id,name', 'customer:id,name']);
+        });
+
+        if ($alreadyVoided || ! $voided) {
+            return response()->json([
+                'message' => 'Transaksi ini sudah pernah dibatalkan sebelumnya.',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Transaksi berhasil dibatalkan dan stok dikembalikan.',
+            'transaction' => $this->formatTransaction($voided),
         ]);
     }
 
@@ -491,6 +601,9 @@ class PosController extends Controller
             'change_amount' => (float) $t->change_amount,
             'order_type' => $t->order_type,
             'status' => $t->status,
+            'voided_at' => $t->voided_at?->toIso8601String(),
+            'void_reason' => $t->void_reason,
+            'voided_by_name' => $t->voidedByUser?->name,
             'payment_method' => $t->paymentMethod ? [
                 'id' => $t->paymentMethod->id,
                 'name' => $t->paymentMethod->name,

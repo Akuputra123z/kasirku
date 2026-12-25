@@ -61,6 +61,9 @@ class _PosCheckoutSheet extends StatefulWidget {
 class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
   PaymentMethodItem? _selectedMethod;
   final _paidCtrl = TextEditingController();
+  final _kasbonNotesCtrl = TextEditingController();
+  bool _isKasbon = false;
+  int? _kasbonCustomerId;
   DynamicQrisData? _qrisData;
   bool _qrisLoading = false;
   String? _qrisError;
@@ -72,6 +75,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
     if (pos.paymentMethods.isNotEmpty) {
       _selectedMethod = pos.paymentMethods.first;
     }
+    _kasbonCustomerId = pos.selectedCustomer?.id;
     _paidCtrl.text = pos.total.round().toString();
     if (_selectedMethod?.isQris == true) {
       _loadQris();
@@ -81,6 +85,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
   @override
   void dispose() {
     _paidCtrl.dispose();
+    _kasbonNotesCtrl.dispose();
     super.dispose();
   }
 
@@ -187,7 +192,17 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
     if (_selectedMethod == null) return;
 
     final paid = double.tryParse(_paidCtrl.text.replaceAll('.', '')) ?? 0;
-    if (paid < pos.total) {
+    if (_isKasbon) {
+      final cid = _kasbonCustomerId ?? pos.selectedCustomer?.id;
+      if (cid == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Pilih pelanggan terlebih dahulu untuk transaksi Kasbon.'),
+          ),
+        );
+        return;
+      }
+    } else if (paid < pos.total) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Jumlah uang pembayaran kurang.')),
       );
@@ -198,6 +213,9 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
       final trx = await pos.checkout(
         paymentMethodId: _selectedMethod!.id,
         paidAmount: paid,
+        isKasbon: _isKasbon,
+        overrideCustomerId: _isKasbon ? (_kasbonCustomerId ?? pos.selectedCustomer?.id) : null,
+        kasbonNotes: _isKasbon ? _kasbonNotesCtrl.text : null,
       );
       if (!mounted) return;
       LocalNotificationService.instance.showTransactionSuccess(
@@ -433,7 +451,84 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                 },
               ),
               const SizedBox(height: 12),
-              if (_selectedMethod?.isQris == true) ...[
+              // Toggle Kasbon (Bayar Nanti)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _isKasbon ? AppColors.orangeSoft : AppColors.slate50,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _isKasbon ? AppColors.orangeBorder : AppColors.border,
+                  ),
+                ),
+                child: SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  activeThumbColor: AppColors.navy,
+                  title: const Text(
+                    'Catat sebagai Kasbon (Bayar Nanti)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _isKasbon
+                        ? 'Sisa tagihan otomatis masuk Buku Kasbon pelanggan'
+                        : 'Aktifkan jika pelanggan bayar nanti / DP sebagian',
+                    style: const TextStyle(fontSize: 11, color: AppColors.slate500),
+                  ),
+                  value: _isKasbon,
+                  onChanged: (v) {
+                    setState(() {
+                      _isKasbon = v;
+                      if (v) {
+                        _paidCtrl.text = '0';
+                        _kasbonCustomerId ??= pos.selectedCustomer?.id ??
+                            (pos.customers.isNotEmpty
+                                ? pos.customers.first.id
+                                : null);
+                      } else {
+                        _paidCtrl.text = pos.total.round().toString();
+                      }
+                    });
+                  },
+                ),
+              ),
+              if (_isKasbon) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: _kasbonCustomerId,
+                  decoration: const InputDecoration(
+                    labelText: 'Pilih Pelanggan Kasbon *',
+                  ),
+                  items: pos.customers
+                      .map(
+                        (c) => DropdownMenuItem<int>(
+                          value: c.id,
+                          child: Text(
+                            c.phone != null && c.phone!.isNotEmpty
+                                ? '${c.name} (${c.phone})'
+                                : c.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setState(() => _kasbonCustomerId = v),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _kasbonNotesCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan Kasbon (Opsional)',
+                    hintText: 'Contoh: Bayar akhir minggu',
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (!_isKasbon && _selectedMethod?.isQris == true) ...[
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -516,12 +611,14 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
               TextField(
                 controller: _paidCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Jumlah Uang Diterima (Rp)',
+                decoration: InputDecoration(
+                  labelText: _isKasbon
+                      ? 'DP / Bayar Awal (Opsional, Rp)'
+                      : 'Jumlah Uang Diterima (Rp)',
                 ),
                 onChanged: (_) => setState(() {}),
               ),
-              if (_selectedMethod?.isCash == true) ...[
+              if (!_isKasbon && _selectedMethod?.isCash == true) ...[
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -545,7 +642,16 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                   ],
                 ),
               ],
-              if (paid >= pos.total && pos.total > 0) ...[
+              if (_isKasbon) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Sisa Kasbon: ${formatRupiah((pos.total - paid).clamp(0, double.infinity))}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.danger,
+                  ),
+                ),
+              ] else if (paid >= pos.total && pos.total > 0) ...[
                 const SizedBox(height: 8),
                 Text(
                   'Kembalian: ${formatRupiah(change)}',
@@ -570,9 +676,9 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text(
-                        'Konfirmasi Bayar',
-                        style: TextStyle(
+                    : Text(
+                        _isKasbon ? 'Simpan Kasbon' : 'Konfirmasi Bayar',
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),

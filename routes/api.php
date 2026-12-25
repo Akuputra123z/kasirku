@@ -83,6 +83,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/', [CustomerController::class, 'store'])->name('store');
             Route::put('{customer}', [CustomerController::class, 'update'])->name('update');
             Route::delete('{customer}', [CustomerController::class, 'destroy'])->name('destroy');
+            Route::get('{customer}/receivables', [CustomerController::class, 'receivables'])->name('receivables.index');
+            Route::post('{customer}/receivables', [CustomerController::class, 'storeReceivable'])->name('receivables.store');
+            Route::post('receivables/{receivable}/pay', [CustomerController::class, 'payReceivable'])->name('receivables.pay');
         });
 
         Route::prefix('promos')->name('promos.')->group(function () {

@@ -6,6 +6,7 @@ import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../widgets/customer_kasbon_sheet.dart';
 import 'receipt_screen.dart';
 
 class _CustomerRecord {
@@ -17,6 +18,8 @@ class _CustomerRecord {
   final int loyaltyPoints;
   final double totalSpent;
   final int transactionsCount;
+  final double receivableBalance;
+  final int openReceivablesCount;
 
   const _CustomerRecord({
     required this.id,
@@ -27,6 +30,8 @@ class _CustomerRecord {
     required this.loyaltyPoints,
     required this.totalSpent,
     required this.transactionsCount,
+    this.receivableBalance = 0,
+    this.openReceivablesCount = 0,
   });
 
   factory _CustomerRecord.fromJson(Map<String, dynamic> j) => _CustomerRecord(
@@ -38,6 +43,8 @@ class _CustomerRecord {
         loyaltyPoints: (j['loyalty_points'] as num?)?.toInt() ?? 0,
         totalSpent: (j['total_spent'] as num?)?.toDouble() ?? 0,
         transactionsCount: (j['transactions_count'] as num?)?.toInt() ?? 0,
+        receivableBalance: (j['receivable_balance'] as num?)?.toDouble() ?? 0,
+        openReceivablesCount: (j['open_receivables_count'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -59,6 +66,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
   List<_CustomerRecord> _customers = [];
   List<TransactionItem> _transactions = [];
   _CustomerRecord? _filterCustomer;
+  double _totalReceivables = 0;
+  bool _onlyKasbon = false;
 
   final _searchCtrl = TextEditingController();
 
@@ -112,6 +121,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
       final customers = ((results[0]['customers'] as List?) ?? [])
           .map((e) => _CustomerRecord.fromJson(e as Map<String, dynamic>))
           .toList();
+      final totalRec =
+          (results[0]['total_receivables'] as num?)?.toDouble() ?? 0;
       final transactions = ((results[1]['transactions'] as List?) ?? [])
           .map((e) => TransactionItem.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -119,6 +130,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       if (!mounted) return;
       setState(() {
         _customers = customers;
+        _totalReceivables = totalRec;
         _transactions = transactions;
         _loading = false;
         _error = null;
@@ -134,15 +146,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   List<_CustomerRecord> get _filteredCustomers {
     final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return _customers;
-    return _customers
-        .where(
-          (c) =>
-              c.name.toLowerCase().contains(q) ||
-              c.phone.toLowerCase().contains(q) ||
-              c.email.toLowerCase().contains(q),
-        )
-        .toList();
+    return _customers.where((c) {
+      if (_onlyKasbon && c.receivableBalance <= 0) return false;
+      if (q.isEmpty) return true;
+      return c.name.toLowerCase().contains(q) ||
+          c.phone.toLowerCase().contains(q) ||
+          c.email.toLowerCase().contains(q);
+    }).toList();
   }
 
   List<TransactionItem> get _filteredTransactions {
@@ -421,6 +431,20 @@ class _CustomerScreenState extends State<CustomerScreen> {
     });
   }
 
+  Future<void> _openKasbonSheet(_CustomerRecord customer) async {
+    final storeName = context.read<AuthProvider>().store?.name ?? 'MejaKas';
+    final changed = await showCustomerKasbonSheet(
+      context,
+      customerId: customer.id,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      storeName: storeName,
+    );
+    if (changed && mounted) {
+      await _loadAll(silent: true);
+    }
+  }
+
   void _viewCustomerTransactions(_CustomerRecord customer) {
     setState(() {
       _filterCustomer = customer;
@@ -693,6 +717,68 @@ class _CustomerScreenState extends State<CustomerScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       children: [
+        if (_totalReceivables > 0) ...[
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.danger.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 20,
+                      color: AppColors.danger,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Total Kasbon Belum Lunas',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.slate600,
+                            ),
+                          ),
+                          Text(
+                            formatRupiah(_totalReceivables),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.danger,
+                              fontFeatures: _tabular,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilterChip(
+                      label: const Text(
+                        'Kasbon',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                      selected: _onlyKasbon,
+                      selectedColor: AppColors.danger.withValues(alpha: 0.16),
+                      checkmarkColor: AppColors.danger,
+                      onSelected: (v) => setState(() => _onlyKasbon = v),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
@@ -771,6 +857,31 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           ),
                         ),
                       ),
+                      if (c.receivableBalance > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AppColors.danger.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Text(
+                            'Kasbon ${formatRupiah(c.receivableBalance)}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.danger,
+                              fontFeatures: _tabular,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (c.loyaltyPoints > 0) ...[
                         const SizedBox(width: 6),
                         Container(
@@ -821,6 +932,17 @@ class _CustomerScreenState extends State<CustomerScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Buku Kasbon',
+              onPressed: () => _openKasbonSheet(c),
+              icon: Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 19,
+                color: c.receivableBalance > 0
+                    ? AppColors.danger
+                    : AppColors.slate500,
               ),
             ),
             IconButton(
@@ -896,6 +1018,68 @@ class _CustomerScreenState extends State<CustomerScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       children: [
+        if (_totalReceivables > 0) ...[
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.danger.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 20,
+                      color: AppColors.danger,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Total Kasbon Belum Lunas',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.slate600,
+                            ),
+                          ),
+                          Text(
+                            formatRupiah(_totalReceivables),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.danger,
+                              fontFeatures: _tabular,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilterChip(
+                      label: const Text(
+                        'Kasbon',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                      selected: _onlyKasbon,
+                      selectedColor: AppColors.danger.withValues(alpha: 0.16),
+                      checkmarkColor: AppColors.danger,
+                      onSelected: (v) => setState(() => _onlyKasbon = v),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),

@@ -405,11 +405,15 @@ class PosProvider extends ChangeNotifier {
   Future<TransactionItem> checkout({
     required int paymentMethodId,
     required double paidAmount,
+    bool isKasbon = false,
+    int? overrideCustomerId,
+    String? kasbonNotes,
   }) async {
     submitting = true;
     notifyListeners();
 
     try {
+      final customerId = overrideCustomerId ?? selectedCustomer?.id;
       final res = await api.post('/pos/transactions', data: {
         'items': cart
             .map((item) => {
@@ -424,7 +428,10 @@ class PosProvider extends ChangeNotifier {
         'paid_amount': paidAmount,
         'payment_method_id': paymentMethodId,
         'order_type': 'direct',
-        if (selectedCustomer != null) 'customer_id': selectedCustomer!.id,
+        if (customerId != null) 'customer_id': customerId,
+        if (isKasbon) 'is_kasbon': true,
+        if (isKasbon && kasbonNotes != null && kasbonNotes.trim().isNotEmpty)
+          'kasbon_notes': kasbonNotes.trim(),
       });
 
       final trx = TransactionItem.fromJson(

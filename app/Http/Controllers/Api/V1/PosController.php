@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\CustomerReceivable;
+use App\Models\CustomerReceivablePayment;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -248,6 +250,9 @@ class PosController extends Controller
             'customer_id' => ['nullable', 'exists:customers,id'],
             'voucher_id' => ['nullable', 'exists:vouchers,id'],
             'redeemed_points' => ['nullable', 'integer', 'min:0'],
+            'is_kasbon' => ['nullable', 'boolean'],
+            'due_date' => ['nullable', 'date'],
+            'kasbon_notes' => ['nullable', 'string', 'max:300'],
         ]);
 
         $transaction = null;
@@ -330,12 +335,28 @@ class PosController extends Controller
                     throw new \RuntimeException('Total diskon melebihi total belanja.');
                 }
 
+                $isKasbon = (bool) ($validated['is_kasbon'] ?? false);
                 $paidAmount = round((float) $validated['paid_amount'], 2);
-                if ($paidAmount < $calculatedTotal) {
+
+                if ($isKasbon) {
+                    if (empty($validated['customer_id'])) {
+                        throw new \RuntimeException('Pilih pelanggan terlebih dahulu untuk transaksi Kasbon.');
+                    }
+                    $customerLinked = StoreCustomer::where('tenant_id', tenant_id())
+                        ->where('customer_id', $validated['customer_id'])
+                        ->exists();
+                    if (! $customerLinked) {
+                        throw new \RuntimeException('Pelanggan tidak terdaftar pada toko ini.');
+                    }
+                    if ($paidAmount > $calculatedTotal) {
+                        $paidAmount = $calculatedTotal;
+                    }
+                } elseif ($paidAmount < $calculatedTotal) {
                     throw new \RuntimeException('Uang pembayaran tidak mencukupi.');
                 }
 
                 $transactionCode = 'TRX-'.now()->format('Ymd').'-'.strtoupper(bin2hex(random_bytes(3)));
+                $changeAmount = $isKasbon ? 0.0 : round($paidAmount - $calculatedTotal, 2);
 
                 $transaction = Transaction::create([
                     'tenant_id' => tenant_id(),
@@ -345,7 +366,7 @@ class PosController extends Controller
                     'discount_amount' => $manualDiscount + $voucherDiscount + $pointDiscount,
                     'total_amount' => $calculatedTotal,
                     'paid_amount' => $paidAmount,
-                    'change_amount' => round($paidAmount - $calculatedTotal, 2),
+                    'change_amount' => $changeAmount,
                     'payment_method_id' => $validated['payment_method_id'],
                     'shift_id' => $activeShift->id,
                     'user_id' => $request->user()->id,
@@ -356,6 +377,34 @@ class PosController extends Controller
                     'voucher_id' => $validated['voucher_id'] ?? null,
                     'redeemed_points' => $redeemedPoints,
                 ]);
+
+                if ($isKasbon) {
+                    $remaining = round($calculatedTotal - $paidAmount, 2);
+                    $receivable = CustomerReceivable::create([
+                        'customer_id' => (int) $validated['customer_id'],
+                        'transaction_id' => $transaction->id,
+                        'user_id' => $request->user()->id,
+                        'invoice_code' => $transactionCode,
+                        'total_amount' => $calculatedTotal,
+                        'paid_amount' => $paidAmount,
+                        'remaining_amount' => $remaining,
+                        'status' => $remaining <= 0 ? 'paid' : ($paidAmount > 0 ? 'partial' : 'unpaid'),
+                        'due_date' => $validated['due_date'] ?? null,
+                        'notes' => ! empty($validated['kasbon_notes']) ? trim((string) $validated['kasbon_notes']) : null,
+                    ]);
+
+                    if ($paidAmount > 0) {
+                        CustomerReceivablePayment::create([
+                            'receivable_id' => $receivable->id,
+                            'user_id' => $request->user()->id,
+                            'shift_id' => $activeShift->id,
+                            'amount' => $paidAmount,
+                            'payment_method' => 'DP Kasir',
+                            'notes' => "DP awal transaksi {$transactionCode}",
+                            'paid_at' => now(),
+                        ]);
+                    }
+                }
 
                 foreach ($itemsWithPrices as $item) {
                     $product = $item['product'];

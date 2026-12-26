@@ -39,7 +39,7 @@ class PosHeader extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 960),
             child: SizedBox(
-              height: 56,
+              height: 58,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
@@ -49,11 +49,11 @@ class PosHeader extends StatelessWidget {
                       child: Row(
                         children: [
                           Container(
-                            width: 32,
-                            height: 32,
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
-                              color: AppColors.orange,
-                              borderRadius: BorderRadius.circular(10),
+                              color: AppColors.navy,
+                              borderRadius: BorderRadius.circular(11),
                             ),
                             clipBehavior: Clip.antiAlias,
                             alignment: Alignment.center,
@@ -87,12 +87,12 @@ class PosHeader extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Katalog Kasir',
+                                  'Kasir',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 17,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w800,
                                     letterSpacing: -0.3,
                                     color: AppColors.navy,
                                   ),
@@ -106,7 +106,7 @@ class PosHeader extends StatelessWidget {
                                         shape: BoxShape.circle,
                                         color: hasActiveShift
                                             ? AppColors.green
-                                            : AppColors.orange,
+                                            : AppColors.amber,
                                       ),
                                     ),
                                     const SizedBox(width: 5),
@@ -116,7 +116,7 @@ class PosHeader extends StatelessWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontSize: 11,
+                                          fontSize: 11.5,
                                           fontWeight: FontWeight.w500,
                                           color: AppColors.slate500,
                                         ),
@@ -139,17 +139,35 @@ class PosHeader extends StatelessWidget {
                             message: 'AI Kamera Foto Barang',
                             child: Material(
                               color: AppColors.navy,
-                              shape: const CircleBorder(),
+                              shape: const StadiumBorder(),
                               child: InkWell(
-                                customBorder: const CircleBorder(),
+                                customBorder: const StadiumBorder(),
                                 onTap: onAiScanTap,
                                 child: const SizedBox(
-                                  width: 36,
-                                  height: 36,
-                                  child: Icon(
-                                    Icons.auto_awesome_rounded,
-                                    size: 18,
-                                    color: AppColors.amber,
+                                  height: 40,
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.auto_awesome_rounded,
+                                          size: 16,
+                                          color: AppColors.amber,
+                                        ),
+                                        SizedBox(width: 5),
+                                        Text(
+                                          'AI Foto',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -158,43 +176,23 @@ class PosHeader extends StatelessWidget {
                           const SizedBox(width: 8),
                         ],
                         Material(
-                          color: Colors.white,
+                          color: AppColors.slate100,
                           shape: const CircleBorder(
                             side: BorderSide(color: AppColors.border),
                           ),
                           child: InkWell(
                             customBorder: const CircleBorder(),
-                            onTap: onScanTap,
-                            child: const SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: Icon(
-                                Icons.qr_code_scanner_rounded,
-                                size: 19,
-                                color: AppColors.navy,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Material(
-                          color: AppColors.orangeSoft,
-                          shape: const CircleBorder(
-                            side: BorderSide(color: AppColors.orangeBorder),
-                          ),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
                             onTap: onProfileTap,
                             child: SizedBox(
-                              width: 34,
-                              height: 34,
+                              width: 40,
+                              height: 40,
                               child: Center(
                                 child: Text(
                                   userInitial,
                                   style: const TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.orange,
+                                    color: AppColors.navy,
                                   ),
                                 ),
                               ),
@@ -231,7 +229,7 @@ class PosSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
       child: TextField(
         controller: controller,
         onChanged: onChanged,
@@ -242,19 +240,19 @@ class PosSearchBar extends StatelessWidget {
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
-          hintText: 'Cari produk atau SKU...',
-          hintStyle: const TextStyle(fontSize: 14, color: AppColors.slate400),
+          hintText: 'Cari produk, SKU, atau scan barcode...',
+          hintStyle: const TextStyle(fontSize: 13.5, color: AppColors.slate400),
           isDense: true,
           filled: true,
-          fillColor: Colors.white,
+          fillColor: AppColors.slate50,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,
-            vertical: 10,
+            vertical: 11,
           ),
           prefixIcon: const Icon(
             Icons.search_rounded,
             size: 20,
-            color: AppColors.slate400,
+            color: AppColors.slate500,
           ),
           suffixIcon: Row(
             mainAxisSize: MainAxisSize.min,
@@ -267,34 +265,38 @@ class PosSearchBar extends StatelessWidget {
                     color: AppColors.slate400,
                   ),
                   onPressed: onClear,
-                  splashRadius: 18,
+                  splashRadius: 20,
                 ),
               Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: IconButton(
                   tooltip: 'Pindai Barcode',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                   icon: const Icon(
                     Icons.qr_code_scanner_rounded,
-                    size: 20,
-                    color: AppColors.orange,
+                    size: 21,
+                    color: AppColors.navy,
                   ),
                   onPressed: onScanTap,
-                  splashRadius: 18,
+                  splashRadius: 22,
                 ),
               ),
             ],
           ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(14),
             borderSide: const BorderSide(color: AppColors.border),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(14),
             borderSide: const BorderSide(color: AppColors.border),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(999),
-            borderSide: const BorderSide(color: AppColors.orange, width: 1.5),
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
           ),
         ),
       ),
@@ -306,12 +308,14 @@ class PosCategoryBar extends StatelessWidget {
   final List<CategoryItem> categories;
   final int? selectedCategoryId;
   final ValueChanged<int?> onSelect;
+  final VoidCallback? onTogglePromo;
 
   const PosCategoryBar({
     super.key,
     required this.categories,
     required this.selectedCategoryId,
     required this.onSelect,
+    this.onTogglePromo,
   });
 
   static IconData _iconForCategory(String name) {
@@ -348,22 +352,76 @@ class PosCategoryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final promoActive = onTogglePromo != null
+        ? context.select<PosProvider, bool>((p) => p.memberPromoActive)
+        : false;
+    final hasPromoChip = onTogglePromo != null;
+    final totalCount = categories.length + 1 + (hasPromoChip ? 1 : 0);
+
     return SizedBox(
-      height: 48,
+      height: 46,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        itemCount: categories.length + 1,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        itemCount: totalCount,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, index) {
-          final isAll = index == 0;
-          final cat = isAll ? null : categories[index - 1];
+          if (hasPromoChip && index == 0) {
+            return Material(
+              color: promoActive
+                  ? AppColors.green
+                  : AppColors.amber.withValues(alpha: 0.14),
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: promoActive
+                      ? AppColors.green
+                      : AppColors.amber.withValues(alpha: 0.55),
+                  width: 1,
+                ),
+              ),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: onTogglePromo,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        promoActive
+                            ? Icons.check_circle_rounded
+                            : Icons.loyalty_outlined,
+                        size: 15,
+                        color: promoActive ? Colors.white : AppColors.navy,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        promoActive ? 'Member 15% Aktif' : 'Member 15%',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: promoActive ? Colors.white : AppColors.navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          final catIndex = hasPromoChip ? index - 1 : index;
+          final isAll = catIndex == 0;
+          final cat = isAll ? null : categories[catIndex - 1];
           final selected = isAll
               ? selectedCategoryId == null
               : selectedCategoryId == cat!.id;
 
           return Material(
-            color: selected ? AppColors.orange : Colors.white,
+            color: selected ? AppColors.navy : Colors.white,
             shape: StadiumBorder(
               side: selected
                   ? BorderSide.none
@@ -382,17 +440,17 @@ class PosCategoryBar extends StatelessWidget {
                       isAll
                           ? Icons.apps_rounded
                           : _iconForCategory(cat!.name),
-                      size: 16,
-                      color: selected ? Colors.white : AppColors.orange,
+                      size: 15,
+                      color: selected ? AppColors.amber : AppColors.slate500,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       isAll ? 'Semua' : cat!.name,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w500,
-                        color: selected ? Colors.white : AppColors.slate500,
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected ? Colors.white : AppColors.slate600,
                       ),
                     ),
                   ],
@@ -518,16 +576,14 @@ class PosProductCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: qty > 0
-              ? AppColors.orange.withValues(alpha: 0.5)
-              : AppColors.border,
-          width: 1,
+          color: qty > 0 ? AppColors.navy : AppColors.border,
+          width: qty > 0 ? 1.5 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: outOfStock ? null : onAddTap,
-        splashColor: AppColors.orange.withValues(alpha: 0.08),
+        splashColor: AppColors.navy.withValues(alpha: 0.08),
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Column(
@@ -565,6 +621,31 @@ class PosProductCard extends StatelessWidget {
                               ),
                       ),
                     ),
+                    if (qty > 0 && !outOfStock)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 24),
+                          height: 24,
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          decoration: BoxDecoration(
+                            color: AppColors.navy,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '$qty',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
                     if (outOfStock)
                       Positioned.fill(
                         child: DecoratedBox(
@@ -600,7 +681,7 @@ class PosProductCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         height: 1.25,
                         color: AppColors.navy,
                       ),
@@ -616,8 +697,9 @@ class PosProductCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.orange,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.navy,
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
                         ),
@@ -626,9 +708,12 @@ class PosProductCard extends StatelessWidget {
                           hasVariants
                               ? '• ${product.variants.length} var'
                               : '• ${product.stock}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
-                            color: AppColors.slate500,
+                            fontWeight: FontWeight.w600,
+                            color: !hasVariants && product.stock <= 5
+                                ? AppColors.orange
+                                : AppColors.slate500,
                           ),
                         ),
                       ],
@@ -639,11 +724,11 @@ class PosProductCard extends StatelessWidget {
               const SizedBox(height: 8),
               if (outOfStock)
                 Container(
-                  height: 34,
+                  height: 40,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppColors.slate100,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Text(
                     'Stok Habis',
@@ -656,17 +741,20 @@ class PosProductCard extends StatelessWidget {
                 )
               else if (qty == 0 || hasVariants)
                 Material(
-                  color: qty > 0 ? AppColors.orangeSoft : Colors.white,
-                  shape: StadiumBorder(
+                  color: qty > 0
+                      ? AppColors.amber.withValues(alpha: 0.16)
+                      : AppColors.slate50,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                     side: BorderSide(
-                      color: qty > 0 ? AppColors.orange : AppColors.border,
+                      color: qty > 0 ? AppColors.amber : AppColors.border,
                     ),
                   ),
                   child: InkWell(
-                    customBorder: const StadiumBorder(),
+                    borderRadius: BorderRadius.circular(12),
                     onTap: onAddTap,
                     child: SizedBox(
-                      height: 34,
+                      height: 40,
                       child: Center(
                         child: Text(
                           qty > 0
@@ -674,10 +762,10 @@ class PosProductCard extends StatelessWidget {
                               : (hasVariants ? '+ Varian' : '+ Tambah'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: qty > 0 ? AppColors.orange : AppColors.navy,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy,
                           ),
                         ),
                       ),
@@ -686,33 +774,36 @@ class PosProductCard extends StatelessWidget {
                 )
               else
                 Container(
-                  height: 34,
-                  padding: const EdgeInsets.all(2),
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.border),
+                    color: AppColors.slate50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.navy.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       _StepperCircleButton(
                         icon: Icons.remove_rounded,
-                        backgroundColor: AppColors.slate100,
+                        backgroundColor: Colors.white,
                         iconColor: AppColors.navy,
                         onTap: onDecrement,
                       ),
                       Text(
                         '$qty',
                         style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
                           color: AppColors.navy,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                       _StepperCircleButton(
                         icon: Icons.add_rounded,
-                        backgroundColor: AppColors.orange,
+                        backgroundColor: AppColors.navy,
                         iconColor: Colors.white,
                         onTap: onIncrement,
                       ),
@@ -744,14 +835,16 @@ class _StepperCircleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: backgroundColor,
-      shape: const CircleBorder(),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(9),
+      ),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        borderRadius: BorderRadius.circular(9),
         onTap: onTap,
         child: SizedBox(
-          width: 28,
-          height: 28,
-          child: Icon(icon, size: 16, color: iconColor),
+          width: 34,
+          height: 34,
+          child: Icon(icon, size: 18, color: iconColor),
         ),
       ),
     );
@@ -783,118 +876,121 @@ class PosFloatingCartBar extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 680),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.navy,
+                child: Material(
+                  color: AppColors.navy,
+                  borderRadius: BorderRadius.circular(18),
+                  elevation: 8,
+                  shadowColor: const Color(0x33131A38),
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(18),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x29131B2E),
-                        blurRadius: 20,
-                        offset: Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Stack(
-                        clipBehavior: Clip.none,
+                    onTap: onCheckoutTap,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                      child: Row(
                         children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: AppColors.orange,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.shopping_bag_outlined,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                          Positioned(
-                            top: -5,
-                            right: -5,
-                            child: Container(
-                              constraints: const BoxConstraints(minWidth: 18),
-                              height: 18,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                '$totalItems',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.navy,
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.shopping_bag_outlined,
+                                  color: AppColors.amber,
+                                  size: 20,
                                 ),
                               ),
+                              Positioned(
+                                top: -5,
+                                right: -5,
+                                child: Container(
+                                  constraints:
+                                      const BoxConstraints(minWidth: 19),
+                                  height: 19,
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 5),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.amber,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    '$totalItems',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.navy,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$totalItems Item dipilih',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.slate300,
+                                  ),
+                                ),
+                                Text(
+                                  formatRupiah(total),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.2,
+                                    color: Colors.white,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            height: 40,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            decoration: BoxDecoration(
+                              color: AppColors.amber,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Bayar',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                                SizedBox(width: 4),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 16,
+                                  color: AppColors.navy,
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '$totalItems Item dipilih',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.slate300,
-                              ),
-                            ),
-                            Text(
-                              formatRupiah(total),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.2,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: onCheckoutTap,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.orange,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Bayar',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            SizedBox(width: 4),
-                            Icon(Icons.arrow_forward_rounded, size: 16),
-                          ],
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

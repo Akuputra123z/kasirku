@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:kasirku_pos/main.dart';
+import 'package:kasirku_pos/models/models.dart';
 import 'package:kasirku_pos/providers/auth_provider.dart';
 import 'package:kasirku_pos/providers/pos_provider.dart';
 import 'package:kasirku_pos/screens/catalog_screen.dart';
@@ -11,6 +12,7 @@ import 'package:kasirku_pos/screens/history_screen.dart';
 import 'package:kasirku_pos/screens/home_menu_screen.dart';
 import 'package:kasirku_pos/screens/login_screen.dart';
 import 'package:kasirku_pos/screens/onboarding_screen.dart';
+import 'package:kasirku_pos/screens/pos_screen.dart';
 import 'package:kasirku_pos/screens/register_screen.dart';
 import 'package:kasirku_pos/screens/report_screen.dart';
 import 'package:kasirku_pos/screens/shift_screen.dart';
@@ -496,6 +498,64 @@ void main() {
       expect(find.text('Piutang / Kasbon'), findsOneWidget);
       expect(find.text('Pulsa, Token PLN & PPOB'), findsOneWidget);
     }
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets(
+      'PosScreen renders cleanly across 320px, 390px, and 834px with cart stepper',
+      (WidgetTester tester) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+    final posProvider = PosProvider(api)
+      ..categories = [CategoryItem(id: 1, name: 'Minuman')]
+      ..products = [
+        ProductItem(
+          id: 10,
+          name: 'Es Kopi Susu Gula Aren',
+          price: 18000,
+          stock: 15,
+          categoryId: 1,
+          categoryName: 'Minuman',
+          variants: const [],
+        ),
+        ProductItem(
+          id: 11,
+          name: 'Roti Bakar Coklat',
+          price: 15000,
+          stock: 3,
+          categoryId: 1,
+          categoryName: 'Minuman',
+          variants: const [],
+        ),
+      ];
+
+    for (final size in const [
+      Size(320, 568),
+      Size(390, 844),
+      Size(834, 1194),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider.value(value: posProvider),
+          ],
+          child: const MaterialApp(home: PosScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('AI Foto'), findsOneWidget);
+      expect(find.text('Member 15%'), findsOneWidget);
+      expect(find.text('Es Kopi Susu Gula Aren'), findsOneWidget);
+    }
+
+    // Tap "+ Tambah" on first product to verify stepper & floating cart bar
+    await tester.tap(find.text('+ Tambah').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Bayar'), findsOneWidget);
+
     await tester.binding.setSurfaceSize(null);
   });
 }

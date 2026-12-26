@@ -279,7 +279,7 @@ class _PosScreenState extends State<PosScreen> {
                             crossAxisCount;
                         final imageHeight = (cardWidth - 20) * 0.75;
                         // Tinggi pasti yang anti-overflow di HP 320px hingga desktop
-                        final mainAxisExtent = imageHeight + 132;
+                        final mainAxisExtent = imageHeight + 138;
 
                         return Center(
                           child: ConstrainedBox(
@@ -311,10 +311,6 @@ class _PosScreenState extends State<PosScreen> {
                                       onSelect: (id) => setState(
                                         () => _selectedCategoryId = id,
                                       ),
-                                    ),
-                                  ),
-                                  SliverToBoxAdapter(
-                                    child: PosPromoStrip(
                                       onTogglePromo: () => context
                                           .read<PosProvider>()
                                           .toggleMemberPromo(),

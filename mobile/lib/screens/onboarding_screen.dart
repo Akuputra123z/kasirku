@@ -91,7 +91,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (!_precached) {
       _precached = true;
       for (final slide in _slides) {
-        precacheImage(AssetImage(slide.imageAsset), context);
+        precacheImage(
+          AssetImage(slide.imageAsset),
+          context,
+          onError: (_, __) {},
+        );
       }
     }
 
@@ -366,6 +370,11 @@ class _OnboardingSlideView extends StatelessWidget {
                       gaplessPlayback: true,
                       filterQuality: FilterQuality.medium,
                       semanticLabel: data.title.replaceAll('\n', ' '),
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.storefront_rounded,
+                        size: 96,
+                        color: AppColors.navy,
+                      ),
                     ),
                   ),
                 ),

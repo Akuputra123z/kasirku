@@ -83,6 +83,10 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _run({required bool skipAnimation}) async {
     final authFuture = widget.authChecker
         .check()
+        .timeout(
+          const Duration(seconds: 6),
+          onTimeout: () => AuthStatus.unauthenticated,
+        )
         .catchError((_) => AuthStatus.unauthenticated);
 
     if (!skipAnimation) {
@@ -177,7 +181,7 @@ class _SplashScreenState extends State<SplashScreen>
               );
 
               return Opacity(
-                opacity: (1 - _out.value).clamp(0.0, 1.0),
+                opacity: (1 - (_out.value * 0.65)).clamp(0.35, 1.0),
                 child: ColoredBox(
                   color: _bg,
                   child: Center(

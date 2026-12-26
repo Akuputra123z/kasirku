@@ -45,7 +45,7 @@ class PosController extends Controller
             ->where('status', 'active')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get(['id', 'sku', 'barcode', 'name', 'price', 'stock', 'category_id', 'image_url'])
+            ->get(['id', 'sku', 'barcode', 'name', 'price', 'stock', 'category_id', 'image'])
             ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'sku' => $p->sku,

@@ -36,7 +36,6 @@ class ApiClient {
         receiveTimeout: const Duration(seconds: 20),
         headers: const {
           'Accept': 'application/json',
-          'Accept-Encoding': 'gzip',
           'Content-Type': 'application/json',
         },
       ),

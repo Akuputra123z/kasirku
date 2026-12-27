@@ -153,6 +153,8 @@ class _PpobScreenState extends State<PpobScreen> {
   String? _detectedOperator;
   String? _plnCustomerName;
   String? _plnPower;
+  bool _showCategoryGrid = true;
+  bool _showAllCategories = false;
 
   List<String> _categories = const ['Pulsa', 'Data', 'PLN', 'E-Money', 'Voucher'];
   List<String> _brands = const [];
@@ -1407,12 +1409,334 @@ class _PpobScreenState extends State<PpobScreen> {
     );
   }
 
-  Widget _buildBuySection(bool isPln) {
+  void _selectCategoryFromGrid(String cat) {
+    setState(() {
+      _selectedCategory = cat;
+      _selectedBrand = 'Semua';
+      _plnCustomerName = null;
+      _plnPower = null;
+      _showCategoryGrid = false;
+    });
+    _loadProductsOnly();
+  }
+
+  _PpobCategoryVisual _visualForCategory(String rawCategory) {
+    final key = rawCategory.trim().toLowerCase();
+    if (key.contains('pulsa')) {
+      return const _PpobCategoryVisual(
+        label: 'Pulsa',
+        icon: Icons.smartphone_rounded,
+        accent: AppColors.green,
+      );
+    }
+    if (key == 'data' || key.contains('paket data')) {
+      return const _PpobCategoryVisual(
+        label: 'Paket Data',
+        icon: Icons.language_rounded,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('pln') || key.contains('listrik')) {
+      return const _PpobCategoryVisual(
+        label: 'Listrik PLN',
+        icon: Icons.bolt_rounded,
+        accent: AppColors.amber,
+      );
+    }
+    if (key.contains('e-money') ||
+        key.contains('emoney') ||
+        key.contains('wallet') ||
+        key.contains('uang elektronik')) {
+      return const _PpobCategoryVisual(
+        label: 'Uang Elektronik',
+        icon: Icons.account_balance_wallet_outlined,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('pdam') || key.contains('air')) {
+      return const _PpobCategoryVisual(
+        label: 'Air PDAM',
+        icon: Icons.water_drop_outlined,
+        accent: Color(0xFF0EA5E9),
+      );
+    }
+    if (key.contains('bpjs')) {
+      return const _PpobCategoryVisual(
+        label: 'BPJS',
+        icon: Icons.health_and_safety_outlined,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('internet') || key.contains('wifi') || key.contains('tv')) {
+      return const _PpobCategoryVisual(
+        label: 'Internet & TV',
+        icon: Icons.router_outlined,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('voucher')) {
+      return const _PpobCategoryVisual(
+        label: 'Voucher',
+        icon: Icons.confirmation_number_outlined,
+        accent: AppColors.amber,
+      );
+    }
+    if (key.contains('game')) {
+      return const _PpobCategoryVisual(
+        label: 'Games',
+        icon: Icons.sports_esports_outlined,
+        accent: Color(0xFF6366F1),
+      );
+    }
+    if (key.contains('pasca')) {
+      return const _PpobCategoryVisual(
+        label: 'Pascabayar',
+        icon: Icons.receipt_long_outlined,
+        accent: AppColors.amber,
+      );
+    }
+    if (key.contains('pbb') || key.contains('pajak')) {
+      return const _PpobCategoryVisual(
+        label: 'Pajak PBB',
+        icon: Icons.home_work_outlined,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('kartu kredit') || key.contains('credit')) {
+      return const _PpobCategoryVisual(
+        label: 'Kartu Kredit',
+        icon: Icons.credit_card_outlined,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('multifinance') ||
+        key.contains('angsuran') ||
+        key.contains('kredit')) {
+      return const _PpobCategoryVisual(
+        label: 'Angsuran Kredit',
+        icon: Icons.directions_car_outlined,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('sms') || key.contains('telp') || key.contains('masa aktif')) {
+      return _PpobCategoryVisual(
+        label: rawCategory,
+        icon: Icons.phone_in_talk_outlined,
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('toll') || key.contains('tol')) {
+      return const _PpobCategoryVisual(
+        label: 'E-Toll',
+        icon: Icons.toll_outlined,
+        accent: AppColors.amber,
+      );
+    }
+    if (key.contains('pendidikan')) {
+      return const _PpobCategoryVisual(
+        label: 'Pendidikan',
+        icon: Icons.school_outlined,
+        accent: AppColors.green,
+      );
+    }
+    return _PpobCategoryVisual(
+      label: rawCategory,
+      icon: Icons.grid_view_rounded,
+      accent: AppColors.navy,
+    );
+  }
+
+  Widget _buildCategoryGridSection() {
+    const maxCollapsed = 11;
+    final hasOverflow = !_showAllCategories && _categories.length > maxCollapsed;
+    final visibleCategories = hasOverflow
+        ? _categories.take(maxCollapsed).toList()
+        : _categories;
+    final totalTiles = visibleCategories.length + (hasOverflow ? 1 : 0);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'KATEGORI LAYANAN PPOB',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                  color: AppColors.navy,
+                ),
+              ),
+            ),
+            if (_showAllCategories && _categories.length > maxCollapsed)
+              TextButton(
+                onPressed: () => setState(() => _showAllCategories = false),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'Ringkas',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth < 310 ? 3 : 4;
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: totalTiles,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 14,
+                mainAxisExtent: 98,
+              ),
+              itemBuilder: (_, index) {
+                if (hasOverflow && index == visibleCategories.length) {
+                  return _PpobCategoryTile(
+                    label: 'Semua Kategori',
+                    icon: Icons.grid_view_rounded,
+                    accent: AppColors.green,
+                    onTap: () => setState(() => _showAllCategories = true),
+                  );
+                }
+                final cat = visibleCategories[index];
+                final visual = _visualForCategory(cat);
+                return _PpobCategoryTile(
+                  label: visual.label,
+                  icon: visual.icon,
+                  accent: visual.accent,
+                  onTap: () => _selectCategoryFromGrid(cat),
+                );
+              },
+            );
+          },
+        ),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFFDE68A)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.lightbulb_outline_rounded,
+                  size: 18,
+                  color: Color(0xFFD97706),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      color: AppColors.ink,
+                    ),
+                    children: [
+                      const TextSpan(
+                        text: 'Tips Jualan: ',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      TextSpan(
+                        text:
+                            'Klik salah satu kategori di atas untuk mulai transaksi. Margin aktif ${formatRupiah(_markupAmount)} per transaksi!',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBuySection(bool isPln) {
+    if (_showCategoryGrid) {
+      return _buildCategoryGridSection();
+    }
+
+    final activeVisual = _visualForCategory(_selectedCategory);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Header kategori aktif + tombol kembali ke grid 4 kolom
+        Row(
+          children: [
+            Material(
+              color: Colors.white,
+              shape: const StadiumBorder(
+                side: BorderSide(color: AppColors.border),
+              ),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => setState(() => _showCategoryGrid = true),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.arrow_back_rounded,
+                        size: 15,
+                        color: AppColors.navy,
+                      ),
+                      SizedBox(width: 5),
+                      Text(
+                        'Kategori',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Icon(activeVisual.icon, size: 18, color: activeVisual.accent),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                activeVisual.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         SizedBox(
-          height: 38,
+          height: 36,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _categories.length,
@@ -1443,7 +1767,7 @@ class _PpobScreenState extends State<PpobScreen> {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    cat,
+                    _visualForCategory(cat).label,
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -2160,6 +2484,113 @@ class _SheetWrap extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PpobCategoryVisual {
+  const _PpobCategoryVisual({
+    required this.label,
+    required this.icon,
+    required this.accent,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color accent;
+}
+
+class _PpobCategoryTile extends StatelessWidget {
+  const _PpobCategoryTile({
+    required this.label,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppColors.border,
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.navy.withValues(alpha: 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  Icon(
+                    icon,
+                    size: 25,
+                    color: AppColors.navy,
+                  ),
+                  Positioned(
+                    right: 7,
+                    top: 7,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 7),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

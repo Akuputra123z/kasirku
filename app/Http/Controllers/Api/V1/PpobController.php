@@ -96,6 +96,7 @@ class PpobController extends Controller
         }
 
         Cache::forget('ppob:catalog:v2');
+        Cache::forget('ppob:catalog:v3');
         Cache::forget('ppob:buyer:categories:v2');
 
         return response()->json([
@@ -116,7 +117,7 @@ class PpobController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         // Cache active PPOB catalog as plain arrays for 5 minutes (safe with file cache allowed_classes=false).
-        $rawCatalog = Cache::remember('ppob:catalog:v2', 300, function (): array {
+        $rawCatalog = Cache::remember('ppob:catalog:v3', 300, function (): array {
             return PpobProduct::active()
                 ->orderBy('seller_price')
                 ->get([
@@ -129,6 +130,12 @@ class PpobController extends Controller
                     'seller_price',
                     'description',
                 ])
+                ->map(function (PpobProduct $p): array {
+                    $arr = $p->toArray();
+                    $arr['category'] = $this->resolveDisplayCategory($arr);
+
+                    return $arr;
+                })
                 ->toArray();
         });
 
@@ -200,6 +207,63 @@ class PpobController extends Controller
             'round_step' => $roundStep,
             'products' => $filtered,
         ]);
+    }
+
+    /**
+     * Memecah kategori generik `Pascabayar` dari Digiflazz menjadi kategori layanan
+     * yang spesifik (Air PDAM, BPJS, Internet & TV, Pajak PBB, Angsuran Kredit, dll.)
+     * agar masing-masing tampil dengan ikon khusus di grid PPOB.
+     */
+    private function resolveDisplayCategory(array $product): string
+    {
+        $category = trim((string) ($product['category'] ?? ''));
+        $brand = strtolower(trim((string) ($product['brand'] ?? '')));
+        $name = strtolower(trim((string) ($product['product_name'] ?? '')));
+        $isPostpaid = strtolower((string) ($product['type'] ?? '')) === 'bill'
+            || strtolower($category) === 'pascabayar';
+
+        if (! $isPostpaid) {
+            return $category !== '' ? $category : 'Lainnya';
+        }
+
+        $haystack = $brand.' '.$name;
+        if (str_contains($haystack, 'pdam')) {
+            return 'Air PDAM';
+        }
+        if (str_contains($haystack, 'bpjs')) {
+            return 'BPJS';
+        }
+        if (
+            str_contains($haystack, 'internet')
+            || str_contains($haystack, 'indihome')
+            || str_contains($haystack, 'telkom')
+            || str_contains($haystack, 'tv')
+            || str_contains($haystack, 'biznet')
+            || str_contains($haystack, 'myrepublic')
+        ) {
+            return 'Internet & TV';
+        }
+        if (str_contains($haystack, 'pbb')) {
+            return 'Pajak PBB';
+        }
+        if (str_contains($haystack, 'spt')) {
+            return 'Bayar SPT';
+        }
+        if (str_contains($haystack, 'kartu kredit')) {
+            return 'Kartu Kredit';
+        }
+        if (
+            str_contains($haystack, 'multifinance')
+            || str_contains($haystack, 'angsuran')
+            || str_contains($haystack, 'fif')
+            || str_contains($haystack, 'adira')
+            || str_contains($haystack, 'baf')
+            || str_contains($haystack, 'wom')
+        ) {
+            return 'Angsuran Kredit';
+        }
+
+        return 'Pascabayar';
     }
 
     public function inquiryPln(Request $request): JsonResponse

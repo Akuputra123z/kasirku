@@ -272,10 +272,13 @@ class PpobController extends Controller
             ], 422);
         }
 
-        // Digiflazz mengembalikan `selling_price` = total tagihan + admin yang harus dibayar ke Digiflazz.
-        $digiflazzTotal = (float) ($res['selling_price'] ?? $res['price'] ?? 0);
+        // Digiflazz `price` = modal riil yang dipotong dari saldo Digiflazz pusat (sudah dipotong komisi).
+        // `selling_price` = total tagihan + admin resmi. Memakai `price` membuat toko ikut untung
+        // dari komisi Digiflazz sementara MejaKas tetap mendapat profit pasti via `platformMargin`.
+        $digiflazzTotal = (float) ($res['price'] ?? $res['selling_price'] ?? 0);
+        $officialTotal = (float) ($res['selling_price'] ?? $digiflazzTotal);
         $adminFee = (float) ($res['admin'] ?? $product->seller_price ?? 0);
-        $billAmount = max(0, $digiflazzTotal - $adminFee);
+        $billAmount = max(0, $officialTotal - $adminFee);
 
         if ($digiflazzTotal <= 0) {
             return response()->json([

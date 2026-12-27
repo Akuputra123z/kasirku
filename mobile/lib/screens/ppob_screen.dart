@@ -1426,6 +1426,7 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Pulsa',
         icon: Icons.smartphone_rounded,
+        assetPath: 'assets/images/ppob/pulsa.png',
         accent: AppColors.green,
       );
     }
@@ -1433,6 +1434,7 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Paket Data',
         icon: Icons.language_rounded,
+        assetPath: 'assets/images/ppob/paket-data.png',
         accent: AppColors.green,
       );
     }
@@ -1440,6 +1442,7 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Listrik PLN',
         icon: Icons.bolt_rounded,
+        assetPath: 'assets/images/ppob/listrik-pln.png',
         accent: AppColors.amber,
       );
     }
@@ -1450,6 +1453,7 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Uang Elektronik',
         icon: Icons.account_balance_wallet_outlined,
+        assetPath: 'assets/images/ppob/uang-elektronik.png',
         accent: AppColors.green,
       );
     }
@@ -1457,6 +1461,7 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Air PDAM',
         icon: Icons.water_drop_outlined,
+        assetPath: 'assets/images/ppob/air-pdam.png',
         accent: Color(0xFF0EA5E9),
       );
     }
@@ -1464,6 +1469,7 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'BPJS',
         icon: Icons.health_and_safety_outlined,
+        assetPath: 'assets/images/ppob/bpjs.png',
         accent: AppColors.green,
       );
     }
@@ -1471,27 +1477,25 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Internet & TV',
         icon: Icons.router_outlined,
+        assetPath: 'assets/images/ppob/internet-tv.png',
         accent: AppColors.green,
       );
     }
-    if (key.contains('voucher')) {
-      return const _PpobCategoryVisual(
-        label: 'Voucher',
-        icon: Icons.confirmation_number_outlined,
+    if (key.contains('voucher') || key.contains('game')) {
+      return _PpobCategoryVisual(
+        label: key.contains('game') ? 'Games' : 'Voucher',
+        icon: key.contains('game')
+            ? Icons.sports_esports_outlined
+            : Icons.confirmation_number_outlined,
+        assetPath: 'assets/images/ppob/voucher.png',
         accent: AppColors.amber,
-      );
-    }
-    if (key.contains('game')) {
-      return const _PpobCategoryVisual(
-        label: 'Games',
-        icon: Icons.sports_esports_outlined,
-        accent: Color(0xFF6366F1),
       );
     }
     if (key.contains('pasca')) {
       return const _PpobCategoryVisual(
         label: 'Pascabayar',
         icon: Icons.receipt_long_outlined,
+        assetPath: 'assets/images/ppob/pascabayar.png',
         accent: AppColors.amber,
       );
     }
@@ -1499,13 +1503,23 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Pajak PBB',
         icon: Icons.home_work_outlined,
+        assetPath: 'assets/images/ppob/pajak-pbb.png',
         accent: AppColors.green,
+      );
+    }
+    if (key.contains('spt')) {
+      return const _PpobCategoryVisual(
+        label: 'Bayar SPT',
+        icon: Icons.description_outlined,
+        assetPath: 'assets/images/ppob/bayar-spt.png',
+        accent: AppColors.amber,
       );
     }
     if (key.contains('kartu kredit') || key.contains('credit')) {
       return const _PpobCategoryVisual(
         label: 'Kartu Kredit',
         icon: Icons.credit_card_outlined,
+        assetPath: 'assets/images/ppob/kartu-kredit.png',
         accent: AppColors.green,
       );
     }
@@ -1515,20 +1529,15 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Angsuran Kredit',
         icon: Icons.directions_car_outlined,
+        assetPath: 'assets/images/ppob/angsuran-kredit.png',
         accent: AppColors.green,
       );
     }
-    if (key.contains('sms') || key.contains('telp') || key.contains('masa aktif')) {
-      return _PpobCategoryVisual(
-        label: rawCategory,
-        icon: Icons.phone_in_talk_outlined,
-        accent: AppColors.green,
-      );
-    }
-    if (key.contains('toll') || key.contains('tol')) {
+    if (key.contains('belanja') || key.contains('toko') || key.contains('ecommerce')) {
       return const _PpobCategoryVisual(
-        label: 'E-Toll',
-        icon: Icons.toll_outlined,
+        label: 'Belanja & Toko',
+        icon: Icons.shopping_bag_outlined,
+        assetPath: 'assets/images/ppob/belanja-toko.png',
         accent: AppColors.amber,
       );
     }
@@ -1536,12 +1545,30 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Pendidikan',
         icon: Icons.school_outlined,
+        assetPath: 'assets/images/ppob/pendidikan.png',
         accent: AppColors.green,
+      );
+    }
+    if (key.contains('sms') || key.contains('telp') || key.contains('masa aktif')) {
+      return _PpobCategoryVisual(
+        label: rawCategory,
+        icon: Icons.phone_in_talk_outlined,
+        assetPath: 'assets/images/ppob/pulsa.png',
+        accent: AppColors.green,
+      );
+    }
+    if (key.contains('toll') || key.contains('tol')) {
+      return const _PpobCategoryVisual(
+        label: 'E-Toll',
+        icon: Icons.toll_outlined,
+        assetPath: 'assets/images/ppob/uang-elektronik.png',
+        accent: AppColors.amber,
       );
     }
     return _PpobCategoryVisual(
       label: rawCategory,
       icon: Icons.grid_view_rounded,
+      assetPath: 'assets/images/ppob/semua-kategori.png',
       accent: AppColors.navy,
     );
   }
@@ -1608,6 +1635,7 @@ class _PpobScreenState extends State<PpobScreen> {
                   return _PpobCategoryTile(
                     label: 'Semua Kategori',
                     icon: Icons.grid_view_rounded,
+                    assetPath: 'assets/images/ppob/semua-kategori.png',
                     accent: AppColors.green,
                     onTap: () => setState(() => _showAllCategories = true),
                   );
@@ -1617,6 +1645,7 @@ class _PpobScreenState extends State<PpobScreen> {
                 return _PpobCategoryTile(
                   label: visual.label,
                   icon: visual.icon,
+                  assetPath: visual.assetPath,
                   accent: visual.accent,
                   onTap: () => _selectCategoryFromGrid(cat),
                 );
@@ -1718,7 +1747,16 @@ class _PpobScreenState extends State<PpobScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            Icon(activeVisual.icon, size: 18, color: activeVisual.accent),
+            Image.asset(
+              activeVisual.assetPath,
+              width: 24,
+              height: 24,
+              fit: BoxFit.contain,
+              cacheWidth: 72,
+              cacheHeight: 72,
+              errorBuilder: (_, __, ___) =>
+                  Icon(activeVisual.icon, size: 18, color: activeVisual.accent),
+            ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -2494,11 +2532,13 @@ class _PpobCategoryVisual {
   const _PpobCategoryVisual({
     required this.label,
     required this.icon,
+    required this.assetPath,
     required this.accent,
   });
 
   final String label;
   final IconData icon;
+  final String assetPath;
   final Color accent;
 }
 
@@ -2506,12 +2546,14 @@ class _PpobCategoryTile extends StatelessWidget {
   const _PpobCategoryTile({
     required this.label,
     required this.icon,
+    required this.assetPath,
     required this.accent,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
+  final String assetPath;
   final Color accent;
   final VoidCallback onTap;
 
@@ -2523,74 +2565,48 @@ class _PpobCategoryTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            Container(
-              width: 54,
-              height: 54,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.border,
-                  width: 1,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.navy.withValues(alpha: 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: Image.asset(
+                  assetPath,
+                  fit: BoxFit.contain,
+                  cacheWidth: 156,
+                  cacheHeight: 156,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  semanticLabel: label,
+                  errorBuilder: (_, __, ___) => Container(
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(14),
                     ),
+                    child: Icon(icon, size: 26, color: AppColors.navy),
                   ),
-                  Icon(
-                    icon,
-                    size: 25,
-                    color: AppColors.navy,
-                  ),
-                  Positioned(
-                    right: 7,
-                    top: 7,
-                    child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 7),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  height: 1.2,
-                  color: AppColors.ink,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

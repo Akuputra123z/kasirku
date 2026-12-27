@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../utils/form_feedback.dart';
 import 'scanner_screen.dart';
 
 class _CatalogProduct {
@@ -326,7 +327,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
           }
 
           Future<void> submit() async {
-            if (!(formKey.currentState?.validate() ?? false) || saving) return;
+            if (saving) return;
+            if (!(formKey.currentState?.validate() ?? false)) {
+              showFormValidationAlert(
+                context,
+                'Periksa kembali kolom wajib produk (nama, harga, stok) yang bertanda merah.',
+              );
+              return;
+            }
             setSheetState(() => saving = true);
             try {
               if (addingNewCategory && newCatCtrl.text.trim().isNotEmpty) {
@@ -1098,7 +1106,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           Future<void> submit() async {
-            if (!(formKey.currentState?.validate() ?? false) || saving) return;
+            if (saving) return;
+            if (!(formKey.currentState?.validate() ?? false)) {
+              showFormValidationAlert(
+                context,
+                'Nama ${label.toLowerCase()} wajib diisi.',
+              );
+              return;
+            }
             setSheetState(() => saving = true);
             try {
               final api = context.read<AuthProvider>().api;

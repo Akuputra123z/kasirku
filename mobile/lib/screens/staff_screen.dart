@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/form_feedback.dart';
 
 class _StaffRecord {
   final int id;
@@ -200,7 +201,14 @@ class _StaffScreenState extends State<StaffScreen> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           Future<void> submit() async {
-            if (!(formKey.currentState?.validate() ?? false) || saving) return;
+            if (saving) return;
+            if (!(formKey.currentState?.validate() ?? false)) {
+              showFormValidationAlert(
+                context,
+                'Periksa kembali nama, email, dan kata sandi karyawan yang wajib diisi.',
+              );
+              return;
+            }
             setSheetState(() => saving = true);
             try {
               final api = context.read<AuthProvider>().api;

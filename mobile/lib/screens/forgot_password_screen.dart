@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/form_feedback.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   final String? initialEmail;
@@ -69,7 +70,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _sendOtp() async {
-    if (!_otpSent && !(_emailFormKey.currentState?.validate() ?? false)) return;
+    if (!_otpSent && !(_emailFormKey.currentState?.validate() ?? false)) {
+      showFormValidationAlert(
+        context,
+        'Masukkan alamat email yang valid untuk menerima kode OTP.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -101,7 +108,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _submitReset() async {
-    if (!(_resetFormKey.currentState?.validate() ?? false)) return;
+    if (!(_resetFormKey.currentState?.validate() ?? false)) {
+      showFormValidationAlert(
+        context,
+        'Lengkapi kode OTP dan kata sandi baru yang wajib diisi.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;

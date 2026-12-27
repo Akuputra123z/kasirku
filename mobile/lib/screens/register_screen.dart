@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../utils/form_feedback.dart';
 import '../widgets/login_animations.dart' show FadeSlideIn;
 
 /// Palet warna halaman registrasi MejaKas (selaras 100% dengan LoginScreen).
@@ -115,7 +116,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _submitManual() async {
     FocusScope.of(context).unfocus();
-    if (!(_form.currentState?.validate() ?? false) || _busy) return;
+    if (_busy) return;
+    if (!(_form.currentState?.validate() ?? false)) {
+      showFormValidationAlert(
+        context,
+        'Periksa kembali nama toko, email, dan kata sandi yang wajib diisi.',
+      );
+      return;
+    }
 
     setState(() => _busy = true);
     try {

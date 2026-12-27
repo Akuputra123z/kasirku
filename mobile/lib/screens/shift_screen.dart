@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../utils/form_feedback.dart';
 import '../widgets/expense_sheet.dart';
 
 class ShiftScreen extends StatefulWidget {
@@ -191,6 +192,7 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
   Future<void> _openStartSheet() async {
     final ctrl = TextEditingController(text: '100000');
     bool submitting = false;
+    String? formError;
     const presets = [0, 100000, 200000, 500000];
 
     await showModalBottomSheet<void>(
@@ -202,8 +204,20 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
         builder: (ctx, setSheetState) {
           Future<void> submit() async {
             if (submitting) return;
-            setSheetState(() => submitting = true);
-            final startingCash = double.tryParse(ctrl.text.trim()) ?? 0;
+            final raw = ctrl.text.trim();
+            final parsed = double.tryParse(raw);
+            if (raw.isEmpty || parsed == null || parsed < 0) {
+              setSheetState(() {
+                formError =
+                    'Masukkan nominal modal awal yang valid (minimal Rp 0).';
+              });
+              return;
+            }
+            setSheetState(() {
+              submitting = true;
+              formError = null;
+            });
+            final startingCash = parsed;
             try {
               await context.read<AuthProvider>().api.post(
                 '/shifts/start',
@@ -281,7 +295,8 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
+                if (formError != null) FormErrorBanner(message: formError!),
                 SizedBox(
                   height: 48,
                   child: FilledButton(
@@ -322,6 +337,7 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
     final cashCtrl = TextEditingController(text: expected.round().toString());
     final notesCtrl = TextEditingController();
     bool submitting = false;
+    String? formError;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -337,7 +353,19 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
 
           Future<void> submit() async {
             if (submitting) return;
-            setSheetState(() => submitting = true);
+            final raw = cashCtrl.text.trim();
+            final parsed = double.tryParse(raw);
+            if (raw.isEmpty || parsed == null || parsed < 0) {
+              setSheetState(() {
+                formError =
+                    'Masukkan jumlah uang tunai aktual di laci yang valid (minimal Rp 0).';
+              });
+              return;
+            }
+            setSheetState(() {
+              submitting = true;
+              formError = null;
+            });
             try {
               await context.read<AuthProvider>().api.post(
                 '/shifts/${shift.id}/close',
@@ -483,6 +511,7 @@ class _ShiftScreenState extends State<ShiftScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(height: 20),
+                if (formError != null) FormErrorBanner(message: formError!),
                 SizedBox(
                   height: 48,
                   child: FilledButton(

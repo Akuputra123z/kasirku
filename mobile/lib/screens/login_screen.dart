@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../utils/form_feedback.dart';
 import '../widgets/login_animations.dart' show FadeSlideIn;
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
@@ -108,7 +109,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handleLogin() async {
     FocusScope.of(context).unfocus();
-    if (!(_formKey.currentState?.validate() ?? false) || _busy) return;
+    if (_busy) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      showFormValidationAlert(
+        context,
+        'Lengkapi email dan kata sandi dengan benar terlebih dahulu.',
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       if (widget.onSubmit != null) {

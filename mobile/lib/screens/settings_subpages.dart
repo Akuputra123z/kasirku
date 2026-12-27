@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../services/local_notification_service.dart';
+import '../utils/form_feedback.dart';
 import '../services/receipt_printer_service.dart';
 import '../theme/app_theme.dart';
 import 'scanner_screen.dart';
@@ -238,7 +239,10 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      showFormValidationAlert(context);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final auth = context.read<AuthProvider>();
@@ -401,7 +405,10 @@ class _PasswordSettingsPageState extends State<PasswordSettingsPage> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      showFormValidationAlert(context);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final auth = context.read<AuthProvider>();
@@ -589,7 +596,10 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      showFormValidationAlert(context);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final auth = context.read<AuthProvider>();
@@ -2042,7 +2052,14 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
   }
 
   Future<void> _submitDelete() async {
-    if (!(_formKey.currentState?.validate() ?? false) || _deleting) return;
+    if (_deleting) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      showFormValidationAlert(
+        context,
+        'Lengkapi konfirmasi dan kata sandi sebelum menghapus akun.',
+      );
+      return;
+    }
     setState(() => _deleting = true);
     try {
       final auth = context.read<AuthProvider>();

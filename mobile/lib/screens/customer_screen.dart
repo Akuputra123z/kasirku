@@ -6,6 +6,7 @@ import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../utils/form_feedback.dart';
 import '../widgets/customer_kasbon_sheet.dart';
 import 'receipt_screen.dart';
 
@@ -205,7 +206,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           Future<void> submit() async {
-            if (!(formKey.currentState?.validate() ?? false) || saving) return;
+            if (saving) return;
+            if (!(formKey.currentState?.validate() ?? false)) {
+              showFormValidationAlert(
+                context,
+                'Periksa kembali data pelanggan yang wajib diisi.',
+              );
+              return;
+            }
             setSheetState(() => saving = true);
             try {
               final api = context.read<AuthProvider>().api;

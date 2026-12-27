@@ -16,6 +16,7 @@ class _PpobProduct {
   final String name;
   final String category;
   final String brand;
+  final String type;
   final double sellerPrice;
   final double sellingPrice;
 
@@ -25,9 +26,12 @@ class _PpobProduct {
     required this.name,
     required this.category,
     required this.brand,
+    required this.type,
     required this.sellerPrice,
     required this.sellingPrice,
   });
+
+  bool get isBill => type.toLowerCase() == 'bill';
 
   factory _PpobProduct.fromJson(Map<String, dynamic> j) => _PpobProduct(
         id: (j['id'] as num).toInt(),
@@ -35,6 +39,7 @@ class _PpobProduct {
         name: (j['product_name'] ?? '') as String,
         category: (j['category'] ?? '') as String,
         brand: (j['brand'] ?? '') as String,
+        type: (j['type'] ?? 'topup').toString(),
         sellerPrice: (j['seller_price'] as num?)?.toDouble() ?? 0,
         sellingPrice: (j['selling_price'] as num?)?.toDouble() ?? 0,
       );
@@ -839,11 +844,350 @@ class _PpobScreenState extends State<PpobScreen> {
     );
   }
 
+  Future<void> _openBillInquiryAndPaySheet(
+    _PpobProduct product,
+    String target,
+  ) async {
+    // 1. Tampilkan dialog loading saat cek tagihan (`inq-pasca`) ke Digiflazz
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          content: Row(
+            children: [
+              const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: AppColors.navy,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  'Mengecek tagihan ${product.name}...',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Map<String, dynamic> bill;
+    try {
+      bill = await context.read<AuthProvider>().api.post(
+        '/ppob/inquiry-bill',
+        data: {
+          'buyer_sku_code': product.sku,
+          'customer_no': target,
+        },
+      );
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      if (!mounted) return;
+      showFormValidationAlert(
+        context,
+        e.toString().replaceFirst('Exception: ', ''),
+        'Cek Tagihan Gagal',
+      );
+      return;
+    }
+
+    if (!mounted) return;
+
+    final refId = (bill['ref_id'] ?? '').toString();
+    final customerName = (bill['customer_name'] ?? target).toString();
+    final period = bill['period'] as String?;
+    final billAmount = (bill['bill_amount'] as num?)?.toDouble() ?? 0;
+    final adminFee = (bill['admin_fee'] as num?)?.toDouble() ?? 0;
+    final storeCost = (bill['store_cost'] as num?)?.toDouble() ?? 0;
+    final defaultSelling = (bill['selling_price'] as num?)?.toDouble() ?? storeCost;
+
+    if (_walletBalance < storeCost) {
+      showFormValidationAlert(
+        context,
+        'Tagihan ${formatRupiah(storeCost)} melebihi saldo dompet PPOB (${formatRupiah(_walletBalance)}). Silakan isi saldo dulu.',
+        'Saldo PPOB Kurang',
+      );
+      _openTopUpSheet();
+      return;
+    }
+
+    final priceCtrl = TextEditingController(
+      text: defaultSelling.toStringAsFixed(0),
+    );
+    String paymentMethod = 'Tunai';
+    bool submitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final sellPrice =
+              double.tryParse(priceCtrl.text.trim()) ?? defaultSelling;
+          final profit = sellPrice - storeCost;
+
+          Future<void> payNow() async {
+            if (submitting) return;
+            if (sellPrice < storeCost) {
+              showFormValidationAlert(
+                context,
+                'Harga jual tidak boleh kurang dari total modal (${formatRupiah(storeCost)}).',
+              );
+              return;
+            }
+            setSheetState(() => submitting = true);
+            try {
+              final res = await context.read<AuthProvider>().api.post(
+                '/ppob/purchase',
+                data: {
+                  'buyer_sku_code': product.sku,
+                  'customer_no': target,
+                  'customer_name': customerName,
+                  'selling_price': sellPrice,
+                  'payment_method': paymentMethod,
+                  'inquiry_ref_id': refId,
+                },
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+              final refreshFuture = _loadAll(silent: true);
+              if (res['transaction'] is Map<String, dynamic> && mounted) {
+                final tx = _PpobTx.fromJson(
+                  res['transaction'] as Map<String, dynamic>,
+                );
+                LocalNotificationService.instance.showPpobSuccess(
+                  productName: product.name,
+                  target: '$customerName ($target)',
+                  amountLabel: formatRupiah(tx.sellingPrice),
+                );
+                final action = await showPaymentSuccessAnimation(
+                  context,
+                  amount: tx.sellingPrice,
+                  paymentMethod: paymentMethod,
+                  invoiceId: tx.orderNumber,
+                  title: tx.status.toLowerCase() == 'sukses'
+                      ? 'Tagihan Lunas!'
+                      : 'Pembayaran Diproses',
+                  subtitle: '${product.name} · $customerName',
+                  primaryLabel: 'Lihat Struk Tagihan',
+                  primaryIcon: Icons.receipt_long_rounded,
+                  detailLabel: 'Tutup',
+                  showShareWa: false,
+                );
+                await refreshFuture;
+                if (mounted && action == PaymentSuccessAction.print) {
+                  _showTxDetailSheet(tx);
+                }
+              } else {
+                await refreshFuture;
+              }
+            } catch (e) {
+              if (ctx.mounted) setSheetState(() => submitting = false);
+              if (mounted) {
+                showFormValidationAlert(
+                  context,
+                  e.toString().replaceFirst('Exception: ', ''),
+                  'Pembayaran Gagal',
+                );
+              }
+            }
+          }
+
+          return _SheetWrap(
+            title: 'Konfirmasi Bayar Tagihan',
+            subtitle: product.name,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.slate50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      _billInfoRow('Nama Peserta', customerName, bold: true),
+                      const SizedBox(height: 6),
+                      _billInfoRow('ID / Nomor', target),
+                      if (period != null && period.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        _billInfoRow('Periode / Info', period),
+                      ],
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Divider(height: 1, color: AppColors.border),
+                      ),
+                      _billInfoRow('Tagihan Pokok', formatRupiah(billAmount)),
+                      const SizedBox(height: 4),
+                      _billInfoRow('Biaya Admin', formatRupiah(adminFee)),
+                      const SizedBox(height: 6),
+                      _billInfoRow(
+                        'Total Modal Toko',
+                        formatRupiah(storeCost),
+                        bold: true,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: priceCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setSheetState(() {}),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                    fontFeatures: _tabular,
+                  ),
+                  decoration: _inputDec(
+                    'Harga Jual ke Pelanggan (Rp)',
+                    hint: defaultSelling.toStringAsFixed(0),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Estimasi Untung Toko',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                    Text(
+                      formatRupiah(profit),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: profit >= 0 ? AppColors.green : AppColors.danger,
+                        fontFeatures: _tabular,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: ['Tunai', 'QRIS', 'Transfer'].map((m) {
+                    final active = paymentMethod == m;
+                    return ChoiceChip(
+                      label: Text(m),
+                      selected: active,
+                      showCheckmark: false,
+                      selectedColor: AppColors.navy,
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: active ? Colors.white : AppColors.navy,
+                      ),
+                      onSelected: (_) =>
+                          setSheetState(() => paymentMethod = m),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.navy,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: submitting ? null : payNow,
+                    child: submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'Bayar Tagihan · ${formatRupiah(sellPrice)}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    Future<void>.delayed(const Duration(milliseconds: 400), priceCtrl.dispose);
+  }
+
+  Widget _billInfoRow(String label, String value, {bool bold = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.slate500),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+              color: AppColors.navy,
+              fontFeatures: _tabular,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _openPurchaseSheet(_PpobProduct product) async {
     final targetConfig = _targetConfigForCategory(_selectedCategory);
     final target = _targetCtrl.text.trim();
     if (target.length < targetConfig.minLength) {
       showFormValidationAlert(context, targetConfig.emptyError);
+      return;
+    }
+
+    if (product.isBill) {
+      await _openBillInquiryAndPaySheet(product, target);
       return;
     }
 
@@ -2141,7 +2485,9 @@ class _PpobScreenState extends State<PpobScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${_products[i].brand} · Modal ${formatRupiah(_products[i].sellerPrice)}',
+                                  _products[i].isBill
+                                      ? '${_products[i].brand} · Ketuk untuk cek tagihan'
+                                      : '${_products[i].brand} · Modal ${formatRupiah(_products[i].sellerPrice)}',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     color: AppColors.slate500,
@@ -2152,21 +2498,42 @@ class _PpobScreenState extends State<PpobScreen> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            formatRupiah(_products[i].sellingPrice),
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.navy,
-                              fontFeatures: _tabular,
+                          if (_products[i].isBill)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.navy,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                'Cek Tagihan',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            )
+                          else ...[
+                            Text(
+                              formatRupiah(_products[i].sellingPrice),
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
+                                fontFeatures: _tabular,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: AppColors.slate400,
-                          ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: AppColors.slate400,
+                            ),
+                          ],
                         ],
                       ),
                     ),

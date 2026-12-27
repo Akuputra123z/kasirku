@@ -109,6 +109,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('sync', [PpobController::class, 'sync'])->middleware('throttle:3,2')->name('sync');
             Route::get('products', [PpobController::class, 'products'])->name('products');
             Route::post('inquiry-pln', [PpobController::class, 'inquiryPln'])->middleware('throttle:30,1')->name('inquiry-pln');
+            Route::post('inquiry-bill', [PpobController::class, 'inquiryBill'])->middleware('throttle:30,1')->name('inquiry-bill');
             Route::post('purchase', [PpobController::class, 'purchase'])->middleware('throttle:20,1')->name('purchase');
             Route::get('transactions', [PpobController::class, 'transactions'])->name('transactions');
             Route::post('transactions/{order}/refresh', [PpobController::class, 'refreshTransaction'])->name('transactions.refresh');

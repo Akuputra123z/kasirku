@@ -226,6 +226,110 @@ class PpobController extends Controller
         ]);
     }
 
+    /**
+     * Cek tagihan Pascabayar (BPJS, PDAM, PLN Pascabayar, Internet/TV, Multifinance, PBB).
+     * Mengembalikan nama pelanggan, rincian tagihan, modal toko, dan harga jual yang
+     * tersimpan aman di cache selama 15 menit untuk langkah `pay-pasca`.
+     */
+    public function inquiryBill(Request $request): JsonResponse
+    {
+        $tenant = tenant();
+        if (! $tenant) {
+            return response()->json(['message' => 'Toko tidak ditemukan.'], 404);
+        }
+
+        $validated = $request->validate([
+            'buyer_sku_code' => ['required', 'string', 'exists:ppob_products,buyer_sku_code'],
+            'customer_no' => ['required', 'string', 'min:4', 'max:40'],
+        ]);
+
+        $product = PpobProduct::active()
+            ->where('buyer_sku_code', $validated['buyer_sku_code'])
+            ->first();
+
+        if (! $product) {
+            return response()->json(['message' => 'Layanan tagihan tidak aktif atau tidak ditemukan.'], 404);
+        }
+
+        $customerNo = preg_replace('/\s+/', '', trim($validated['customer_no']));
+        $refId = 'BILL-'.$tenant->id.'-'.now()->format('YmdHis').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+
+        $service = new DigiflazzService;
+        $res = $service->inquiryBill($customerNo, $product->buyer_sku_code, $refId);
+
+        if (! is_array($res)) {
+            return response()->json([
+                'message' => 'Gagal mengecek tagihan ke server Digiflazz. Coba beberapa saat lagi.',
+            ], 502);
+        }
+
+        $status = strtolower((string) ($res['status'] ?? ''));
+        $rc = (string) ($res['rc'] ?? '');
+        if ($status !== 'sukses' && $rc !== '00') {
+            return response()->json([
+                'message' => $res['message'] ?? 'Tagihan tidak ditemukan atau sudah lunas.',
+                'status' => $res['status'] ?? 'Gagal',
+            ], 422);
+        }
+
+        // Digiflazz mengembalikan `selling_price` = total tagihan + admin yang harus dibayar ke Digiflazz.
+        $digiflazzTotal = (float) ($res['selling_price'] ?? $res['price'] ?? 0);
+        $adminFee = (float) ($res['admin'] ?? $product->seller_price ?? 0);
+        $billAmount = max(0, $digiflazzTotal - $adminFee);
+
+        if ($digiflazzTotal <= 0) {
+            return response()->json([
+                'message' => 'Nominal tagihan Rp 0 atau sudah lunas.',
+            ], 422);
+        }
+
+        $platformMargin = $this->wallet->platformMarginForTenant($tenant);
+        $storeCost = $digiflazzTotal + $platformMargin;
+        $defaultStoreMarkup = (int) ($tenant->settings['digiflazz']['markup_amount'] ?? 1500);
+        $roundStep = (int) ($tenant->settings['digiflazz']['round_step'] ?? 500);
+        $pricing = $this->wallet->calculateStoreSellingPrice($storeCost, $defaultStoreMarkup, $roundStep);
+
+        $desc = is_array($res['desc'] ?? null) ? $res['desc'] : [];
+        $period = null;
+        if (! empty($desc['lembar_tagihan'])) {
+            $period = $desc['lembar_tagihan'].' bulan';
+        } elseif (! empty($desc['jumlah_peserta'])) {
+            $period = $desc['jumlah_peserta'].' peserta';
+        } elseif (! empty($desc['periode'])) {
+            $period = (string) $desc['periode'];
+        }
+
+        $customerName = (string) ($res['customer_name'] ?? $res['name'] ?? $customerNo);
+
+        // Simpan hasil inquiry terverifikasi di cache 15 menit agar nominal tidak bisa dimanipulasi klien.
+        Cache::put("ppob:bill_inquiry:{$tenant->id}:{$refId}", [
+            'ref_id' => $refId,
+            'buyer_sku_code' => $product->buyer_sku_code,
+            'customer_no' => $customerNo,
+            'customer_name' => $customerName,
+            'digiflazz_price' => $digiflazzTotal,
+            'bill_amount' => $billAmount,
+            'admin_fee' => $adminFee,
+            'period' => $period,
+        ], now()->addMinutes(15));
+
+        return response()->json([
+            'ref_id' => $refId,
+            'buyer_sku_code' => $product->buyer_sku_code,
+            'product_name' => $product->product_name,
+            'customer_no' => $customerNo,
+            'customer_name' => $customerName,
+            'bill_amount' => $billAmount,
+            'admin_fee' => $adminFee,
+            'store_cost' => $storeCost,
+            'selling_price' => $pricing['selling_price'],
+            'markup' => $pricing['effective_markup'],
+            'period' => $period,
+            'detail' => $desc,
+            'message' => $res['message'] ?? 'Tagihan ditemukan.',
+        ]);
+    }
+
     public function purchase(Request $request): JsonResponse
     {
         $tenant = tenant();
@@ -235,11 +339,12 @@ class PpobController extends Controller
 
         $validated = $request->validate([
             'buyer_sku_code' => ['required', 'string', 'exists:ppob_products,buyer_sku_code'],
-            'customer_no' => ['required', 'string', 'min:6', 'max:30'],
+            'customer_no' => ['required', 'string', 'min:4', 'max:40'],
             'customer_name' => ['nullable', 'string', 'max:120'],
             'selling_price' => ['nullable', 'numeric', 'min:0'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'idempotency_key' => ['nullable', 'string', 'max:80'],
+            'inquiry_ref_id' => ['nullable', 'string', 'max:80'],
         ]);
 
         $product = PpobProduct::active()
@@ -252,7 +357,39 @@ class PpobController extends Controller
             ], 404);
         }
 
-        $digiflazzPrice = (float) $product->seller_price;
+        $isBill = strtolower((string) $product->type) === 'bill';
+        $customerNo = preg_replace('/\s+/', '', trim($validated['customer_no']));
+        $resolvedCustomerName = $validated['customer_name'] ?? null;
+
+        if ($isBill) {
+            $inquiryRef = trim((string) ($validated['inquiry_ref_id'] ?? ''));
+            if ($inquiryRef === '') {
+                return response()->json([
+                    'message' => 'Silakan cek tagihan terlebih dahulu sebelum membayar.',
+                ], 422);
+            }
+
+            $cachedInquiry = Cache::get("ppob:bill_inquiry:{$tenant->id}:{$inquiryRef}");
+            if (
+                ! is_array($cachedInquiry)
+                || ($cachedInquiry['buyer_sku_code'] ?? '') !== $product->buyer_sku_code
+                || ($cachedInquiry['customer_no'] ?? '') !== $customerNo
+            ) {
+                return response()->json([
+                    'message' => 'Sesi cek tagihan sudah kedaluwarsa. Silakan cek tagihan ulang.',
+                ], 422);
+            }
+
+            $digiflazzPrice = (float) ($cachedInquiry['digiflazz_price'] ?? 0);
+            $resolvedCustomerName = $resolvedCustomerName ?: ($cachedInquiry['customer_name'] ?? null);
+            $refId = $inquiryRef;
+        } else {
+            $digiflazzPrice = (float) $product->seller_price;
+            $refId = ! empty($validated['idempotency_key'])
+                ? 'DF-'.$tenant->id.'-'.substr(preg_replace('/[^A-Za-z0-9\-]/', '', $validated['idempotency_key']), 0, 40)
+                : 'DF-'.$tenant->id.'-'.now()->format('YmdHis').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+        }
+
         $platformMargin = $this->wallet->platformMarginForTenant($tenant);
         $storeCost = $digiflazzPrice + $platformMargin;
 
@@ -264,11 +401,6 @@ class PpobController extends Controller
             ? (float) $validated['selling_price']
             : $defaultPricing['selling_price'];
         $storeProfit = max(0, $sellingPrice - $storeCost);
-
-        $customerNo = preg_replace('/\s+/', '', trim($validated['customer_no']));
-        $refId = ! empty($validated['idempotency_key'])
-            ? 'DF-'.$tenant->id.'-'.substr(preg_replace('/[^A-Za-z0-9\-]/', '', $validated['idempotency_key']), 0, 40)
-            : 'DF-'.$tenant->id.'-'.now()->format('YmdHis').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
         // Idempotency guard: if same refId already processed, return existing order without double-charging.
         $existingOrder = Order::where('tenant_id', $tenant->id)
@@ -299,7 +431,8 @@ class PpobController extends Controller
                 $platformMargin,
                 $storeCost,
                 $sellingPrice,
-                $storeProfit
+                $storeProfit,
+                $resolvedCustomerName
             ) {
                 $order = Order::create([
                     'type' => 'ppob',
@@ -313,7 +446,7 @@ class PpobController extends Controller
                     'payment_status' => 'paid',
                     'payment_method' => $validated['payment_method'] ?? 'Tunai',
                     'shipping_address' => 'PPOB - Digital Product',
-                    'recipient_name' => $validated['customer_name'] ?? $customerNo,
+                    'recipient_name' => $resolvedCustomerName ?? $customerNo,
                     'recipient_phone' => $customerNo,
                     'customer_phone' => $customerNo,
                     'digiflazz_ref_id' => $refId,
@@ -321,7 +454,7 @@ class PpobController extends Controller
                     'ppob_category' => $product->category,
                     'ppob_brand' => $product->brand,
                     'ppob_buyer_sku_code' => $product->buyer_sku_code,
-                    'ppob_customer_name' => $validated['customer_name'] ?? null,
+                    'ppob_customer_name' => $resolvedCustomerName,
                     'ppob_seller_price' => $digiflazzPrice,
                     'ppob_markup' => $storeProfit,
                     'ppob_platform_margin' => $platformMargin,
@@ -354,9 +487,15 @@ class PpobController extends Controller
             ], 422);
         }
 
-        // Step 2: Execute top-up via Mejakas central Digiflazz account.
+        // Step 2: Execute prepaid top-up OR postpaid bill payment via Mejakas central Digiflazz account.
         $service = new DigiflazzService;
-        $df = $service->topUp($customerNo, $product->buyer_sku_code, $refId);
+        $df = $isBill
+            ? $service->payBill($customerNo, $product->buyer_sku_code, $refId)
+            : $service->topUp($customerNo, $product->buyer_sku_code, $refId);
+
+        if ($isBill) {
+            Cache::forget("ppob:bill_inquiry:{$tenant->id}:{$refId}");
+        }
 
         if (is_array($df)) {
             $dfStatus = (string) ($df['status'] ?? 'Pending');

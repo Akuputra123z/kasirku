@@ -122,6 +122,35 @@ class DigiflazzService
         return null;
     }
 
+    /**
+     * Ambil daftar produk Pascabayar (BPJS, PDAM, PLN Pascabayar, Internet/TV, Multifinance, PBB).
+     */
+    public function getPostpaidPriceList(): ?array
+    {
+        $sign = md5($this->username.$this->secretKey.'pricelist');
+
+        $response = Http::timeout(30)
+            ->connectTimeout(10)
+            ->post($this->baseUrl.'/v1/price-list', [
+                'cmd' => 'pasca',
+                'username' => $this->username,
+                'sign' => $sign,
+            ]);
+
+        if ($response->successful()) {
+            $data = $response->json('data');
+            if (is_array($data) && array_is_list($data)) {
+                return $data;
+            }
+        }
+
+        Log::warning('Digiflazz postpaid price-list unavailable', [
+            'status' => $response->status(),
+        ]);
+
+        return null;
+    }
+
     public function syncPriceList(): array
     {
         $products = $this->getPriceList();
@@ -169,6 +198,55 @@ class DigiflazzService
                 $synced++;
             } catch (\Exception $e) {
                 Log::warning('Digiflazz sync product error', [
+                    'sku' => $item['buyer_sku_code'] ?? 'unknown',
+                    'error' => $e->getMessage(),
+                ]);
+                $errors++;
+            }
+        }
+
+        // Sinkronisasi produk Pascabayar (BPJS, PDAM, PLN Pascabayar, Internet/TV, dll.)
+        $postpaidProducts = $this->getPostpaidPriceList() ?? [];
+        foreach ($postpaidProducts as $item) {
+            try {
+                if (empty($item['buyer_sku_code']) || empty($item['product_name'])) {
+                    continue;
+                }
+                $buyerActive = (bool) ($item['buyer_product_status'] ?? true);
+                $sellerActive = (bool) ($item['seller_product_status'] ?? true);
+                if (! $sellerActive) {
+                    continue;
+                }
+
+                $adminFee = (int) ($item['admin'] ?? 0);
+                $category = (string) ($item['category'] ?? 'Pascabayar');
+                $brand = (string) ($item['brand'] ?? $category);
+
+                PpobProduct::updateOrCreate(
+                    ['buyer_sku_code' => $item['buyer_sku_code']],
+                    [
+                        'product_name' => $item['product_name'],
+                        'category' => $category,
+                        'brand' => $brand,
+                        'type' => 'bill',
+                        'seller_price' => $adminFee,
+                        'buyer_price' => $adminFee,
+                        'markup_type' => 'fixed',
+                        'markup_value' => 0,
+                        'unlimited_stock' => true,
+                        'stock' => 999,
+                        'multi' => true,
+                        'start_cut_off' => $item['start_cut_off'] ?? null,
+                        'end_cut_off' => $item['end_cut_off'] ?? null,
+                        'description' => $item['desc'] ?? null,
+                        'is_active' => $buyerActive && $sellerActive,
+                        'synced_at' => now(),
+                    ]
+                );
+
+                $synced++;
+            } catch (\Exception $e) {
+                Log::warning('Digiflazz sync postpaid product error', [
                     'sku' => $item['buyer_sku_code'] ?? 'unknown',
                     'error' => $e->getMessage(),
                 ]);
@@ -282,6 +360,77 @@ class DigiflazzService
         ]);
 
         return null;
+    }
+
+    /**
+     * Cek tagihan Pascabayar (BPJS, PDAM, PLN Pascabayar, Internet/TV, dll.)
+     * menggunakan perintah `inq-pasca` dengan ref_id tertentu agar bisa dilanjutkan ke `pay-pasca`.
+     */
+    public function inquiryBill(string $customerNo, string $skuCode, string $refId): ?array
+    {
+        $sign = md5($this->username.$this->secretKey.$refId);
+
+        $response = Http::timeout(30)
+            ->connectTimeout(10)
+            ->post($this->baseUrl.'/v1/transaction', [
+                'commands' => 'inq-pasca',
+                'username' => $this->username,
+                'buyer_sku_code' => $skuCode,
+                'customer_no' => $customerNo,
+                'ref_id' => $refId,
+                'sign' => $sign,
+                'testing' => $this->isDevelopment,
+            ]);
+
+        $data = $response->json('data');
+        if ($response->successful() && is_array($data)) {
+            return $data;
+        }
+
+        Log::error('Digiflazz inquiryBill error', [
+            'customer_no' => $customerNo,
+            'sku' => $skuCode,
+            'ref_id' => $refId,
+            'status' => $response->status(),
+            'body' => $response->body(),
+        ]);
+
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * Bayar tagihan Pascabayar (`pay-pasca`) memakai ref_id yang sama dengan `inquiryBill`.
+     */
+    public function payBill(string $customerNo, string $skuCode, string $refId): ?array
+    {
+        $sign = md5($this->username.$this->secretKey.$refId);
+
+        $response = Http::timeout(30)
+            ->connectTimeout(10)
+            ->post($this->baseUrl.'/v1/transaction', [
+                'commands' => 'pay-pasca',
+                'username' => $this->username,
+                'buyer_sku_code' => $skuCode,
+                'customer_no' => $customerNo,
+                'ref_id' => $refId,
+                'sign' => $sign,
+                'testing' => $this->isDevelopment,
+            ]);
+
+        $data = $response->json('data');
+        if ($response->successful() && is_array($data)) {
+            return $data;
+        }
+
+        Log::error('Digiflazz payBill error', [
+            'customer_no' => $customerNo,
+            'sku' => $skuCode,
+            'ref_id' => $refId,
+            'status' => $response->status(),
+            'body' => $response->body(),
+        ]);
+
+        return is_array($data) ? $data : null;
     }
 
     protected function resolvePaidPlnInquirySku(): ?string

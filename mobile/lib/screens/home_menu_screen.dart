@@ -498,187 +498,251 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
 
                     // ── Hero Operational Summary Card ────────────────────────
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(18),
                       child: Container(
                         decoration: BoxDecoration(
                           color: const Color(0xFF131A38),
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                         child: LayoutBuilder(
                           builder: (context, cardConstraints) {
                             final cardWidth = cardConstraints.maxWidth;
+                            final isNarrowCard = cardWidth < 330;
                             final mascotWidth =
-                                (cardWidth * 0.40).clamp(112.0, 210.0);
+                                (cardWidth * (isNarrowCard ? 0.34 : 0.37))
+                                    .clamp(98.0, 178.0);
                             final contentRightPad =
-                                (cardWidth * 0.37).clamp(104.0, 198.0);
+                                (mascotWidth - 4).clamp(94.0, 174.0);
 
-                            return Stack(
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                // Sisi Kanan (~40% lebar): Ilustrasi Capybara menyatu langsung dengan Navy #131A38
-                                Positioned(
-                                  right: 0,
-                                  bottom: 0,
-                                  width: mascotWidth,
-                                  child: IgnorePointer(
-                                    child: Image.asset(
-                                      'assets/images/capybara_home_omzet.jpeg',
-                                      fit: BoxFit.contain,
-                                      alignment: Alignment.bottomRight,
-                                      gaplessPlayback: true,
-                                      filterQuality: FilterQuality.medium,
-                                      semanticLabel: 'Maskot Omzet MejaKas',
+                                // Zona Atas: Omzet & Badge Metode Bayar (kiri) + Maskot Capybara (kanan)
+                                Stack(
+                                  children: [
+                                    Positioned(
+                                      right: 0,
+                                      bottom: 0,
+                                      width: mascotWidth,
+                                      child: IgnorePointer(
+                                        child: Image.asset(
+                                          'assets/images/capybara_home_omzet.jpeg',
+                                          fit: BoxFit.contain,
+                                          alignment: Alignment.bottomRight,
+                                          gaplessPlayback: true,
+                                          filterQuality: FilterQuality.medium,
+                                          semanticLabel: 'Maskot Omzet MejaKas',
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-
-                                // Sisi Kiri (~60% lebar): Label, Omzet, Badge Metode Bayar, dan 3 Metrik
-                                Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    heroPad,
-                                    heroPad,
-                                    contentRightPad,
-                                    heroPad,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'OMZET HARI INI • $todayLabel',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: compact ? 10 : 11,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.7,
-                                          color: Colors.white
-                                              .withValues(alpha: 0.72),
-                                        ),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight:
+                                            isNarrowCard ? 124.0 : 140.0,
                                       ),
-                                      const SizedBox(height: 8),
-                                      _loading
-                                          ? Container(
-                                              height: 34,
-                                              width: 150,
-                                              decoration: BoxDecoration(
-                                                color: Colors.white12,
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                            )
-                                          : FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Text(
-                                                formatRupiah(_todayRevenue),
-                                                maxLines: 1,
-                                                style: TextStyle(
-                                                  fontFamily: 'PlusJakartaSans',
-                                                  fontSize: compact ? 24 : 28,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: Colors.white,
-                                                  letterSpacing: -0.7,
-                                                  fontFeatures: const [
-                                                    FontFeature
-                                                        .tabularFigures(),
-                                                  ],
+                                      child: Padding(
+                                        padding: EdgeInsets.fromLTRB(
+                                          heroPad,
+                                          heroPad,
+                                          contentRightPad,
+                                          heroPad,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 2,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                Text(
+                                                  'OMZET HARI INI',
+                                                  style: TextStyle(
+                                                    fontSize:
+                                                        isNarrowCard ? 10 : 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 0.8,
+                                                    color: Colors.white
+                                                        .withValues(
+                                                            alpha: 0.72),
+                                                  ),
                                                 ),
-                                              ),
+                                                Text(
+                                                  '• $todayLabel',
+                                                  style: TextStyle(
+                                                    fontSize: isNarrowCard
+                                                        ? 10
+                                                        : 10.5,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: Colors.white
+                                                        .withValues(
+                                                            alpha: 0.58),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
-                                      const SizedBox(height: 10),
-                                      Container(
-                                        width: 36,
-                                        height: 3.5,
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFF4B942),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                      ),
-                                      if (_paymentBreakdown.isNotEmpty) ...[
-                                        const SizedBox(height: 12),
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 6,
-                                          children: _paymentBreakdown
-                                              .take(3)
-                                              .map((item) {
-                                            final name =
-                                                (item['name'] ?? '').toString();
-                                            final total =
-                                                (item['total'] as num?)
-                                                        ?.toDouble() ??
-                                                    0;
-                                            return Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 10,
-                                                vertical: 4.5,
-                                              ),
+                                            const SizedBox(height: 8),
+                                            _loading
+                                                ? Container(
+                                                    height: 34,
+                                                    width: 150,
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.white12,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              8),
+                                                    ),
+                                                  )
+                                                : FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    child: Text(
+                                                      formatRupiah(
+                                                          _todayRevenue),
+                                                      maxLines: 1,
+                                                      style: TextStyle(
+                                                        fontFamily:
+                                                            'PlusJakartaSans',
+                                                        fontSize: isNarrowCard
+                                                            ? 24
+                                                            : 28,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: Colors.white,
+                                                        letterSpacing: -0.7,
+                                                        fontFeatures: const [
+                                                          FontFeature
+                                                              .tabularFigures(),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                            const SizedBox(height: 10),
+                                            Container(
+                                              width: 36,
+                                              height: 3.5,
                                               decoration: BoxDecoration(
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.12),
+                                                color: const Color(0xFFF4B942),
                                                 borderRadius:
                                                     BorderRadius.circular(999),
                                               ),
-                                              child: Text(
-                                                '$name • ${formatRupiah(total)}',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize:
-                                                      compact ? 10.5 : 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.92),
-                                                ),
+                                            ),
+                                            if (_paymentBreakdown
+                                                .isNotEmpty) ...[
+                                              const SizedBox(height: 12),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: _paymentBreakdown
+                                                    .take(3)
+                                                    .map((item) {
+                                                  final name =
+                                                      (item['name'] ?? '')
+                                                          .toString();
+                                                  final total =
+                                                      (item['total'] as num?)
+                                                              ?.toDouble() ??
+                                                          0;
+                                                  return Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.12),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              999),
+                                                    ),
+                                                    child: Text(
+                                                      '$name • ${formatRupiah(total)}',
+                                                      style: TextStyle(
+                                                        fontSize: isNarrowCard
+                                                            ? 10.5
+                                                            : 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: Colors.white
+                                                            .withValues(
+                                                                alpha: 0.92),
+                                                      ),
+                                                    ),
+                                                  );
+                                                }).toList(),
                                               ),
-                                            );
-                                          }).toList(),
+                                            ],
+                                          ],
                                         ),
-                                      ],
-                                      const SizedBox(height: 16),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: _MetricCell(
-                                              label: 'Transaksi',
-                                              value: '$_todayTransactions',
-                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                // Zona Bawah Full-Width: 3 Metrik Lega Tanpa Terpotong
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isNarrowCard ? 8 : 12,
+                                    vertical: 13,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.05),
+                                    border: Border(
+                                      top: BorderSide(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.12),
+                                        width: 1,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: _MetricCell(
+                                          label: 'Transaksi',
+                                          value: '$_todayTransactions',
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 1,
+                                        height: 28,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.14),
+                                      ),
+                                      Expanded(
+                                        child: _MetricCell(
+                                          label: 'Produk Aktif',
+                                          value: '$totalProducts',
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 1,
+                                        height: 28,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.14),
+                                      ),
+                                      Expanded(
+                                        child: InkWell(
+                                          onTap: () => _showLowStockSheet(
+                                            lowStockProducts,
                                           ),
-                                          Container(
-                                            width: 1,
-                                            height: 28,
-                                            color: Colors.white
-                                                .withValues(alpha: 0.16),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: _MetricCell(
+                                            label: 'Stok Menipis',
+                                            value: '$lowStockCount',
+                                            highlight: lowStockCount > 0
+                                                ? const Color(0xFFF4B942)
+                                                : null,
                                           ),
-                                          Expanded(
-                                            child: _MetricCell(
-                                              label: 'Produk Aktif',
-                                              value: '$totalProducts',
-                                            ),
-                                          ),
-                                          Container(
-                                            width: 1,
-                                            height: 28,
-                                            color: Colors.white
-                                                .withValues(alpha: 0.16),
-                                          ),
-                                          Expanded(
-                                            child: InkWell(
-                                              onTap: () => _showLowStockSheet(
-                                                lowStockProducts,
-                                              ),
-                                              child: _MetricCell(
-                                                label: 'Stok Menipis',
-                                                value: '$lowStockCount',
-                                                highlight: lowStockCount > 0
-                                                    ? const Color(0xFFF4B942)
-                                                    : null,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -996,16 +1060,18 @@ class _MetricCell extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF94A3B8),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF94A3B8),
+              ),
             ),
           ),
         ],

@@ -370,17 +370,21 @@ class DigiflazzService
     {
         $sign = md5($this->username.$this->secretKey.$refId);
 
+        $payload = [
+            'commands' => 'inq-pasca',
+            'username' => $this->username,
+            'buyer_sku_code' => $skuCode,
+            'customer_no' => $customerNo,
+            'ref_id' => $refId,
+            'sign' => $sign,
+        ];
+        if ($this->isDevelopment) {
+            $payload['testing'] = true;
+        }
+
         $response = Http::timeout(30)
             ->connectTimeout(10)
-            ->post($this->baseUrl.'/v1/transaction', [
-                'commands' => 'inq-pasca',
-                'username' => $this->username,
-                'buyer_sku_code' => $skuCode,
-                'customer_no' => $customerNo,
-                'ref_id' => $refId,
-                'sign' => $sign,
-                'testing' => $this->isDevelopment,
-            ]);
+            ->post($this->baseUrl.'/v1/transaction', $payload);
 
         $data = $response->json('data');
         if ($response->successful() && is_array($data)) {
@@ -405,17 +409,21 @@ class DigiflazzService
     {
         $sign = md5($this->username.$this->secretKey.$refId);
 
+        $payload = [
+            'commands' => 'pay-pasca',
+            'username' => $this->username,
+            'buyer_sku_code' => $skuCode,
+            'customer_no' => $customerNo,
+            'ref_id' => $refId,
+            'sign' => $sign,
+        ];
+        if ($this->isDevelopment) {
+            $payload['testing'] = true;
+        }
+
         $response = Http::timeout(30)
             ->connectTimeout(10)
-            ->post($this->baseUrl.'/v1/transaction', [
-                'commands' => 'pay-pasca',
-                'username' => $this->username,
-                'buyer_sku_code' => $skuCode,
-                'customer_no' => $customerNo,
-                'ref_id' => $refId,
-                'sign' => $sign,
-                'testing' => $this->isDevelopment,
-            ]);
+            ->post($this->baseUrl.'/v1/transaction', $payload);
 
         $data = $response->json('data');
         if ($response->successful() && is_array($data)) {

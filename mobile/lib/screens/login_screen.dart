@@ -89,6 +89,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _showNotice(String message, {bool isError = false, bool isSuccess = false}) {
     if (!mounted) return;
+    if (isError) {
+      showFormValidationAlert(context, message, 'Gagal Masuk');
+      return;
+    }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(

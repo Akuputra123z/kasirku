@@ -96,6 +96,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   void _showNotice(String message, {bool isError = false, bool isSuccess = false}) {
     if (!mounted) return;
+    if (isError) {
+      showFormValidationAlert(context, message, 'Pendaftaran Gagal');
+      return;
+    }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(

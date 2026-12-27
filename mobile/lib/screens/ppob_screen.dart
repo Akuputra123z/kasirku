@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../services/local_notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../utils/form_feedback.dart';
 import '../widgets/payment_success_overlay.dart';
 
 class _PpobProduct {
@@ -839,9 +840,10 @@ class _PpobScreenState extends State<PpobScreen> {
   }
 
   Future<void> _openPurchaseSheet(_PpobProduct product) async {
+    final targetConfig = _targetConfigForCategory(_selectedCategory);
     final target = _targetCtrl.text.trim();
-    if (target.length < 6) {
-      _toast('Masukkan nomor HP / ID Pelanggan tujuan terlebih dahulu.', isError: true);
+    if (target.length < targetConfig.minLength) {
+      showFormValidationAlert(context, targetConfig.emptyError);
       return;
     }
 
@@ -1413,11 +1415,105 @@ class _PpobScreenState extends State<PpobScreen> {
     setState(() {
       _selectedCategory = cat;
       _selectedBrand = 'Semua';
+      _detectedOperator = null;
       _plnCustomerName = null;
       _plnPower = null;
       _showCategoryGrid = false;
     });
     _loadProductsOnly();
+  }
+
+  _PpobTargetFieldConfig _targetConfigForCategory(String rawCategory) {
+    final key = rawCategory.trim().toLowerCase();
+    if (key.contains('pln') || key.contains('listrik')) {
+      return const _PpobTargetFieldConfig(
+        label: 'Nomor Meter / ID Pelanggan PLN',
+        hint: 'Contoh: 32121533296',
+        emptyError: 'Masukkan nomor meter / ID Pelanggan PLN terlebih dahulu.',
+        keyboardType: TextInputType.number,
+        digitsOnly: true,
+        detectOperator: false,
+        showPlnCheck: true,
+        minLength: 6,
+      );
+    }
+    if (key.contains('game')) {
+      return const _PpobTargetFieldConfig(
+        label: 'User ID / Player ID Game',
+        hint: 'Contoh: 12345678(1234)',
+        helperText:
+            'Masukkan User ID game (+ Server/Zone ID jika diminta oleh game).',
+        emptyError: 'Masukkan User ID / Player ID game tujuan terlebih dahulu.',
+        keyboardType: TextInputType.text,
+        digitsOnly: false,
+        detectOperator: false,
+        showPlnCheck: false,
+        minLength: 4,
+      );
+    }
+    if (key.contains('voucher')) {
+      return const _PpobTargetFieldConfig(
+        label: 'ID Akun / Tujuan Voucher',
+        hint: 'Contoh: User ID game atau 0812xxxxxxxx',
+        helperText:
+            'Kode voucher / SN akan tampil otomatis di struk setelah transaksi sukses.',
+        emptyError: 'Masukkan ID Akun / tujuan voucher terlebih dahulu.',
+        keyboardType: TextInputType.text,
+        digitsOnly: false,
+        detectOperator: false,
+        showPlnCheck: false,
+        minLength: 4,
+      );
+    }
+    if (key.contains('e-money') ||
+        key.contains('emoney') ||
+        key.contains('wallet') ||
+        key.contains('uang elektronik') ||
+        key.contains('toll') ||
+        key.contains('tol')) {
+      return const _PpobTargetFieldConfig(
+        label: 'Nomor HP / Nomor Kartu E-Money',
+        hint: 'Contoh: 0812xxxxxxxx / 16 digit kartu',
+        emptyError: 'Masukkan nomor HP atau nomor kartu e-money tujuan.',
+        keyboardType: TextInputType.number,
+        digitsOnly: true,
+        detectOperator: false,
+        showPlnCheck: false,
+        minLength: 6,
+      );
+    }
+    if (key.contains('pdam') ||
+        key.contains('bpjs') ||
+        key.contains('internet') ||
+        key.contains('tv') ||
+        key.contains('pasca') ||
+        key.contains('pbb') ||
+        key.contains('spt') ||
+        key.contains('kredit') ||
+        key.contains('angsuran') ||
+        key.contains('multifinance') ||
+        key.contains('pendidikan')) {
+      return const _PpobTargetFieldConfig(
+        label: 'ID Pelanggan / Nomor Tagihan',
+        hint: 'Masukkan ID pelanggan / nomor kontrak',
+        emptyError: 'Masukkan ID Pelanggan / nomor tagihan terlebih dahulu.',
+        keyboardType: TextInputType.text,
+        digitsOnly: false,
+        detectOperator: false,
+        showPlnCheck: false,
+        minLength: 5,
+      );
+    }
+    return const _PpobTargetFieldConfig(
+      label: 'Nomor HP Tujuan',
+      hint: '0812xxxxxxxx',
+      emptyError: 'Masukkan nomor HP tujuan yang valid terlebih dahulu.',
+      keyboardType: TextInputType.phone,
+      digitsOnly: true,
+      detectOperator: true,
+      showPlnCheck: false,
+      minLength: 8,
+    );
   }
 
   _PpobCategoryVisual _visualForCategory(String rawCategory) {
@@ -1707,6 +1803,7 @@ class _PpobScreenState extends State<PpobScreen> {
     }
 
     final activeVisual = _visualForCategory(_selectedCategory);
+    final targetConfig = _targetConfigForCategory(_selectedCategory);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1789,6 +1886,7 @@ class _PpobScreenState extends State<PpobScreen> {
                   setState(() {
                     _selectedCategory = cat;
                     _selectedBrand = 'Semua';
+                    _detectedOperator = null;
                     _plnCustomerName = null;
                     _plnPower = null;
                   });
@@ -1834,8 +1932,10 @@ class _PpobScreenState extends State<PpobScreen> {
                   Expanded(
                     child: TextField(
                       controller: _targetCtrl,
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      keyboardType: targetConfig.keyboardType,
+                      inputFormatters: targetConfig.digitsOnly
+                          ? [FilteringTextInputFormatter.digitsOnly]
+                          : null,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -1843,11 +1943,11 @@ class _PpobScreenState extends State<PpobScreen> {
                         fontFeatures: _tabular,
                       ),
                       decoration: _inputDec(
-                        isPln ? 'Nomor Meter / ID Pelanggan PLN' : 'Nomor HP Tujuan',
-                        hint: isPln ? 'Contoh: 32121533296' : '0812xxxxxxxx',
+                        targetConfig.label,
+                        hint: targetConfig.hint,
                       ),
                       onChanged: (v) {
-                        if (!isPln) {
+                        if (targetConfig.detectOperator) {
                           final detected = _detectIndonesianOperator(v);
                           if (detected != _detectedOperator) {
                             setState(() {
@@ -1871,7 +1971,7 @@ class _PpobScreenState extends State<PpobScreen> {
                       },
                     ),
                   ),
-                  if (isPln) ...[
+                  if (targetConfig.showPlnCheck) ...[
                     const SizedBox(width: 8),
                     SizedBox(
                       height: 48,
@@ -1898,7 +1998,18 @@ class _PpobScreenState extends State<PpobScreen> {
                   ],
                 ],
               ),
-              if (_detectedOperator != null && !isPln) ...[
+              if (targetConfig.helperText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  targetConfig.helperText!,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.slate500,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+              if (_detectedOperator != null && targetConfig.detectOperator) ...[
                 const SizedBox(height: 8),
                 Text(
                   'Operator terdeteksi: $_detectedOperator',
@@ -2526,6 +2637,30 @@ class _SheetWrap extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PpobTargetFieldConfig {
+  const _PpobTargetFieldConfig({
+    required this.label,
+    required this.hint,
+    required this.emptyError,
+    required this.keyboardType,
+    required this.digitsOnly,
+    required this.detectOperator,
+    required this.showPlnCheck,
+    required this.minLength,
+    this.helperText,
+  });
+
+  final String label;
+  final String hint;
+  final String? helperText;
+  final String emptyError;
+  final TextInputType keyboardType;
+  final bool digitsOnly;
+  final bool detectOperator;
+  final bool showPlnCheck;
+  final int minLength;
 }
 
 class _PpobCategoryVisual {

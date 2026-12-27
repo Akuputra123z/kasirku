@@ -478,6 +478,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<PaymentMethodItem>(
+                isExpanded: true,
                 initialValue: _selectedMethod,
                 decoration: const InputDecoration(
                   labelText: 'Metode Pembayaran',
@@ -486,7 +487,11 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                     .map(
                       (pm) => DropdownMenuItem(
                         value: pm,
-                        child: Text('${pm.name} (${pm.type})'),
+                        child: Text(
+                          '${pm.name} (${pm.type})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     )
                     .toList(),
@@ -558,7 +563,9 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                     if (_isKasbon) ...[
                       const Divider(height: 12, color: AppColors.orangeBorder),
                       // Switcher: Pelanggan Terdaftar vs Tambah Baru
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
                           ChoiceChip(
                             label: const Text('Pelanggan Lama'),
@@ -578,7 +585,6 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                                       () => _createNewKasbonCustomer = false,
                                     ),
                           ),
-                          const SizedBox(width: 8),
                           ChoiceChip(
                             label: const Text('+ Pelanggan Baru'),
                             selected: _createNewKasbonCustomer,
@@ -600,12 +606,31 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                       const SizedBox(height: 10),
                       if (!_createNewKasbonCustomer)
                         DropdownButtonFormField<int>(
+                          isExpanded: true,
                           initialValue: _kasbonCustomerId,
                           decoration: const InputDecoration(
                             labelText: 'Pilih Pelanggan Kasbon *',
                             fillColor: Colors.white,
                             filled: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
                           ),
+                          selectedItemBuilder: (context) => pos.customers
+                              .map(
+                                (c) => Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    c.phone != null && c.phone!.isNotEmpty
+                                        ? '${c.name} (${c.phone})'
+                                        : c.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
                           items: pos.customers
                               .map(
                                 (c) => DropdownMenuItem<int>(
@@ -614,6 +639,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                                     c.phone != null && c.phone!.isNotEmpty
                                         ? '${c.name} (${c.phone})'
                                         : c.name,
+                                    maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
@@ -650,12 +676,16 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Jatuh Tempo (Opsional)',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.navy,
+                          const Flexible(
+                            child: Text(
+                              'Jatuh Tempo (Opsional)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.navy,
+                              ),
                             ),
                           ),
                           if (_kasbonDueDate != null)

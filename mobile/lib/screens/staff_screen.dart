@@ -422,6 +422,7 @@ class _StaffScreenState extends State<StaffScreen> {
                               ),
                               const SizedBox(height: 14),
                               DropdownButtonFormField<String>(
+                                isExpanded: true,
                                 initialValue: selectedRole,
                                 decoration: _inputDec('Jabatan / Role'),
                                 items: availableRoles

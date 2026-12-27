@@ -286,12 +286,32 @@ class PosController extends Controller
             'is_kasbon' => ['nullable', 'boolean'],
             'due_date' => ['nullable', 'date'],
             'kasbon_notes' => ['nullable', 'string', 'max:300'],
+            'client_ref' => ['nullable', 'string', 'max:64'],
         ]);
+
+        // Idempotency guard untuk sinkronisasi Mode Offline Kasir:
+        // Jika transaksi dengan client_ref yang sama sudah pernah tersimpan,
+        // kembalikan transaksi lama tanpa membuat duplikat atau memotong stok 2x.
+        $clientRef = isset($validated['client_ref'])
+            ? trim((string) $validated['client_ref'])
+            : '';
+        if ($clientRef !== '') {
+            $existing = Transaction::where('client_ref', $clientRef)
+                ->with(['details', 'paymentMethod:id,name,type', 'user:id,name', 'customer:id,name'])
+                ->first();
+            if ($existing) {
+                return response()->json([
+                    'message' => 'Transaksi offline sudah tersinkron sebelumnya.',
+                    'already_synced' => true,
+                    'transaction' => $this->formatTransaction($existing),
+                ], 200);
+            }
+        }
 
         $transaction = null;
 
         try {
-            DB::transaction(function () use ($validated, $request, $activeShift, &$transaction) {
+            DB::transaction(function () use ($validated, $request, $activeShift, $clientRef, &$transaction) {
                 $itemsWithPrices = [];
                 $calculatedSubtotal = 0.0;
 
@@ -394,6 +414,7 @@ class PosController extends Controller
                 $transaction = Transaction::create([
                     'tenant_id' => tenant_id(),
                     'transaction_code' => $transactionCode,
+                    'client_ref' => $clientRef !== '' ? $clientRef : null,
                     'subtotal_amount' => $calculatedSubtotal,
                     'tax_amount' => $taxAmount,
                     'discount_amount' => $manualDiscount + $voucherDiscount + $pointDiscount,

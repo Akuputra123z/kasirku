@@ -9,6 +9,7 @@ import '../providers/pos_provider.dart';
 import '../services/local_cache.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../widgets/offline_queue_sheet.dart';
 import 'catalog_screen.dart';
 import 'customer_screen.dart';
 import 'ppob_screen.dart';
@@ -497,6 +498,9 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     const SizedBox(height: 20),
 
                     // ── Hero Operational Summary Card ────────────────────────
+                    const OfflineQueueBanner(
+                      margin: EdgeInsets.only(bottom: 12),
+                    ),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(18),
                       child: Container(

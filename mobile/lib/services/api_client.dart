@@ -8,8 +8,13 @@ import 'local_cache.dart';
 class ApiException implements Exception {
   final String message;
   final int? statusCode;
+  final bool isNetworkError;
 
-  ApiException(this.message, {this.statusCode});
+  ApiException(
+    this.message, {
+    this.statusCode,
+    this.isNetworkError = false,
+  });
 
   @override
   String toString() => message;
@@ -236,9 +241,13 @@ class ApiClient {
     }
 
     if (e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.connectionError) {
+        e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        (status == null && e.type == DioExceptionType.unknown)) {
       return ApiException(
-        'Tidak dapat terhubung ke server ($_baseUrl). Pastikan "php artisan serve --host=0.0.0.0 --port=8000" sedang berjalan.',
+        'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+        isNetworkError: true,
       );
     }
 

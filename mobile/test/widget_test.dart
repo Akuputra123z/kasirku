@@ -558,4 +558,121 @@ void main() {
 
     await tester.binding.setSurfaceSize(null);
   });
+
+  testWidgets(
+      'PosProvider queues offline checkout on network loss and auto-syncs when online',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var simulateOffline = true;
+    final sentClientRefs = <String>[];
+
+    final api = _OfflineTestableApiClient(
+      isOffline: () => simulateOffline,
+      onTransactionPost: (data) {
+        final ref = (data['client_ref'] ?? '').toString();
+        if (ref.isNotEmpty) sentClientRefs.add(ref);
+      },
+    );
+
+    final authProvider = AuthProvider(api);
+    final posProvider = PosProvider(api)
+      ..paymentMethods = [
+        PaymentMethodItem(id: 1, name: 'Tunai', type: 'cash'),
+      ]
+      ..products = [
+        ProductItem(
+          id: 99,
+          name: 'Kopi Susu Offline',
+          price: 20000,
+          stock: 10,
+          categoryId: 1,
+          categoryName: 'Minuman',
+          variants: const [],
+        ),
+      ];
+
+    posProvider.addToCart(posProvider.products.first);
+    posProvider.addToCart(posProvider.products.first);
+
+    // 1. Checkout saat offline -> masuk antrean lokal & stok lokal berkurang 2
+    final offlineTrx = await posProvider.checkout(
+      paymentMethodId: 1,
+      paidAmount: 50000,
+    );
+    expect(offlineTrx.status, 'offline_queued');
+    expect(offlineTrx.changeAmount, 10000);
+    expect(posProvider.pendingOfflineCount, 1);
+    expect(posProvider.products.first.stock, 8);
+    expect(posProvider.cart, isEmpty);
+
+    // Render PosScreen -> banner offline harus tampil
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider.value(value: posProvider),
+        ],
+        child: const MaterialApp(home: PosScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 transaksi menunggu sinkronisasi'),
+        findsOneWidget);
+
+    // 2. Internet kembali -> syncOfflineQueue berhasil & antrean kosong
+    simulateOffline = false;
+    final syncRes = await posProvider.syncOfflineQueue(silent: false);
+    expect(syncRes.syncedCount, 1);
+    expect(syncRes.failedCount, 0);
+    expect(syncRes.stoppedByNetwork, isFalse);
+    expect(posProvider.pendingOfflineCount, 0);
+    expect(sentClientRefs, contains(offlineTrx.transactionCode));
+
+    await tester.pumpAndSettle();
+    expect(find.textContaining('menunggu sinkronisasi'), findsNothing);
+  });
+}
+
+class _OfflineTestableApiClient extends _FakeApiClient {
+  final bool Function() isOffline;
+  final void Function(Map<String, dynamic> data) onTransactionPost;
+
+  _OfflineTestableApiClient({
+    required this.isOffline,
+    required this.onTransactionPost,
+  });
+
+  @override
+  String? get token => 'test-token';
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Map<String, dynamic>? data,
+  }) async {
+    if (isOffline()) {
+      throw ApiException('Offline', isNetworkError: true);
+    }
+    if (path == '/pos/transactions' && data != null) {
+      onTransactionPost(data);
+      return {
+        'message': 'OK',
+        'transaction': {
+          'id': 500,
+          'transaction_code': 'TRX-SYNCED-001',
+          'subtotal_amount': 40000,
+          'tax_amount': 0,
+          'discount_amount': 0,
+          'total_amount': 40000,
+          'paid_amount': 50000,
+          'change_amount': 10000,
+          'status': 'completed',
+          'payment_method': {'name': 'Tunai'},
+          'user': {'name': 'Kasir'},
+          'items': const [],
+        },
+      };
+    }
+    return <String, dynamic>{};
+  }
 }

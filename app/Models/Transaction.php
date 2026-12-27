@@ -24,7 +24,7 @@ class Transaction extends Model
     }
 
     protected $fillable = [
-        'tenant_id', 'transaction_code', 'subtotal_amount', 'tax_amount',
+        'tenant_id', 'transaction_code', 'client_ref', 'subtotal_amount', 'tax_amount',
         'discount_amount', 'total_amount', 'paid_amount',
         'change_amount', 'payment_method_id', 'user_id',
         'shift_id', 'order_type', 'table_number', 'status',

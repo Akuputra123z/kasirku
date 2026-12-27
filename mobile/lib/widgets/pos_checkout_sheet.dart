@@ -5,10 +5,12 @@ import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../screens/receipt_screen.dart';
+import '../services/api_client.dart';
 import '../services/local_notification_service.dart';
 import '../services/receipt_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../utils/form_feedback.dart';
 import 'payment_success_overlay.dart';
 
 /// Menampilkan bottom sheet pembayaran terpadu (Tunai / QRIS Dinamis / Transfer)
@@ -204,10 +206,9 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
       if (_createNewKasbonCustomer) {
         final name = _newCustomerNameCtrl.text.trim();
         if (name.length < 2) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Masukkan nama pelanggan minimal 2 karakter.'),
-            ),
+          showFormValidationAlert(
+            context,
+            'Masukkan nama pelanggan minimal 2 karakter.',
           );
           return;
         }
@@ -224,12 +225,10 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
           resolvedCustomerId = (customerMap?['id'] as num?)?.toInt();
         } catch (e) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(e.toString().replaceFirst('Exception: ', '')),
-              backgroundColor: AppColors.danger,
-            ),
-          );
+          final msg = (e is ApiException && e.isNetworkError)
+              ? 'Tambah pelanggan baru butuh internet. Pilih Pelanggan Lama atau bayar Tunai untuk transaksi offline.'
+              : e.toString().replaceFirst('Exception: ', '');
+          showFormValidationAlert(context, msg, 'Tidak Dapat Menyimpan');
           return;
         }
       } else {
@@ -238,16 +237,17 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
 
       if (resolvedCustomerId == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pilih atau buat pelanggan terlebih dahulu untuk Kasbon.'),
-          ),
+        showFormValidationAlert(
+          context,
+          'Pilih atau buat pelanggan terlebih dahulu untuk Kasbon.',
         );
         return;
       }
     } else if (paid < pos.total) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Jumlah uang pembayaran kurang.')),
+      showFormValidationAlert(
+        context,
+        'Jumlah uang pembayaran masih kurang dari total belanja.',
+        'Pembayaran Kurang',
       );
       return;
     }

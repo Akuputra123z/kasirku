@@ -7,6 +7,7 @@ import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import '../widgets/ai_scan_sheet.dart';
+import '../widgets/offline_queue_sheet.dart';
 import '../widgets/pos_checkout_sheet.dart';
 import '../widgets/pos_widgets.dart';
 import 'scanner_screen.dart';
@@ -314,6 +315,9 @@ class _PosScreenState extends State<PosScreen> {
                                 keyboardDismissBehavior:
                                     ScrollViewKeyboardDismissBehavior.onDrag,
                                 slivers: [
+                                  const SliverToBoxAdapter(
+                                    child: OfflineQueueBanner(),
+                                  ),
                                   SliverToBoxAdapter(
                                     child: PosSearchBar(
                                       controller: _searchCtrl,

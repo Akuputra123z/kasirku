@@ -602,7 +602,11 @@ class PosProductCard extends StatelessWidget {
                             ? CachedNetworkImage(
                                 imageUrl: product.imageUrl!,
                                 fit: BoxFit.cover,
-                                memCacheWidth: 400,
+                                memCacheWidth: 320,
+                                maxWidthDiskCache: 400,
+                                fadeInDuration:
+                                    const Duration(milliseconds: 120),
+                                fadeOutDuration: Duration.zero,
                                 placeholder: (_, __) => const Icon(
                                   Icons.inventory_2_outlined,
                                   size: 28,

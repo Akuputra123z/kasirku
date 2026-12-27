@@ -11,10 +11,12 @@ class PosProvider extends ChangeNotifier {
   bool loading = false;
   bool submitting = false;
   bool _syncing = false;
+  Future<void>? _bootstrapInFlight;
   String? error;
   int transactionRevision = 0;
   int? _lastSyncVersion;
   int _lastTransactionsVersion = 0;
+  final Map<int, int> _qtyByProductId = {};
 
   List<CategoryItem> categories = [];
   List<ProductItem> products = [];
@@ -125,26 +127,34 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  int quantityForProduct(int productId) {
-    var sum = 0;
+  @override
+  void notifyListeners() {
+    _qtyByProductId.clear();
     for (final item in cart) {
-      if (item.product.id == productId) sum += item.quantity;
+      _qtyByProductId[item.product.id] =
+          (_qtyByProductId[item.product.id] ?? 0) + item.quantity;
     }
-    return sum;
+    super.notifyListeners();
   }
+
+  int quantityForProduct(int productId) => _qtyByProductId[productId] ?? 0;
 
   void _applyBootstrapData(Map<String, dynamic> data) {
     categories = ((data['categories'] as List?) ?? [])
-        .map((e) => CategoryItem.fromJson(e as Map<String, dynamic>))
+        .whereType<Map<String, dynamic>>()
+        .map(CategoryItem.fromJson)
         .toList();
     products = ((data['products'] as List?) ?? [])
-        .map((e) => ProductItem.fromJson(e as Map<String, dynamic>))
+        .whereType<Map<String, dynamic>>()
+        .map(ProductItem.fromJson)
         .toList();
     paymentMethods = ((data['payment_methods'] as List?) ?? [])
-        .map((e) => PaymentMethodItem.fromJson(e as Map<String, dynamic>))
+        .whereType<Map<String, dynamic>>()
+        .map(PaymentMethodItem.fromJson)
         .toList();
     customers = ((data['customers'] as List?) ?? [])
-        .map((e) => CustomerItem.fromJson(e as Map<String, dynamic>))
+        .whereType<Map<String, dynamic>>()
+        .map(CustomerItem.fromJson)
         .toList();
     activeShift = data['active_shift'] is Map<String, dynamic>
         ? ShiftItem.fromJson(data['active_shift'] as Map<String, dynamic>)
@@ -154,7 +164,21 @@ class PosProvider extends ChangeNotifier {
         : null;
   }
 
-  Future<void> loadBootstrap({bool silent = false}) async {
+  Future<void> loadBootstrap({bool silent = false}) {
+    if (_bootstrapInFlight != null) {
+      return _bootstrapInFlight!;
+    }
+    final future = _runLoadBootstrap(silent: silent);
+    _bootstrapInFlight = future;
+    future.whenComplete(() {
+      if (identical(_bootstrapInFlight, future)) {
+        _bootstrapInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _runLoadBootstrap({required bool silent}) async {
     var hydratedFromCache = false;
     if (!silent && products.isEmpty) {
       final cached = await LocalCache.readJson(LocalCache.posBootstrapKey);
@@ -176,9 +200,10 @@ class PosProvider extends ChangeNotifier {
     try {
       final data = await api.get('/pos/bootstrap');
       _applyBootstrapData(data);
+      error = null;
       LocalCache.writeJson(LocalCache.posBootstrapKey, data);
     } catch (e) {
-      if (!silent && !hydratedFromCache) {
+      if (!silent && !hydratedFromCache && products.isEmpty) {
         error = e.toString();
       }
     } finally {

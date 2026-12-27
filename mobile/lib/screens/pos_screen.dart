@@ -34,6 +34,36 @@ class _PosScreenState extends State<PosScreen> {
   String _search = '';
   int? _selectedCategoryId;
 
+  // Memoized filter cache agar tidak scan ulang daftar produk setiap build.
+  List<ProductItem>? _lastProductsRef;
+  String? _lastSearch;
+  int? _lastCategoryId;
+  List<ProductItem> _cachedFiltered = const [];
+
+  List<ProductItem> _getFilteredProducts(List<ProductItem> products) {
+    if (identical(products, _lastProductsRef) &&
+        _search == _lastSearch &&
+        _selectedCategoryId == _lastCategoryId) {
+      return _cachedFiltered;
+    }
+    final query = _search.trim().toLowerCase();
+    final result = products.where((p) {
+      final matchesCat =
+          _selectedCategoryId == null || p.categoryId == _selectedCategoryId;
+      if (!matchesCat) return false;
+      if (query.isEmpty) return true;
+      return p.name.toLowerCase().contains(query) ||
+          (p.sku?.toLowerCase().contains(query) ?? false) ||
+          (p.barcode?.toLowerCase().contains(query) ?? false);
+    }).toList(growable: false);
+
+    _lastProductsRef = products;
+    _lastSearch = _search;
+    _lastCategoryId = _selectedCategoryId;
+    _cachedFiltered = result;
+    return result;
+  }
+
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -187,16 +217,7 @@ class _PosScreenState extends State<PosScreen> {
     final userInitial =
         (userName.trim().isNotEmpty ? userName.trim()[0] : 'K').toUpperCase();
 
-    final query = _search.trim().toLowerCase();
-    final filtered = products.where((p) {
-      final matchesCat =
-          _selectedCategoryId == null || p.categoryId == _selectedCategoryId;
-      final matchesQuery = query.isEmpty ||
-          p.name.toLowerCase().contains(query) ||
-          (p.sku?.toLowerCase().contains(query) ?? false) ||
-          (p.barcode?.toLowerCase().contains(query) ?? false);
-      return matchesCat && matchesQuery;
-    }).toList();
+    final filtered = _getFilteredProducts(products);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -289,6 +310,7 @@ class _PosScreenState extends State<PosScreen> {
                               onRefresh: () =>
                                   context.read<PosProvider>().loadBootstrap(),
                               child: CustomScrollView(
+                                cacheExtent: 600,
                                 keyboardDismissBehavior:
                                     ScrollViewKeyboardDismissBehavior.onDrag,
                                 slivers: [
@@ -316,16 +338,28 @@ class _PosScreenState extends State<PosScreen> {
                                           .toggleMemberPromo(),
                                     ),
                                   ),
-                                  if (isLoading)
-                                    const SliverFillRemaining(
-                                      hasScrollBody: false,
-                                      child: Center(
-                                        child: CircularProgressIndicator(
-                                          color: AppColors.orange,
+                                  if (isLoading && products.isEmpty)
+                                    SliverPadding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        horizontalPad,
+                                        8,
+                                        horizontalPad,
+                                        24,
+                                      ),
+                                      sliver: SliverGrid.builder(
+                                        gridDelegate:
+                                            SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: crossAxisCount,
+                                          mainAxisExtent: mainAxisExtent,
+                                          crossAxisSpacing: spacing,
+                                          mainAxisSpacing: spacing,
                                         ),
+                                        itemCount: crossAxisCount * 3,
+                                        itemBuilder: (_, __) =>
+                                            const _PosProductSkeletonCard(),
                                       ),
                                     )
-                                  else if (error != null)
+                                  else if (error != null && products.isEmpty)
                                     SliverFillRemaining(
                                       hasScrollBody: false,
                                       child: Center(
@@ -432,6 +466,64 @@ class _PosScreenState extends State<PosScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PosProductSkeletonCard extends StatelessWidget {
+  const _PosProductSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 4 / 3,
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.slate100,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            height: 13,
+            decoration: BoxDecoration(
+              color: AppColors.slate100,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          const SizedBox(height: 6),
+          FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: 0.6,
+            child: Container(
+              height: 13,
+              decoration: BoxDecoration(
+                color: AppColors.slate100,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+          const Spacer(),
+          Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.slate50,
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ],
       ),
     );
   }

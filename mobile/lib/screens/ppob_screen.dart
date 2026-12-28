@@ -1772,10 +1772,26 @@ class _PpobScreenState extends State<PpobScreen> {
     );
   }
 
+  bool get _isBpjsCategory =>
+      _selectedCategory.trim().toLowerCase().contains('bpjs');
+
+  bool get _isBpjsKetenagakerjaan =>
+      _isBpjsCategory &&
+      _selectedBrand.trim().toLowerCase().contains('ketenagakerjaan');
+
+  String _resolveBpjsBrand({required bool ketenagakerjaan}) {
+    final keyword = ketenagakerjaan ? 'ketenagakerjaan' : 'kesehatan';
+    for (final b in _brands) {
+      if (b.toLowerCase().contains(keyword)) return b;
+    }
+    return ketenagakerjaan ? 'BPJS KETENAGAKERJAAN' : 'BPJS KESEHATAN';
+  }
+
   void _selectCategoryFromGrid(String cat) {
+    final isBpjs = cat.trim().toLowerCase().contains('bpjs');
     setState(() {
       _selectedCategory = cat;
-      _selectedBrand = 'Semua';
+      _selectedBrand = isBpjs ? 'BPJS KESEHATAN' : 'Semua';
       _detectedOperator = null;
       _plnCustomerName = null;
       _plnPower = null;
@@ -1843,8 +1859,36 @@ class _PpobScreenState extends State<PpobScreen> {
         minLength: 6,
       );
     }
+    if (key.contains('bpjs')) {
+      if (_isBpjsKetenagakerjaan) {
+        return const _PpobTargetFieldConfig(
+          label: 'NIK / No. KPJ BPJS Ketenagakerjaan',
+          hint: 'Contoh: 3317xxxxxxxxxxxx (16 digit NIK)',
+          helperText:
+              'Masukkan 16 digit NIK atau nomor kepesertaan BPJS Ketenagakerjaan.',
+          emptyError:
+              'Masukkan NIK / No. KPJ BPJS Ketenagakerjaan terlebih dahulu.',
+          keyboardType: TextInputType.number,
+          digitsOnly: true,
+          detectOperator: false,
+          showPlnCheck: false,
+          minLength: 8,
+        );
+      }
+      return const _PpobTargetFieldConfig(
+        label: 'No. Kartu / VA BPJS Kesehatan',
+        hint: 'Contoh: 0001234567890 (13–16 digit)',
+        helperText:
+            'Masukkan nomor kartu peserta atau nomor Virtual Account BPJS Kesehatan.',
+        emptyError: 'Masukkan nomor kartu / VA BPJS Kesehatan terlebih dahulu.',
+        keyboardType: TextInputType.number,
+        digitsOnly: true,
+        detectOperator: false,
+        showPlnCheck: false,
+        minLength: 8,
+      );
+    }
     if (key.contains('pdam') ||
-        key.contains('bpjs') ||
         key.contains('internet') ||
         key.contains('tv') ||
         key.contains('pasca') ||
@@ -2256,9 +2300,10 @@ class _PpobScreenState extends State<PpobScreen> {
               return InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: () {
+                  final isBpjs = cat.trim().toLowerCase().contains('bpjs');
                   setState(() {
                     _selectedCategory = cat;
-                    _selectedBrand = 'Semua';
+                    _selectedBrand = isBpjs ? 'BPJS KESEHATAN' : 'Semua';
                     _detectedOperator = null;
                     _plnCustomerName = null;
                     _plnPower = null;
@@ -2289,6 +2334,51 @@ class _PpobScreenState extends State<PpobScreen> {
           ),
         ),
         const SizedBox(height: 14),
+
+        if (_isBpjsCategory) ...[
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _BpjsTypeBtn(
+                    icon: Icons.health_and_safety_outlined,
+                    label: 'BPJS Kesehatan',
+                    selected: !_isBpjsKetenagakerjaan,
+                    onTap: () {
+                      final targetBrand =
+                          _resolveBpjsBrand(ketenagakerjaan: false);
+                      if (_selectedBrand == targetBrand) return;
+                      setState(() => _selectedBrand = targetBrand);
+                      _loadProductsOnly();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _BpjsTypeBtn(
+                    icon: Icons.work_outline_rounded,
+                    label: 'BPJS Ketenagakerjaan',
+                    selected: _isBpjsKetenagakerjaan,
+                    onTap: () {
+                      final targetBrand =
+                          _resolveBpjsBrand(ketenagakerjaan: true);
+                      if (_selectedBrand == targetBrand) return;
+                      setState(() => _selectedBrand = targetBrand);
+                      _loadProductsOnly();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
 
         Container(
           padding: const EdgeInsets.all(14),
@@ -2408,7 +2498,7 @@ class _PpobScreenState extends State<PpobScreen> {
           ),
         ),
 
-        if (_brands.isNotEmpty) ...[
+        if (_brands.isNotEmpty && !_isBpjsCategory) ...[
           const SizedBox(height: 12),
           SizedBox(
             height: 32,
@@ -3025,6 +3115,58 @@ class _SheetWrap extends StatelessWidget {
                     MediaQuery.of(context).viewInsets.bottom + 24,
                   ),
                   child: child,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BpjsTypeBtn extends StatelessWidget {
+  const _BpjsTypeBtn({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.navy : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? AppColors.amber : AppColors.slate500,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : AppColors.slate600,
+                  ),
                 ),
               ),
             ],

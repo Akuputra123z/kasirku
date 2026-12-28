@@ -193,7 +193,11 @@ class _PromoScreenState extends State<PromoScreen> {
 
     String type = editing?.type ?? 'percentage';
     bool isActive = editing?.isActive ?? true;
+    DateTime? validUntil = editing?.validUntil != null
+        ? DateTime.tryParse(editing!.validUntil!)
+        : null;
     bool saving = false;
+    String? formError;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -205,13 +209,20 @@ class _PromoScreenState extends State<PromoScreen> {
           Future<void> submit() async {
             if (saving) return;
             if (!(formKey.currentState?.validate() ?? false)) {
+              setSheetState(() {
+                formError =
+                    'Periksa kembali kode promo, nama, dan nilai diskon yang bertanda merah.';
+              });
               showFormValidationAlert(
                 context,
                 'Periksa kembali kode promo, nama, dan nilai diskon yang bertanda merah.',
               );
               return;
             }
-            setSheetState(() => saving = true);
+            setSheetState(() {
+              saving = true;
+              formError = null;
+            });
             try {
               final api = context.read<AuthProvider>().api;
               final payload = <String, dynamic>{
@@ -221,12 +232,16 @@ class _PromoScreenState extends State<PromoScreen> {
                 'value': double.tryParse(valueCtrl.text.trim()) ?? 0,
                 'min_order_amount':
                     double.tryParse(minOrderCtrl.text.trim()) ?? 0,
-                'max_discount': maxDiscCtrl.text.trim().isNotEmpty
+                'max_discount': type == 'percentage' &&
+                        maxDiscCtrl.text.trim().isNotEmpty
                     ? double.tryParse(maxDiscCtrl.text.trim())
                     : null,
                 'max_uses': maxUsesCtrl.text.trim().isNotEmpty
                     ? int.tryParse(maxUsesCtrl.text.trim())
                     : 0,
+                if (validUntil != null)
+                  'valid_until':
+                      '${validUntil!.year.toString().padLeft(4, '0')}-${validUntil!.month.toString().padLeft(2, '0')}-${validUntil!.day.toString().padLeft(2, '0')} 23:59:59',
                 'is_active': isActive,
               };
               if (editing == null) {
@@ -242,8 +257,16 @@ class _PromoScreenState extends State<PromoScreen> {
                     : 'Promo berhasil diperbarui.',
               );
             } catch (e) {
-              if (ctx.mounted) setSheetState(() => saving = false);
-              _toast(e.toString(), isError: true);
+              final msg = e.toString().replaceFirst('Exception: ', '');
+              if (ctx.mounted) {
+                setSheetState(() {
+                  saving = false;
+                  formError = msg;
+                });
+              }
+              if (mounted) {
+                showFormValidationAlert(context, msg, 'Gagal Menyimpan');
+              }
             }
           }
 
@@ -532,6 +555,83 @@ class _PromoScreenState extends State<PromoScreen> {
                                   ),
                                 ),
                               ],
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Flexible(
+                                    child: Text(
+                                      'Berlaku Sampai (Opsional)',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                                  ),
+                                  if (validUntil != null)
+                                    GestureDetector(
+                                      onTap: () => setSheetState(
+                                        () => validUntil = null,
+                                      ),
+                                      child: Text(
+                                        '${validUntil!.day}/${validUntil!.month}/${validUntil!.year} ✕',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.danger,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final days in [7, 30, 90])
+                                    ActionChip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text('+$days hari'),
+                                      backgroundColor: AppColors.paper,
+                                      onPressed: () => setSheetState(
+                                        () => validUntil = DateTime.now()
+                                            .add(Duration(days: days)),
+                                      ),
+                                    ),
+                                  ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    avatar: const Icon(
+                                      Icons.calendar_today_rounded,
+                                      size: 13,
+                                    ),
+                                    label: const Text('Pilih'),
+                                    backgroundColor: AppColors.paper,
+                                    onPressed: () async {
+                                      final picked = await showDatePicker(
+                                        context: ctx,
+                                        initialDate: validUntil ??
+                                            DateTime.now().add(
+                                              const Duration(days: 30),
+                                            ),
+                                        firstDate: DateTime.now(),
+                                        lastDate: DateTime.now().add(
+                                          const Duration(days: 730),
+                                        ),
+                                      );
+                                      if (picked != null && ctx.mounted) {
+                                        setSheetState(
+                                          () => validUntil = picked,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
                               const SizedBox(height: 10),
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
@@ -548,7 +648,9 @@ class _PromoScreenState extends State<PromoScreen> {
                                 onChanged: (v) =>
                                     setSheetState(() => isActive = v),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 12),
+                              if (formError != null)
+                                FormErrorBanner(message: formError!),
                               SizedBox(
                                 height: 48,
                                 child: FilledButton(

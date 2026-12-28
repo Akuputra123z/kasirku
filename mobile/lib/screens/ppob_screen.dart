@@ -1994,7 +1994,7 @@ class _PpobScreenState extends State<PpobScreen> {
       return const _PpobCategoryVisual(
         label: 'Games',
         icon: Icons.sports_esports_rounded,
-        assetPath: null,
+        assetPath: 'assets/images/ppob/game.png',
         accent: Color(0xFF6366F1),
       );
     }

@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\TenantUser;
 use App\Models\User;
+use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class StaffController extends Controller
 {
@@ -46,7 +49,7 @@ class StaffController extends Controller
 
         $roles = Role::where('guard_name', 'web')
             ->where('tenant_id', $tenant->id)
-            ->where('name', '!=', 'super-admin')
+            ->whereNotIn('name', ['super-admin', 'owner'])
             ->pluck('name')
             ->values()
             ->all();
@@ -80,7 +83,15 @@ class StaffController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:160'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'min:8'],
-            'role' => ['required', 'string', 'max:50', 'not_in:super-admin'],
+            'role' => ['required', 'string', 'max:50', 'not_in:super-admin,owner'],
+        ], [
+            'name.required' => 'Nama karyawan wajib diisi.',
+            'name.min' => 'Nama karyawan minimal 2 karakter.',
+            'email.required' => 'Email login karyawan wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+            'email.unique' => 'Email sudah terdaftar di sistem. Gunakan email lain untuk karyawan ini.',
+            'password.required' => 'Kata sandi wajib diisi.',
+            'password.min' => 'Kata sandi minimal 8 karakter.',
         ]);
 
         if (method_exists($tenant, 'maxStaff') && method_exists($tenant, 'staffUsers')) {
@@ -91,21 +102,26 @@ class StaffController extends Controller
             }
         }
 
-        $user = User::create([
-            'name' => trim($validated['name']),
-            'email' => strtolower(trim($validated['email'])),
-            'password' => Hash::make($validated['password']),
-            'email_verified_at' => now(),
-        ]);
+        $membership = DB::transaction(function () use ($validated, $tenant) {
+            $user = User::create([
+                'name' => trim($validated['name']),
+                'email' => strtolower(trim($validated['email'])),
+                'password' => Hash::make($validated['password']),
+                'email_verified_at' => now(),
+            ]);
 
-        $membership = TenantUser::create([
-            'user_id' => $user->id,
-            'tenant_id' => $tenant->id,
-            'role' => $validated['role'],
-            'is_active' => true,
-        ]);
+            $membership = TenantUser::create([
+                'user_id' => $user->id,
+                'tenant_id' => $tenant->id,
+                'role' => $validated['role'],
+                'is_active' => true,
+            ]);
 
-        $this->assignTenantRole($user, $validated['role'], $tenant->id);
+            $this->assignTenantRole($user, $validated['role'], $tenant->id);
+
+            return $membership;
+        });
+
         $membership->load('user:id,name,email');
 
         return response()->json([
@@ -241,13 +257,24 @@ class StaffController extends Controller
 
     private function assignTenantRole(User $user, string $roleName, int $tenantId): void
     {
+        config()->set('permission.cache.key', 'spatie.permission.cache.'.$tenantId);
+
         $role = Role::where('guard_name', 'web')
             ->where('tenant_id', $tenantId)
             ->where('name', $roleName)
             ->first();
 
+        if (! $role) {
+            (new RoleAndPermissionSeeder)->run($tenantId);
+            $role = Role::where('guard_name', 'web')
+                ->where('tenant_id', $tenantId)
+                ->where('name', $roleName)
+                ->first();
+        }
+
         if ($role) {
             $user->syncRoles([$role]);
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
         }
     }
 

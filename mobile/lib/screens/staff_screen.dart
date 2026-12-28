@@ -192,6 +192,7 @@ class _StaffScreenState extends State<StaffScreen> {
     bool isActive = editing?.isActive ?? true;
     bool obscurePass = true;
     bool saving = false;
+    String? formError;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -203,13 +204,20 @@ class _StaffScreenState extends State<StaffScreen> {
           Future<void> submit() async {
             if (saving) return;
             if (!(formKey.currentState?.validate() ?? false)) {
+              setSheetState(() {
+                formError =
+                    'Periksa kembali nama, email, dan kata sandi karyawan yang bertanda merah.';
+              });
               showFormValidationAlert(
                 context,
                 'Periksa kembali nama, email, dan kata sandi karyawan yang wajib diisi.',
               );
               return;
             }
-            setSheetState(() => saving = true);
+            setSheetState(() {
+              saving = true;
+              formError = null;
+            });
             try {
               final api = context.read<AuthProvider>().api;
               if (editing == null) {
@@ -217,7 +225,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   '/staff',
                   data: {
                     'name': nameCtrl.text.trim(),
-                    'email': emailCtrl.text.trim(),
+                    'email': emailCtrl.text.trim().toLowerCase(),
                     'password': passCtrl.text,
                     'role': selectedRole,
                   },
@@ -227,7 +235,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   '/staff/${editing.id}',
                   data: {
                     'name': nameCtrl.text.trim(),
-                    'email': emailCtrl.text.trim(),
+                    'email': emailCtrl.text.trim().toLowerCase(),
                     if (passCtrl.text.isNotEmpty) 'password': passCtrl.text,
                     'role': selectedRole,
                     if (!editing.isCurrentUser) 'is_active': isActive,
@@ -242,8 +250,16 @@ class _StaffScreenState extends State<StaffScreen> {
                     : 'Data karyawan diperbarui.',
               );
             } catch (e) {
-              if (ctx.mounted) setSheetState(() => saving = false);
-              _toast(e.toString(), isError: true);
+              final msg = e.toString().replaceFirst('Exception: ', '');
+              if (ctx.mounted) {
+                setSheetState(() {
+                  saving = false;
+                  formError = msg;
+                });
+              }
+              if (mounted) {
+                showFormValidationAlert(context, msg, 'Gagal Menyimpan');
+              }
             }
           }
 
@@ -464,7 +480,9 @@ class _StaffScreenState extends State<StaffScreen> {
                                       setSheetState(() => isActive = v),
                                 ),
                               ],
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 16),
+                              if (formError != null)
+                                FormErrorBanner(message: formError!),
                               SizedBox(
                                 height: 48,
                                 child: FilledButton(

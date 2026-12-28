@@ -1921,14 +1921,20 @@ class _PpobScreenState extends State<PpobScreen> {
         accent: AppColors.green,
       );
     }
-    if (key.contains('voucher') || key.contains('game')) {
-      return _PpobCategoryVisual(
-        label: key.contains('game') ? 'Games' : 'Voucher',
-        icon: key.contains('game')
-            ? Icons.sports_esports_outlined
-            : Icons.confirmation_number_outlined,
+    if (key.contains('voucher')) {
+      return const _PpobCategoryVisual(
+        label: 'Voucher',
+        icon: Icons.confirmation_number_outlined,
         assetPath: 'assets/images/ppob/voucher.png',
         accent: AppColors.amber,
+      );
+    }
+    if (key.contains('game')) {
+      return const _PpobCategoryVisual(
+        label: 'Games',
+        icon: Icons.sports_esports_rounded,
+        assetPath: null,
+        accent: Color(0xFF6366F1),
       );
     }
     if (key.contains('pasca')) {
@@ -1992,9 +1998,9 @@ class _PpobScreenState extends State<PpobScreen> {
     if (key.contains('sms') || key.contains('telp') || key.contains('masa aktif')) {
       return _PpobCategoryVisual(
         label: rawCategory,
-        icon: Icons.phone_in_talk_outlined,
-        assetPath: 'assets/images/ppob/pulsa.png',
-        accent: AppColors.green,
+        icon: Icons.phone_in_talk_rounded,
+        assetPath: null,
+        accent: const Color(0xFF0EA5E9),
       );
     }
     if (key.contains('toll') || key.contains('tol')) {
@@ -2188,16 +2194,22 @@ class _PpobScreenState extends State<PpobScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            Image.asset(
-              activeVisual.assetPath,
-              width: 24,
-              height: 24,
-              fit: BoxFit.contain,
-              cacheWidth: 72,
-              cacheHeight: 72,
-              errorBuilder: (_, __, ___) =>
-                  Icon(activeVisual.icon, size: 18, color: activeVisual.accent),
-            ),
+            if (activeVisual.assetPath != null)
+              Image.asset(
+                activeVisual.assetPath!,
+                width: 24,
+                height: 24,
+                fit: BoxFit.contain,
+                cacheWidth: 72,
+                cacheHeight: 72,
+                errorBuilder: (_, __, ___) => Icon(
+                  activeVisual.icon,
+                  size: 18,
+                  color: activeVisual.accent,
+                ),
+              )
+            else
+              Icon(activeVisual.icon, size: 20, color: activeVisual.accent),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -3040,7 +3052,7 @@ class _PpobCategoryVisual {
 
   final String label;
   final IconData icon;
-  final String assetPath;
+  final String? assetPath;
   final Color accent;
 }
 
@@ -3055,9 +3067,24 @@ class _PpobCategoryTile extends StatelessWidget {
 
   final String label;
   final IconData icon;
-  final String assetPath;
+  final String? assetPath;
   final Color accent;
   final VoidCallback onTap;
+
+  Widget _buildFallbackBadge() {
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.28),
+        ),
+      ),
+      child: Icon(icon, size: 26, color: accent),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -3075,21 +3102,21 @@ class _PpobCategoryTile extends StatelessWidget {
               SizedBox(
                 width: 52,
                 height: 52,
-                child: Image.asset(
-                  assetPath,
-                  fit: BoxFit.contain,
-                  cacheWidth: 156,
-                  cacheHeight: 156,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                  semanticLabel: label,
-                  errorBuilder: (_, __, ___) => Container(
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(icon, size: 26, color: AppColors.navy),
-                  ),
+                child: Center(
+                  child: assetPath != null
+                      ? Image.asset(
+                          assetPath!,
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.contain,
+                          cacheWidth: 156,
+                          cacheHeight: 156,
+                          gaplessPlayback: true,
+                          filterQuality: FilterQuality.medium,
+                          semanticLabel: label,
+                          errorBuilder: (_, __, ___) => _buildFallbackBadge(),
+                        )
+                      : _buildFallbackBadge(),
                 ),
               ),
               const SizedBox(height: 6),

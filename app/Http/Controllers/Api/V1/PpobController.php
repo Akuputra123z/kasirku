@@ -97,6 +97,7 @@ class PpobController extends Controller
 
         Cache::forget('ppob:catalog:v2');
         Cache::forget('ppob:catalog:v3');
+        Cache::forget('ppob:catalog:v4');
         Cache::forget('ppob:buyer:categories:v2');
 
         return response()->json([
@@ -117,7 +118,7 @@ class PpobController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         // Cache active PPOB catalog as plain arrays for 5 minutes (safe with file cache allowed_classes=false).
-        $rawCatalog = Cache::remember('ppob:catalog:v3', 300, function (): array {
+        $rawCatalog = Cache::remember('ppob:catalog:v4', 300, function (): array {
             return PpobProduct::active()
                 ->orderBy('seller_price')
                 ->get([
@@ -153,7 +154,32 @@ class PpobController extends Controller
                 && ! str_contains($name, 'cek nama token pln');
         });
 
-        $categories = $retailCatalog->pluck('category')->filter()->unique()->sort()->values();
+        $priorityOrder = [
+            'Pulsa' => 1,
+            'Paket Data' => 2,
+            'Listrik PLN' => 3,
+            'Uang Elektronik' => 4,
+            'Air PDAM' => 5,
+            'BPJS' => 6,
+            'Internet & TV' => 7,
+            'Voucher' => 8,
+            'Games' => 9,
+            'Pascabayar' => 10,
+            'Pajak PBB' => 11,
+            'Kartu Kredit' => 12,
+            'Bayar SPT' => 13,
+            'Angsuran Kredit' => 14,
+            'Belanja & Toko' => 15,
+            'Pendidikan' => 16,
+            'Paket SMS & Telpon' => 17,
+        ];
+
+        $categories = $retailCatalog
+            ->pluck('category')
+            ->filter()
+            ->unique()
+            ->sortBy(fn (string $c) => sprintf('%03d_%s', $priorityOrder[$c] ?? 999, $c))
+            ->values();
 
         $filteredByCat = ($category !== '' && strtolower($category) !== 'semua')
             ? $retailCatalog->filter(fn (array $p) => strtolower((string) ($p['category'] ?? '')) === strtolower($category))
@@ -210,19 +236,42 @@ class PpobController extends Controller
     }
 
     /**
-     * Memecah kategori generik `Pascabayar` dari Digiflazz menjadi kategori layanan
-     * yang spesifik (Air PDAM, BPJS, Internet & TV, Pajak PBB, Angsuran Kredit, dll.)
-     * agar masing-masing tampil dengan ikon khusus di grid PPOB.
+     * Menormalkan kategori Digiflazz (prabayar & pascabayar) agar rapi,
+     * tidak duplikat (mis. TV + TV Pascabayar -> Internet & TV), dan
+     * langsung cocok dengan ikon khusus di grid PPOB.
      */
     private function resolveDisplayCategory(array $product): string
     {
         $category = trim((string) ($product['category'] ?? ''));
+        $catLower = strtolower($category);
         $brand = strtolower(trim((string) ($product['brand'] ?? '')));
         $name = strtolower(trim((string) ($product['product_name'] ?? '')));
         $isPostpaid = strtolower((string) ($product['type'] ?? '')) === 'bill'
-            || strtolower($category) === 'pascabayar';
+            || $catLower === 'pascabayar';
 
         if (! $isPostpaid) {
+            if ($catLower === 'pulsa') {
+                return 'Pulsa';
+            }
+            if ($catLower === 'data' || str_contains($catLower, 'paket data')) {
+                return 'Paket Data';
+            }
+            if ($catLower === 'pln' || str_contains($catLower, 'listrik')) {
+                return 'Listrik PLN';
+            }
+            if ($catLower === 'e-money' || $catLower === 'emoney' || str_contains($catLower, 'uang elektronik')) {
+                return 'Uang Elektronik';
+            }
+            if ($catLower === 'tv' || str_contains($catLower, 'internet') || str_contains($catLower, 'streaming')) {
+                return 'Internet & TV';
+            }
+            if (str_contains($catLower, 'voucher')) {
+                return 'Voucher';
+            }
+            if (str_contains($catLower, 'game')) {
+                return 'Games';
+            }
+
             return $category !== '' ? $category : 'Lainnya';
         }
 

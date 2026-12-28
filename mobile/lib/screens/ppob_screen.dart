@@ -2286,53 +2286,6 @@ class _PpobScreenState extends State<PpobScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 36,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _categories.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) {
-              final cat = _categories[i];
-              final selected =
-                  cat.toLowerCase() == _selectedCategory.toLowerCase();
-              return InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  final isBpjs = cat.trim().toLowerCase().contains('bpjs');
-                  setState(() {
-                    _selectedCategory = cat;
-                    _selectedBrand = isBpjs ? 'BPJS KESEHATAN' : 'Semua';
-                    _detectedOperator = null;
-                    _plnCustomerName = null;
-                    _plnPower = null;
-                  });
-                  _loadProductsOnly();
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: selected ? AppColors.navy : Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: selected ? AppColors.navy : AppColors.border,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    _visualForCategory(cat).label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: selected ? Colors.white : AppColors.slate600,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
         const SizedBox(height: 14),
 
         if (_isBpjsCategory) ...[

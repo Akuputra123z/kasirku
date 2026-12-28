@@ -392,3 +392,52 @@ class DynamicQrisData {
         amount: (json['amount'] as num?)?.toInt() ?? 0,
       );
 }
+
+class VoucherItem {
+  final int id;
+  final String code;
+  final String name;
+  final String type; // 'percentage' | 'fixed'
+  final double value;
+  final double minOrderAmount;
+  final double? maxDiscount;
+  final int? maxUses;
+  final int usedCount;
+
+  const VoucherItem({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.type,
+    required this.value,
+    this.minOrderAmount = 0,
+    this.maxDiscount,
+    this.maxUses,
+    this.usedCount = 0,
+  });
+
+  bool get isPercentage => type == 'percentage';
+
+  bool isEligible(double eligibleAmount) => eligibleAmount >= minOrderAmount;
+
+  double calculateDiscount(double eligibleAmount) {
+    if (!isEligible(eligibleAmount) || eligibleAmount <= 0) return 0;
+    double raw = isPercentage ? (eligibleAmount * value / 100.0) : value;
+    if (maxDiscount != null && maxDiscount! > 0 && raw > maxDiscount!) {
+      raw = maxDiscount!;
+    }
+    return raw.clamp(0, eligibleAmount).roundToDouble();
+  }
+
+  factory VoucherItem.fromJson(Map<String, dynamic> json) => VoucherItem(
+        id: (json['id'] as num).toInt(),
+        code: (json['code'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        type: (json['type'] ?? 'fixed').toString(),
+        value: (json['value'] as num?)?.toDouble() ?? 0,
+        minOrderAmount: (json['min_order_amount'] as num?)?.toDouble() ?? 0,
+        maxDiscount: (json['max_discount'] as num?)?.toDouble(),
+        maxUses: (json['max_uses'] as num?)?.toInt(),
+        usedCount: (json['used_count'] as num?)?.toInt() ?? 0,
+      );
+}

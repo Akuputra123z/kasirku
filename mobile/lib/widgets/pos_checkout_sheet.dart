@@ -448,6 +448,36 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                         ],
                       ),
                     ],
+                    if (pos.voucherDiscount > 0 &&
+                        pos.selectedVoucher != null) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Voucher (${pos.selectedVoucher!.code})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.green,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '-${formatRupiah(pos.voucherDiscount)}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.green,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
                       child: Divider(height: 1, color: AppColors.border),
@@ -477,6 +507,76 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (pos.vouchers.isNotEmpty) ...[
+                DropdownButtonFormField<int?>(
+                  key: ValueKey('voucher_${pos.selectedVoucher?.id ?? 0}'),
+                  isExpanded: true,
+                  initialValue: pos.selectedVoucher?.id,
+                  decoration: const InputDecoration(
+                    labelText: 'Pakai Promo / Voucher (Opsional)',
+                    prefixIcon: Icon(
+                      Icons.local_offer_outlined,
+                      size: 18,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text(
+                        'Tanpa Voucher',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ...pos.vouchers.map((v) {
+                      final discLabel = v.isPercentage
+                          ? '${v.value.toStringAsFixed(0)}%'
+                          : formatRupiah(v.value);
+                      final minLabel = v.minOrderAmount > 0
+                          ? ' · Min ${formatRupiah(v.minOrderAmount)}'
+                          : '';
+                      return DropdownMenuItem<int?>(
+                        value: v.id,
+                        child: Text(
+                          '${v.code} — ${v.name} ($discLabel$minLabel)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }),
+                  ],
+                  onChanged: (voucherId) {
+                    if (voucherId == null) {
+                      pos.selectVoucher(null);
+                    } else {
+                      final picked = pos.vouchers.firstWhere(
+                        (v) => v.id == voucherId,
+                      );
+                      final err = pos.selectVoucher(picked);
+                      if (err != null) {
+                        showFormValidationAlert(
+                          context,
+                          err,
+                          'Voucher Belum Memenuhi Syarat',
+                        );
+                        return;
+                      }
+                    }
+                    setState(() {
+                      if (!_isKasbon) {
+                        _paidCtrl.text = pos.total.round().toString();
+                      }
+                      _qrisData = null;
+                      _qrisError = null;
+                    });
+                    if (!_isKasbon && _selectedMethod?.isQris == true) {
+                      _loadQris();
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
               DropdownButtonFormField<PaymentMethodItem>(
                 isExpanded: true,
                 initialValue: _selectedMethod,

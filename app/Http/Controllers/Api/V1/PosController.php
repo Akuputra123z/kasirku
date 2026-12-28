@@ -99,11 +99,41 @@ class PosController extends Controller
                 'loyalty_points' => (int) ($c->loyalty_points ?? 0),
             ]);
 
+        $vouchers = Voucher::where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>=', now()))
+            ->orderBy('name')
+            ->get([
+                'id',
+                'code',
+                'name',
+                'type',
+                'value',
+                'min_order_amount',
+                'max_discount',
+                'max_uses',
+                'used_count',
+            ])
+            ->filter(fn (Voucher $v) => ! $v->max_uses || $v->used_count < $v->max_uses)
+            ->map(fn (Voucher $v) => [
+                'id' => $v->id,
+                'code' => $v->code,
+                'name' => $v->name,
+                'type' => $v->type,
+                'value' => (float) $v->value,
+                'min_order_amount' => (float) ($v->min_order_amount ?? 0),
+                'max_discount' => $v->max_discount !== null ? (float) $v->max_discount : null,
+                'max_uses' => ($v->max_uses !== null && (int) $v->max_uses > 0) ? (int) $v->max_uses : null,
+                'used_count' => (int) ($v->used_count ?? 0),
+            ])
+            ->values();
+
         return response()->json([
             'categories' => $categories,
             'products' => $products,
             'payment_methods' => $paymentMethods,
             'customers' => $customers,
+            'vouchers' => $vouchers,
             'active_shift' => $activeShift ? [
                 'id' => $activeShift->id,
                 'start_time' => $activeShift->start_time?->toIso8601String(),

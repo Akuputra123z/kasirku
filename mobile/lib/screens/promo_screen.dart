@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import '../utils/form_feedback.dart';
@@ -251,6 +252,9 @@ class _PromoScreenState extends State<PromoScreen> {
               }
               if (ctx.mounted) Navigator.pop(ctx);
               await _load(silent: true);
+              if (mounted) {
+                context.read<PosProvider>().loadBootstrap(silent: true);
+              }
               _toast(
                 editing == null
                     ? 'Promo berhasil ditambahkan.'
@@ -301,6 +305,9 @@ class _PromoScreenState extends State<PromoScreen> {
                   .delete('/promos/${editing.id}');
               if (ctx.mounted) Navigator.pop(ctx);
               await _load(silent: true);
+              if (mounted) {
+                context.read<PosProvider>().loadBootstrap(silent: true);
+              }
               _toast('Promo berhasil dihapus.');
             } catch (e) {
               if (ctx.mounted) setSheetState(() => saving = false);

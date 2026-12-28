@@ -29,12 +29,14 @@ class PosProvider extends ChangeNotifier {
   List<ProductItem> products = [];
   List<PaymentMethodItem> paymentMethods = [];
   List<CustomerItem> customers = [];
+  List<VoucherItem> vouchers = [];
   ShiftItem? activeShift;
   StoreInfo? store;
 
   final List<CartItem> cart = [];
   final List<HeldOrder> heldOrders = [];
   CustomerItem? selectedCustomer;
+  VoucherItem? selectedVoucher;
   bool memberPromoActive = false;
   double manualDiscount = 0;
 
@@ -92,9 +94,33 @@ class PosProvider extends ChangeNotifier {
       (shippingFeeEnabled && shippingFeeAmount > 0 ? 1 : 0) +
       (packagingFeeEnabled && packagingFeeAmount > 0 ? 1 : 0);
 
+  double get voucherEligibleAmount =>
+      (subtotal + extraFeesTotal - discount).clamp(0, double.infinity);
+
+  double get voucherDiscount {
+    final v = selectedVoucher;
+    if (v == null) return 0;
+    return v.calculateDiscount(voucherEligibleAmount);
+  }
+
   double get total =>
-      ((subtotal - discount).clamp(0, double.infinity)) + extraFeesTotal;
+      (subtotal + extraFeesTotal - discount - voucherDiscount)
+          .clamp(0, double.infinity);
   int get totalItems => cart.fold(0, (sum, item) => sum + item.quantity);
+
+  String? selectVoucher(VoucherItem? voucher) {
+    if (voucher == null) {
+      selectedVoucher = null;
+      notifyListeners();
+      return null;
+    }
+    if (!voucher.isEligible(voucherEligibleAmount)) {
+      return 'Min. belanja untuk kode ${voucher.code} adalah Rp ${voucher.minOrderAmount.round()}.';
+    }
+    selectedVoucher = voucher;
+    notifyListeners();
+    return null;
+  }
 
   void setTransactionDiscountEnabled(bool enabled) {
     transactionDiscountEnabled = enabled;
@@ -163,6 +189,14 @@ class PosProvider extends ChangeNotifier {
         .whereType<Map<String, dynamic>>()
         .map(CustomerItem.fromJson)
         .toList();
+    vouchers = ((data['vouchers'] as List?) ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(VoucherItem.fromJson)
+        .toList();
+    if (selectedVoucher != null &&
+        !vouchers.any((v) => v.id == selectedVoucher!.id)) {
+      selectedVoucher = null;
+    }
     activeShift = data['active_shift'] is Map<String, dynamic>
         ? ShiftItem.fromJson(data['active_shift'] as Map<String, dynamic>)
         : null;
@@ -383,6 +417,7 @@ class PosProvider extends ChangeNotifier {
   void clearCart() {
     cart.clear();
     selectedCustomer = null;
+    selectedVoucher = null;
     memberPromoActive = false;
     manualDiscount = 0;
     transactionDiscountEnabled = false;
@@ -578,6 +613,9 @@ class PosProvider extends ChangeNotifier {
       'payment_method_id': paymentMethodId,
       'order_type': 'direct',
       if (customerId != null) 'customer_id': customerId,
+      if (selectedVoucher != null &&
+          selectedVoucher!.isEligible(voucherEligibleAmount))
+        'voucher_id': selectedVoucher!.id,
       if (isKasbon) 'is_kasbon': true,
       if (isKasbon && dueDate != null && dueDate.trim().isNotEmpty)
         'due_date': dueDate.trim(),

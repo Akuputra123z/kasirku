@@ -162,7 +162,13 @@ class _PpobScreenState extends State<PpobScreen> {
   bool _showCategoryGrid = true;
   bool _showAllCategories = false;
 
-  List<String> _categories = const ['Pulsa', 'Data', 'PLN', 'E-Money', 'Voucher'];
+  List<String> _categories = const [
+    'Pulsa',
+    'Paket Data',
+    'Listrik PLN',
+    'Uang Elektronik',
+    'Voucher',
+  ];
   List<String> _brands = const [];
   List<_PpobProduct> _products = const [];
   List<_PpobTx> _transactions = const [];
@@ -257,18 +263,29 @@ class _PpobScreenState extends State<PpobScreen> {
       final ledgerRes = results[3];
 
       final cats = ((prodRes['categories'] as List?) ?? [])
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty && e.toLowerCase() != 'semua')
           .toList();
-      final mergedCats = <String>{
-        'Pulsa',
-        'Data',
-        'PLN',
-        'E-Money',
-        'Voucher',
-        ...cats,
-        'Semua',
-      }.toList();
+
+      // Deduplikasi berdasarkan label tampilan agar tidak pernah muncul 2 ikon sama
+      // (mis. 'Data' & 'Paket Data', atau 'PLN' & 'Listrik PLN').
+      final seenLabels = <String>{};
+      final mergedCats = <String>[];
+      final sourceCats = cats.isNotEmpty
+          ? cats
+          : const [
+              'Pulsa',
+              'Paket Data',
+              'Listrik PLN',
+              'Uang Elektronik',
+              'Voucher',
+            ];
+      for (final c in sourceCats) {
+        final labelKey = _visualForCategory(c).label.toLowerCase();
+        if (seenLabels.add(labelKey)) {
+          mergedCats.add(c);
+        }
+      }
 
       if (!mounted) return;
       setState(() {

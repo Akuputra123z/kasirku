@@ -105,6 +105,13 @@ class MarketplaceController extends Controller
             'featuredProducts' => $cached['featuredProducts'],
             'flashSale' => $cached['flashSale'],
             'filters' => ['search' => $request->get('search')],
+            'pricing' => [
+                'monthly' => (int) config('subscription.pricing.monthly', 50000),
+                'yearly' => (int) config('subscription.pricing.yearly', 500000),
+                'trial_days' => (int) config('subscription.trial_days', 14),
+                'limit_products' => (int) config('subscription.limits.products', 1300),
+                'limit_staff' => (int) config('subscription.limits.staff', 2),
+            ],
         ]);
     }
 

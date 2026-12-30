@@ -1126,55 +1126,339 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                         </section>
                     </main>
 
-                    {/* Clean Modular Footer */}
-                    <footer className="mt-8 rounded-[32px] bg-[#131A38] px-6 py-8 text-white sm:px-10">
-                        <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-                            <div className="flex items-center gap-3">
-                                <img
-                                    src="/mejakas-terang.png"
-                                    alt="MejaKas"
-                                    loading="lazy"
-                                    width={32}
-                                    height={32}
-                                    className="h-8 w-8 rounded-lg bg-white/10 p-0.5 object-contain"
-                                />
-                                <div>
-                                    <div className="text-base font-extrabold">
-                                        mejakas
-                                    </div>
-                                    <div className="text-xs text-white/65">
-                                        © {new Date().getFullYear()} MejaKas ·
-                                        Aplikasi Kasir & PPOB UMKM Indonesia.
-                                    </div>
+                    {/* ===================================================== */}
+                    {/* 8. PRE-FOOTER DOWNLOAD / CTA CARD (GOPAY REFERENCE)   */}
+                    {/* ===================================================== */}
+                    <section className="mt-6 overflow-hidden rounded-[36px] bg-white px-6 pt-10 pb-0 shadow-[0_12px_36px_-24px_rgba(15,23,42,0.12)] sm:mt-8 sm:px-10 sm:pt-12 lg:px-14">
+                        <div className="grid items-center gap-8 lg:grid-cols-12">
+                            <div className="pb-10 lg:col-span-7 lg:pb-12">
+                                <h2 className="text-3xl leading-[1.12] font-black tracking-[-0.03em] text-[#111827] sm:text-4xl lg:text-[2.6rem]">
+                                    Baru! Aplikasi MejaKas untuk tokomu
+                                </h2>
+                                <p className="mt-3.5 max-w-lg text-base leading-relaxed text-slate-600">
+                                    Catat transaksi kasir walau offline, kelola
+                                    stok & kasbon WA, sampai jualan PPOB dengan
+                                    aman. Mulai pakai aplikasinya sekarang!
+                                </p>
+
+                                <div className="mt-7 flex flex-wrap items-center gap-3">
+                                    <Link
+                                        href={
+                                            isLoggedIn
+                                                ? '/dashboard'
+                                                : '/register'
+                                        }
+                                        className="inline-flex items-center gap-2.5 rounded-xl bg-black px-5 py-3 text-white shadow-sm transition hover:bg-neutral-800"
+                                    >
+                                        <Smartphone className="h-5 w-5 text-[#F4B942]" />
+                                        <div className="text-left leading-tight">
+                                            <span className="block text-[10px] font-medium text-white/70">
+                                                GRATIS {trialDays} HARI
+                                            </span>
+                                            <span className="block text-sm font-extrabold">
+                                                {isLoggedIn
+                                                    ? 'Buka Dashboard'
+                                                    : 'Daftar Toko'}
+                                            </span>
+                                        </div>
+                                    </Link>
+
+                                    <Link
+                                        href="/login"
+                                        className="inline-flex items-center gap-2.5 rounded-xl bg-black px-5 py-3 text-white shadow-sm transition hover:bg-neutral-800"
+                                    >
+                                        <ScanBarcode className="h-5 w-5 text-[#F4B942]" />
+                                        <div className="text-left leading-tight">
+                                            <span className="block text-[10px] font-medium text-white/70">
+                                                ANDROID, IOS & WEB
+                                            </span>
+                                            <span className="block text-sm font-extrabold">
+                                                Masuk Akun
+                                            </span>
+                                        </div>
+                                    </Link>
                                 </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-semibold text-white/80 sm:text-sm">
-                                <Link
-                                    href="/stores"
-                                    className="hover:text-[#F4B942]"
-                                >
-                                    Marketplace UMKM
-                                </Link>
-                                <Link
-                                    href="/privacy-policy"
-                                    className="hover:text-[#F4B942]"
-                                >
-                                    Kebijakan Privasi
-                                </Link>
-                                <Link
-                                    href="/delete-account"
-                                    className="hover:text-[#F4B942]"
-                                >
-                                    Hapus Akun
-                                </Link>
-                                <Link
-                                    href="/login"
-                                    className="hover:text-[#F4B942]"
-                                >
-                                    Masuk
-                                </Link>
+                            {/* Right Tilted Cropped Phone (mirroring GoPay Pre-Footer!) */}
+                            <div className="flex justify-center lg:col-span-5 lg:justify-end">
+                                <div className="-mb-12 w-[235px] rotate-[10deg] rounded-t-[32px] border-x-[6px] border-t-[6px] border-[#111827] bg-[#F8FAFC] p-3 pb-14 text-[#131A38] shadow-2xl sm:w-[255px]">
+                                    <div className="mx-auto mb-2 h-2 w-12 rounded-full bg-[#111827]" />
+                                    <div className="rounded-2xl bg-[#131A38] p-3 text-white">
+                                        <div className="text-[8px] font-bold tracking-wider text-white/65 uppercase">
+                                            OMZET HARI INI
+                                        </div>
+                                        <div className="mt-0.5 text-base font-extrabold tabular-nums">
+                                            Rp 4.850.000
+                                        </div>
+                                        <div className="mt-1 h-[2px] w-6 rounded-full bg-[#F4B942]" />
+                                    </div>
+                                    <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                                        {HOME_ICONS.map((icon) => (
+                                            <div
+                                                key={`ft-${icon.label}`}
+                                                className="flex flex-col items-center rounded-lg bg-white py-1.5 shadow-2xs"
+                                            >
+                                                <img
+                                                    src={icon.src}
+                                                    alt={icon.label}
+                                                    loading="lazy"
+                                                    width={18}
+                                                    height={18}
+                                                    className="h-4 w-4 object-contain"
+                                                />
+                                                <span className="mt-0.5 text-[7px] font-bold text-[#131A38]">
+                                                    {icon.label}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
                             </div>
+                        </div>
+                    </section>
+
+                    {/* ===================================================== */}
+                    {/* 9. MULTI-COLUMN DARK NAVY FOOTER CARD (GOPAY STYLE)   */}
+                    {/* ===================================================== */}
+                    <footer className="mt-6 rounded-[36px] bg-[#131A38] px-6 py-12 text-white sm:mt-8 sm:px-10 sm:py-14 lg:px-14">
+                        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">
+                            {/* Column 1: Brand, Contact & Social Icons */}
+                            <div className="lg:col-span-3">
+                                <Link
+                                    href="/"
+                                    className="inline-flex items-center gap-2.5"
+                                >
+                                    <img
+                                        src="/mejakas-terang.png"
+                                        alt="MejaKas"
+                                        loading="lazy"
+                                        width={34}
+                                        height={34}
+                                        className="h-8 w-8 rounded-lg bg-white/10 p-0.5 object-contain"
+                                    />
+                                    <span className="text-2xl font-extrabold tracking-tight text-white">
+                                        mejakas
+                                    </span>
+                                </Link>
+
+                                <div className="mt-4 space-y-1 text-xs text-white/75">
+                                    <p>Layanan UMKM: mejakas.com</p>
+                                    <p>
+                                        <a
+                                            href="mailto:support@mejakas.com"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            support@mejakas.com
+                                        </a>
+                                    </p>
+                                </div>
+
+                                {/* Social Icons Row */}
+                                <div className="mt-5 flex items-center gap-3 text-white/85">
+                                    <a
+                                        href="https://mejakas.com"
+                                        aria-label="Instagram MejaKas"
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 transition hover:bg-[#F4B942] hover:text-[#131A38]"
+                                    >
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            className="h-4 w-4 fill-current"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2Zm0 1.8A3.95 3.95 0 0 0 3.8 7.75v8.5a3.95 3.95 0 0 0 3.95 3.95h8.5a3.95 3.95 0 0 0 3.95-3.95v-8.5a3.95 3.95 0 0 0-3.95-3.95h-8.5ZM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Zm5.25-2.35a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3Z" />
+                                        </svg>
+                                    </a>
+                                    <a
+                                        href="https://mejakas.com"
+                                        aria-label="Facebook MejaKas"
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 transition hover:bg-[#F4B942] hover:text-[#131A38]"
+                                    >
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            className="h-4 w-4 fill-current"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M13.5 21v-7.5h2.55l.4-3h-2.95V8.6c0-.87.24-1.46 1.49-1.46H16.6V4.45c-.28-.04-1.24-.12-2.36-.12-2.34 0-3.94 1.43-3.94 4.05v2.12H7.7v3h2.6V21h3.2Z" />
+                                        </svg>
+                                    </a>
+                                    <a
+                                        href="https://mejakas.com"
+                                        aria-label="YouTube MejaKas"
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 transition hover:bg-[#F4B942] hover:text-[#131A38]"
+                                    >
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            className="h-4 w-4 fill-current"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.93 4.78 12 4.78 12 4.78s-5.93 0-7.64.46a2.75 2.75 0 0 0-1.94 1.95A28.7 28.7 0 0 0 2 12a28.7 28.7 0 0 0 .42 4.81 2.75 2.75 0 0 0 1.94 1.95c1.71.46 7.64.46 7.64.46s5.93 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95A28.7 28.7 0 0 0 22 12a28.7 28.7 0 0 0-.42-4.81ZM10 15.15V8.85L15.45 12 10 15.15Z" />
+                                        </svg>
+                                    </a>
+                                </div>
+                            </div>
+
+                            {/* Column 2: Produk */}
+                            <div className="lg:col-span-2">
+                                <h3 className="text-sm font-extrabold text-white">
+                                    Produk
+                                </h3>
+                                <ul className="mt-4 space-y-2.5 text-xs text-white/75">
+                                    <li>
+                                        <a
+                                            href="#kasir"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Kasir & Mode Offline
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a
+                                            href="#ppob"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Pulsa & PPOB
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a
+                                            href="#kasbon"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Kasbon & Tagih WA
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a
+                                            href="#fitur-lain"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Metode Pembayaran
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a
+                                            href="#fitur-lain"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Laporan & Stok
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            {/* Column 3: Untuk Toko */}
+                            <div className="lg:col-span-2">
+                                <h3 className="text-sm font-extrabold text-white">
+                                    Untuk Toko
+                                </h3>
+                                <ul className="mt-4 space-y-2.5 text-xs text-white/75">
+                                    <li>
+                                        <Link
+                                            href="/register"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Daftar Toko Gratis
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href="/login"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Masuk Dashboard
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <a
+                                            href="#harga"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Harga Paket Pro
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href="/stores"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Marketplace UMKM
+                                        </Link>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            {/* Column 4: Lainnya */}
+                            <div className="lg:col-span-2">
+                                <h3 className="text-sm font-extrabold text-white">
+                                    Lainnya
+                                </h3>
+                                <ul className="mt-4 space-y-2.5 text-xs text-white/75">
+                                    <li>
+                                        <a
+                                            href="#faq"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Bantuan & FAQ
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href="/privacy-policy"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Kebijakan Privasi
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href="/delete-account"
+                                            className="transition hover:text-[#F4B942]"
+                                        >
+                                            Hapus Akun
+                                        </Link>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            {/* Column 5: Hubungi Kami */}
+                            <div className="lg:col-span-3">
+                                <h3 className="text-sm font-extrabold text-white">
+                                    Hubungi Kami
+                                </h3>
+                                <div className="mt-4 space-y-2.5 text-xs leading-relaxed text-white/75">
+                                    <p>
+                                        Tim Dukungan MejaKas UMKM Indonesia.
+                                        Siap membantu aktivasi toko, pengaturan
+                                        kasir, dan layanan PPOB.
+                                    </p>
+                                    <p className="font-semibold text-white/90">
+                                        Senin – Minggu · 08.00 – 21.00 WIB
+                                    </p>
+                                    <p>
+                                        <a
+                                            href="mailto:support@mejakas.com"
+                                            className="font-semibold text-[#F4B942] hover:underline"
+                                        >
+                                            support@mejakas.com
+                                        </a>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Centered Bottom Legal & Copyright (exact GoPay footer rhythm) */}
+                        <div className="mt-12 border-t border-white/10 pt-8 text-center text-xs leading-relaxed text-white/60">
+                            <p className="mx-auto max-w-3xl">
+                                MejaKas adalah platform kasir digital (POS),
+                                pengelolaan stok, pencatatan piutang kasbon, dan
+                                layanan PPOB terintegrasi untuk mendukung
+                                pertumbuhan UMKM Indonesia.
+                            </p>
+                            <p className="mt-3 font-medium text-white/75">
+                                © {new Date().getFullYear()} MejaKas. Seluruh
+                                hak cipta dilindungi.
+                            </p>
                         </div>
                     </footer>
                 </div>

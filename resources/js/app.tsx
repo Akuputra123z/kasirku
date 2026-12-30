@@ -24,7 +24,6 @@ createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {
-            case name === 'marketplace/landing':
             case name === 'marketplace/stores':
             case name === 'marketplace/store':
             case name === 'marketplace/products':
@@ -40,6 +39,7 @@ createInertiaApp({
             case name === 'marketplace/review-create':
             case name === 'marketplace/payment-selection':
                 return MarketplaceLayout;
+            case name === 'marketplace/landing':
             case name === 'welcome':
             case name === 'marketplace/forgot-password':
             case name === 'marketplace/reset-password':

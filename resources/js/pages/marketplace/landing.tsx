@@ -132,13 +132,15 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                 >
                     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
                         <Link href="/" className="flex items-center gap-2.5">
-                            <img
-                                src="/mejakas-terang.png"
-                                alt="MejaKas"
-                                width={32}
-                                height={32}
-                                className="h-8 w-8 rounded-lg object-contain"
-                            />
+                            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#131A38] p-1">
+                                <img
+                                    src="/images/landing/logo-landing.png"
+                                    alt="MejaKas"
+                                    width={24}
+                                    height={24}
+                                    className="h-6 w-6 object-contain"
+                                />
+                            </span>
                             <span className="text-lg font-extrabold tracking-tight text-[#131A38]">
                                 mejakas
                             </span>
@@ -192,13 +194,15 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                     {/* Mobile Top Header (below lg) */}
                     <div className="mb-3 flex items-center justify-between rounded-full bg-white px-4 py-2.5 shadow-xs lg:hidden">
                         <Link href="/" className="flex items-center gap-2">
-                            <img
-                                src="/mejakas-terang.png"
-                                alt="MejaKas"
-                                width={28}
-                                height={28}
-                                className="h-7 w-7 rounded-lg object-contain"
-                            />
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#131A38] p-1">
+                                <img
+                                    src="/images/landing/logo-landing.png"
+                                    alt="MejaKas"
+                                    width={20}
+                                    height={20}
+                                    className="h-5 w-5 object-contain"
+                                />
+                            </span>
                             <span className="text-base font-extrabold tracking-tight text-[#131A38]">
                                 mejakas
                             </span>
@@ -286,11 +290,11 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                     className="flex h-[74px] items-center gap-3 rounded-t-[32px] bg-[#131A38] px-8 text-white"
                                 >
                                     <img
-                                        src="/mejakas-terang.png"
+                                        src="/images/landing/logo-landing.png"
                                         alt="MejaKas"
                                         width={34}
                                         height={34}
-                                        className="h-8 w-8 rounded-lg bg-white/10 p-0.5 object-contain"
+                                        className="h-8 w-8 object-contain"
                                     />
                                     <span className="text-[22px] font-extrabold tracking-tight text-white">
                                         mejakas
@@ -1230,12 +1234,12 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                     className="inline-flex items-center gap-2.5"
                                 >
                                     <img
-                                        src="/mejakas-terang.png"
+                                        src="/images/landing/logo-landing.png"
                                         alt="MejaKas"
                                         loading="lazy"
                                         width={34}
                                         height={34}
-                                        className="h-8 w-8 rounded-lg bg-white/10 p-0.5 object-contain"
+                                        className="h-8 w-8 object-contain"
                                     />
                                     <span className="text-2xl font-extrabold tracking-tight text-white">
                                         mejakas

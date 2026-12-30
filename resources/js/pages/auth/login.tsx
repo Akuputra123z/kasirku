@@ -1,7 +1,7 @@
 'use client';
 
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Eye, EyeOff, LogIn, Store, User } from 'lucide-react';
+import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -17,15 +17,11 @@ type Props = {
     role?: 'store' | 'customer' | null;
 };
 
-type Step = 'select' | 'store' | 'customer';
-
 export default function Login({
     status,
     canResetPassword,
     canRegister,
-    redirect,
 }: Props & { redirect?: string }) {
-    const [step, setStep] = useState<Step>('select');
     const [form, setForm] = useState({
         email: '',
         password: '',
@@ -65,107 +61,11 @@ export default function Login({
         });
     };
 
-    if (step === 'select') {
-        return (
-            <>
-                <Head title="Pilih Peran" />
-
-                <div className="flex flex-col gap-6">
-                    <div className="text-center">
-                        <h2 className="text-xl font-bold text-[#191c1d]">
-                            Masuk sebagai siapa?
-                        </h2>
-                        <p className="mt-1 text-sm text-[#464554]">
-                            Pilih peran Anda untuk melanjutkan
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col gap-4">
-                        <button
-                            type="button"
-                            onClick={() => setStep('store')}
-                            className="flex items-center gap-4 rounded-xl border-2 border-[#d7d4e7] bg-white p-5 text-left transition-all hover:border-[#4648d4] hover:shadow-md active:scale-[0.98]"
-                        >
-                            <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-[#e1e0ff] text-[#4648d4]">
-                                <Store className="size-7" />
-                            </div>
-                            <div className="flex-1">
-                                <p className="text-[15px] font-bold text-[#191c1d]">
-                                    Pemilik Toko
-                                </p>
-                                <p className="text-[13px] text-[#464554]">
-                                    Kelola toko, POS, stok, dan laporan bisnis
-                                </p>
-                            </div>
-                            <LogIn className="size-5 text-[#464554]" />
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => router.visit(`/customer/login${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`)}
-                            className="flex items-center gap-4 rounded-xl border-2 border-[#d7d4e7] bg-white p-5 text-left transition-all hover:border-[#4648d4] hover:shadow-md active:scale-[0.98]"
-                        >
-                            <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-[#ffddb8] text-[#684000]">
-                                <User className="size-7" />
-                            </div>
-                            <div className="flex-1">
-                                <p className="text-[15px] font-bold text-[#191c1d]">
-                                    Pembeli
-                                </p>
-                                <p className="text-[13px] text-[#464554]">
-                                    Belanja produk UMKM di marketplace
-                                </p>
-                            </div>
-                            <LogIn className="size-5 text-[#464554]" />
-                        </button>
-                    </div>
-
-                    {canRegister && (
-                        <p className="text-center text-sm text-[#464554]">
-                            Belum punya akun?{' '}
-                            <Link
-                                href="/register"
-                                className="font-bold text-[#4648d4] hover:underline"
-                            >
-                                Daftar di sini
-                            </Link>
-                        </p>
-                    )}
-
-                    <div className="rounded-lg border border-dashed border-[#d7d4e7] bg-[#f3f4f5]/50 p-2.5 text-center">
-                        <p className="text-[11px] text-[#464554]">
-                            Admin pusat?{' '}
-                            <a
-                                href="/admin/login"
-                                className="font-bold text-[#4648d4] hover:underline"
-                            >
-                                Login di sini
-                            </a>
-                        </p>
-                    </div>
-                </div>
-            </>
-        );
-    }
-
     return (
         <>
             <Head title="Masuk" />
 
             <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Back to selection */}
-                <button
-                    type="button"
-                    onClick={() => {
-                        setStep('select');
-                        setErrors({});
-                    }}
-                    className="flex items-center gap-1 text-[13px] font-medium text-[#464554] transition-colors hover:text-[#4648d4]"
-                >
-                    <ArrowLeft className="size-4" />
-                    Ganti peran
-                </button>
-
                 {/* Email */}
                 <div className="space-y-1">
                     <Label
@@ -343,5 +243,5 @@ export default function Login({
 
 Login.layout = {
     title: 'Selamat Datang Kembali',
-    description: 'Masuk untuk mengelola bisnis atau berbelanja di marketplace.',
+    description: 'Masuk untuk mengelola toko, kasir, stok, dan laporan bisnis Anda.',
 };

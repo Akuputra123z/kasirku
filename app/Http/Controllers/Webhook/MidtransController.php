@@ -25,7 +25,27 @@ class MidtransController extends Controller
         $orderId = $payload['order_id'] ?? null;
 
         if (! $orderId) {
-            Log::warning('Midtrans webhook: payload tanpa order_id');
+            // Midtrans Recurring Payment / Account Linking notifications (dan tombol Test-nya)
+            // tidak mengirim `order_id`, melainkan field seperti `id`, `account_id`, `subscription_id`, atau `status`.
+            if (! empty($payload) && (
+                isset($payload['account_id'])
+                || isset($payload['account_status'])
+                || isset($payload['subscription_id'])
+                || isset($payload['schedule'])
+                || (isset($payload['id']) && isset($payload['status']))
+                || isset($payload['event_name'])
+                || isset($payload['signature_key'])
+            )) {
+                Log::info('Midtrans webhook: recurring/linking notification diterima', [
+                    'keys' => array_keys($payload),
+                ]);
+
+                return response()->json(['message' => 'OK']);
+            }
+
+            Log::warning('Midtrans webhook: payload tanpa order_id', [
+                'keys' => array_keys($payload),
+            ]);
 
             return response()->json(['message' => 'Invalid payload'], 400);
         }

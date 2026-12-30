@@ -296,6 +296,10 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
           paymentMethod: trx.paymentMethodName,
           changeAmount: trx.changeAmount,
           invoiceId: trx.transactionCode,
+          title: _isKasbon ? 'Kasbon Berhasil Dicatat!' : 'Transaksi Berhasil!',
+          subtitle: _isKasbon
+              ? 'Piutang pelanggan otomatis tercatat di Home'
+              : 'Pembayaran telah sukses diterima',
           onShareWa: () => ReceiptPdfService.shareReceiptPdf(
             transaction: trx,
             store: store,

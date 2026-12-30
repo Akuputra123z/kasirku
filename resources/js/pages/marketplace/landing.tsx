@@ -371,10 +371,10 @@ export default function MejakasLanding({ pricing }: LandingProps) {
 
                         {/* Main Two-Tone Split Hero Body */}
                         <div className="relative overflow-hidden rounded-[32px] bg-[#131A38] text-white shadow-[0_24px_50px_-28px_rgba(19,26,56,0.38)] lg:rounded-tl-none lg:rounded-[36px]">
-                            {/* Bottom Vibrant Color Band (exact GoPay 2-tone horizon!) */}
+                            {/* Bottom MejaKas Gold Band (2-tone horizon) */}
                             <div
                                 aria-hidden="true"
-                                className="pointer-events-none absolute inset-x-0 bottom-0 h-[31%] bg-[#00D65B]"
+                                className="pointer-events-none absolute inset-x-0 bottom-0 h-[31%] bg-[#F4B942]"
                             />
 
                             <div className="relative z-10 grid items-center gap-10 px-6 pt-10 pb-8 sm:px-10 sm:pt-14 sm:pb-10 lg:grid-cols-12 lg:px-14 lg:pt-14 lg:pb-12">
@@ -417,7 +417,7 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                             href="/login"
                                             className="inline-flex items-center gap-2.5 rounded-xl bg-black/85 px-5 py-3 text-white ring-1 ring-white/20 transition hover:bg-black"
                                         >
-                                            <ScanBarcode className="h-5 w-5 text-[#00D65B]" />
+                                            <ScanBarcode className="h-5 w-5 text-[#F4B942]" />
                                             <div className="text-left leading-tight">
                                                 <span className="block text-[10px] font-medium text-white/70">
                                                     ANDROID, IOS & WEB
@@ -436,7 +436,7 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                         </span>
                                         <span className="text-base font-extrabold tracking-tight text-[#131A38]">
                                             mejakas{' '}
-                                            <span className="font-semibold italic text-[#00A859]">
+                                            <span className="font-semibold italic text-[#B7791F]">
                                                 aman
                                             </span>
                                         </span>
@@ -688,25 +688,25 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                         </section>
 
                         {/* ===================================================== */}
-                        {/* 4. TWO-TONE EMERALD + NAVY KASBON BANNER (SCREEN 3B)  */}
+                        {/* 4. TWO-TONE NAVY + GOLD KASBON BANNER (SCREEN 3B)     */}
                         {/* ===================================================== */}
                         <section
                             id="kasbon"
-                            className="relative overflow-hidden rounded-[36px] bg-[#00D65B] text-[#111827]"
+                            className="relative overflow-hidden rounded-[36px] bg-[#131A38] text-white"
                         >
-                            {/* Right Vertical Color Block (mirroring GoPay Green + Cyan split) */}
+                            {/* Right Vertical Gold Block */}
                             <div
                                 aria-hidden="true"
-                                className="pointer-events-none absolute inset-y-0 right-0 hidden w-[36%] bg-[#131A38] lg:block"
+                                className="pointer-events-none absolute inset-y-0 right-0 hidden w-[36%] bg-[#F4B942] lg:block"
                             />
 
                             <div className="relative z-10 grid items-center gap-8 px-6 py-10 sm:px-10 sm:py-14 lg:grid-cols-12 lg:px-14">
                                 <div className="lg:col-span-7">
-                                    <h2 className="text-3xl leading-[1.12] font-black tracking-[-0.03em] text-[#111827] sm:text-4xl lg:text-[2.75rem]">
+                                    <h2 className="text-3xl leading-[1.12] font-black tracking-[-0.03em] text-white sm:text-4xl lg:text-[2.75rem]">
                                         Catat kasbon rapi & tagih cepat lewat
                                         WhatsApp
                                     </h2>
-                                    <p className="mt-4 max-w-md text-base leading-relaxed font-medium text-[#111827]/85">
+                                    <p className="mt-4 max-w-md text-base leading-relaxed font-medium text-white/80">
                                         Total piutang pelanggan langsung tampil
                                         di halaman Home. Kirim pesan pengingat
                                         tagihan sopan ke WhatsApp hanya dalam 1
@@ -715,7 +715,7 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                     <div className="mt-7">
                                         <Link
                                             href="/register"
-                                            className="inline-flex items-center gap-2 rounded-full bg-[#3F20FB] px-7 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#3217D6]"
+                                            className="inline-flex items-center gap-2 rounded-full bg-[#F4B942] px-7 py-3.5 text-sm font-extrabold text-[#131A38] shadow-sm transition hover:bg-[#f6c45b]"
                                         >
                                             Coba Fitur Kasbon
                                             <ArrowRight className="h-4 w-4" />
@@ -801,7 +801,7 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                     </div>
 
                                     {/* Bottom Colored Stage with Phone */}
-                                    <div className="mt-8 overflow-hidden rounded-[28px] bg-[#00A8D6] px-6 pt-7 pb-0">
+                                    <div className="mt-8 overflow-hidden rounded-[28px] bg-[#131A38] px-6 pt-7 pb-0">
                                         <div className="mx-auto max-w-[260px] rounded-t-[28px] border-x-[6px] border-t-[6px] border-[#111827] bg-white px-4 pt-4 pb-5 shadow-xl">
                                             <div className="mx-auto mb-3 h-2 w-2 rounded-full bg-[#111827]" />
                                             <div className="text-xs font-extrabold text-[#131A38]">
@@ -850,7 +850,7 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                 {/* Right Card: Phone Top on Bright Emerald Stage + Text Bottom (Exact GoPay Mirror!) */}
                                 <div className="flex flex-col justify-between overflow-hidden rounded-[36px] bg-white p-6 shadow-[0_12px_36px_-24px_rgba(15,23,42,0.12)] sm:p-8">
                                     {/* Top Colored Stage with Phone */}
-                                    <div className="overflow-hidden rounded-[28px] bg-[#00D65B] px-6 pt-0 pb-7">
+                                    <div className="overflow-hidden rounded-[28px] bg-[#F4B942] px-6 pt-0 pb-7">
                                         <div className="mx-auto max-w-[260px] rounded-b-[28px] border-x-[6px] border-b-[6px] border-[#111827] bg-white px-4 pt-5 pb-5 shadow-xl">
                                             <div className="text-center">
                                                 <div className="text-[10px] font-semibold text-slate-500">
@@ -990,7 +990,7 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                         </div>
                                         <ul className="mt-6 space-y-2.5 text-sm font-medium text-slate-700">
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00A859]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#131A38]" />
                                                 Hingga{' '}
                                                 {limitProducts.toLocaleString(
                                                     'id-ID',
@@ -998,17 +998,17 @@ export default function MejakasLanding({ pricing }: LandingProps) {
                                                 produk aktif
                                             </li>
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00A859]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#131A38]" />
                                                 Hingga {limitStaff} akun
                                                 karyawan
                                             </li>
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00A859]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#131A38]" />
                                                 Kasir Barcode, Mode Offline &
                                                 Kasbon WA
                                             </li>
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00A859]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#131A38]" />
                                                 Menu PPOB lengkap (platform fee
                                                 Rp 400/trx)
                                             </li>
@@ -1052,22 +1052,22 @@ export default function MejakasLanding({ pricing }: LandingProps) {
 
                                         <ul className="mt-5 space-y-2.5 text-sm font-medium text-white/90">
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00D65B]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#F4B942]" />
                                                 Semua fitur Kasir, Mode Offline
                                                 & Kasbon WA penuh
                                             </li>
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00D65B]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#F4B942]" />
                                                 Biaya platform PPOB lebih hemat
                                                 (hanya Rp 200/trx)
                                             </li>
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00D65B]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#F4B942]" />
                                                 Promo & Voucher tersinkron
                                                 otomatis di kasir
                                             </li>
                                             <li className="flex items-start gap-2.5">
-                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00D65B]" />
+                                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#F4B942]" />
                                                 Laporan omzet, arus kas & shift
                                                 karyawan lengkap
                                             </li>

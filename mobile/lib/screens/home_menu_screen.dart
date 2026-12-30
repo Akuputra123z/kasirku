@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -875,18 +876,21 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                         final tiles = <_QuickTileData>[
                           _QuickTileData(
                             icon: Icons.inventory_2_outlined,
+                            svgAsset: 'assets/images/home/katalog.svg',
                             label: 'Katalog',
                             meta: '$totalProducts item',
                             onTap: _openCatalog,
                           ),
                           _QuickTileData(
                             icon: Icons.bar_chart_rounded,
+                            svgAsset: 'assets/images/home/laporan.svg',
                             label: 'Laporan',
                             meta: 'Grafik',
                             onTap: _openReport,
                           ),
                           _QuickTileData(
                             icon: Icons.schedule_rounded,
+                            svgAsset: 'assets/images/home/shift.svg',
                             label: 'Shift',
                             meta: hasActiveShift ? 'Aktif' : 'Tutup',
                             dotColor: hasActiveShift
@@ -896,24 +900,28 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                           ),
                           _QuickTileData(
                             icon: Icons.people_outline_rounded,
+                            svgAsset: 'assets/images/home/pelanggan.svg',
                             label: 'Pelanggan',
                             meta: 'Daftar & Trx',
                             onTap: _openCustomers,
                           ),
                           _QuickTileData(
                             icon: Icons.local_offer_outlined,
+                            svgAsset: 'assets/images/home/promo.svg',
                             label: 'Promo',
                             meta: 'Voucher',
                             onTap: _openPromos,
                           ),
                           _QuickTileData(
                             icon: Icons.badge_outlined,
+                            svgAsset: 'assets/images/home/karyawan.svg',
                             label: 'Karyawan',
                             meta: 'Staf & Akses',
                             onTap: _openStaff,
                           ),
                           _QuickTileData(
                             icon: Icons.warning_amber_rounded,
+                            svgAsset: 'assets/images/home/stok.svg',
                             label: 'Stok',
                             meta: lowStockCount > 0
                                 ? '$lowStockCount tipis'
@@ -925,12 +933,14 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                           ),
                           _QuickTileData(
                             icon: Icons.receipt_long_outlined,
+                            svgAsset: 'assets/images/home/riwayat.svg',
                             label: 'Riwayat',
                             meta: '$_todayTransactions hari ini',
                             onTap: widget.onOpenHistory,
                           ),
                           _QuickTileData(
                             icon: Icons.tune_rounded,
+                            svgAsset: 'assets/images/home/pengaturan.svg',
                             label: 'Pengaturan',
                             meta: 'Toko & Struk',
                             onTap: widget.onOpenSettings,
@@ -946,7 +956,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                             crossAxisCount: cols,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
-                            mainAxisExtent: isWide ? 114 : 108,
+                            mainAxisExtent: isWide ? 118 : 112,
                           ),
                           itemBuilder: (_, i) => _QuickTile(data: tiles[i]),
                         );
@@ -1226,6 +1236,7 @@ class _MenuRow extends StatelessWidget {
 
 class _QuickTileData {
   final IconData icon;
+  final String? svgAsset;
   final String label;
   final String meta;
   final String? badgeText;
@@ -1235,6 +1246,7 @@ class _QuickTileData {
 
   const _QuickTileData({
     required this.icon,
+    this.svgAsset,
     required this.label,
     required this.meta,
     this.badgeText,
@@ -1278,20 +1290,28 @@ class _QuickTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 42,
+                    height: 42,
                     decoration: BoxDecoration(
                       color: data.isAlert
                           ? const Color(0xFFFEF2F2)
-                          : AppColors.paper,
-                      borderRadius: BorderRadius.circular(11),
+                          : const Color(0xFFF8F9FC),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: data.isAlert
-                            ? AppColors.danger.withValues(alpha: 0.15)
+                            ? AppColors.danger.withValues(alpha: 0.18)
                             : AppColors.border,
                       ),
                     ),
-                    child: Icon(data.icon, size: 19, color: iconColor),
+                    alignment: Alignment.center,
+                    child: data.svgAsset != null
+                        ? SvgPicture.asset(
+                            data.svgAsset!,
+                            width: 26,
+                            height: 26,
+                            fit: BoxFit.contain,
+                          )
+                        : Icon(data.icon, size: 20, color: iconColor),
                   ),
                   if (data.badgeText != null)
                     Container(

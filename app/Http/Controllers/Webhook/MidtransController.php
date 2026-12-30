@@ -41,6 +41,12 @@ class MidtransController extends Controller
             return response()->json(['message' => 'Invalid signature'], 401);
         }
 
+        if (str_starts_with($orderId, 'payment_notif_test_')) {
+            Log::info('Midtrans webhook: test notification diterima', ['order_id' => $orderId]);
+
+            return response()->json(['message' => 'OK']);
+        }
+
         if (str_starts_with($orderId, 'SUB-')) {
             $subscription = Subscription::where('midtrans_order_id', $orderId)->first();
 

@@ -30,6 +30,17 @@ class MidtransController extends Controller
             return response()->json(['message' => 'Invalid payload'], 400);
         }
 
+        // Midtrans Dashboard "Test Notification" (baik Production maupun Sandbox)
+        // mengirim order_id berawalan `payment_notif_test_`. Tidak ada mutasi DB.
+        if (str_starts_with($orderId, 'payment_notif_test_') && $midtrans->verifyMerchant($payload)) {
+            Log::info('Midtrans webhook: test notification diterima', [
+                'order_id' => $orderId,
+                'signature_valid' => $midtrans->verifyWebhookSignature($payload),
+            ]);
+
+            return response()->json(['message' => 'OK']);
+        }
+
         if (! $midtrans->verifyWebhookSignature($payload) || ! $midtrans->verifyMerchant($payload)) {
             Log::warning('Midtrans webhook: signature atau merchant_id tidak valid', [
                 'order_id' => $orderId,
@@ -39,12 +50,6 @@ class MidtransController extends Controller
             ]);
 
             return response()->json(['message' => 'Invalid signature'], 401);
-        }
-
-        if (str_starts_with($orderId, 'payment_notif_test_')) {
-            Log::info('Midtrans webhook: test notification diterima', ['order_id' => $orderId]);
-
-            return response()->json(['message' => 'OK']);
         }
 
         if (str_starts_with($orderId, 'SUB-')) {

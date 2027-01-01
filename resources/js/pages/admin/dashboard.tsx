@@ -79,21 +79,57 @@ interface AdminDashboardProps {
     subscriptionEnabled: boolean;
 }
 
-// Palet warna MejaKas (Navy -> Indigo -> Soft Slate + Gold/Emerald)
+// Palet warna MejaKas yang lebih hidup & berwarna (Navy + Royal Blue + Emerald + Gold + Violet)
 const MEJAKAS = {
-    bg: '#F6F8FA',
+    bg: '#F4F6FA',
     card: '#FFFFFF',
     line: '#E6EAEF',
     text: '#131A38',
-    mute: '#768396',
-    t1: '#131A38', // MejaKas Deep Navy
-    t2: '#2F467A', // MejaKas Royal Indigo
-    t3: '#7A92C4', // MejaKas Soft Steel Blue
-    t4: '#DCE3F0', // MejaKas Pale Mist
+    mute: '#6B7A90',
+    navy: '#131A38',
+    blue: '#2563EB',
+    teal: '#0EA5A4',
+    emerald: '#10B981',
     gold: '#F4B942',
-    up: '#14946A',
-    down: '#D9573F',
+    amber: '#F59E0B',
+    violet: '#6366F1',
+    up: '#059669',
+    down: '#E11D48',
 } as const;
+
+const KPI_THEMES: Record<
+    string,
+    { barPeak: string; barSoft: string; badgeBg: string; badgeText: string; topAccent: string }
+> = {
+    gmv: {
+        barPeak: '#2563EB',
+        barSoft: '#DBEAFE',
+        badgeBg: '#EFF6FF',
+        badgeText: '#1D4ED8',
+        topAccent: '#2563EB',
+    },
+    profit: {
+        barPeak: '#10B981',
+        barSoft: '#D1FAE5',
+        badgeBg: '#ECFDF5',
+        badgeText: '#047857',
+        topAccent: '#10B981',
+    },
+    pending: {
+        barPeak: '#F59E0B',
+        barSoft: '#FEF3C7',
+        badgeBg: '#FFFBEB',
+        badgeText: '#B45309',
+        topAccent: '#F4B942',
+    },
+    active_rate: {
+        barPeak: '#6366F1',
+        barSoft: '#E0E7FF',
+        badgeBg: '#EEF2FF',
+        badgeText: '#4338CA',
+        topAccent: '#6366F1',
+    },
+};
 
 function formatRp(amount: number): string {
     return new Intl.NumberFormat('id-ID', {
@@ -202,14 +238,14 @@ export default function AdminDashboard({
     }, [monthlySeries]);
 
     const dotTierColors = [
-        MEJAKAS.t1,
-        MEJAKAS.t1,
-        MEJAKAS.t2,
-        MEJAKAS.t3,
-        MEJAKAS.t4,
-        MEJAKAS.t4,
-        MEJAKAS.t4,
-        MEJAKAS.t4,
+        MEJAKAS.navy,
+        MEJAKAS.navy,
+        MEJAKAS.blue,
+        MEJAKAS.blue,
+        MEJAKAS.teal,
+        MEJAKAS.teal,
+        MEJAKAS.gold,
+        MEJAKAS.gold,
     ];
 
     // --- 2. Dual-Line SVG (Online & PPOB vs POS Offline) persis template ---
@@ -250,7 +286,7 @@ export default function AdminDashboard({
 
     // --- 3. Rounded-Cap SVG Donut (pathLength="100") persis template ---
     const donutSlices = useMemo(() => {
-        const palette = [MEJAKAS.t1, MEJAKAS.t2, MEJAKAS.t3];
+        const palette = [MEJAKAS.blue, MEJAKAS.emerald, MEJAKAS.gold];
         const normalized = categoryDistribution.map((c, idx) => ({
             name: c.name,
             value: Math.max(0, c.value),
@@ -356,8 +392,11 @@ export default function AdminDashboard({
 
                             <a
                                 href={`${route('admin.dashboard.export')}?range=${range}`}
-                                className="inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:opacity-90"
-                                style={{ backgroundColor: MEJAKAS.t1 }}
+                                className="inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold text-white shadow-xs transition hover:opacity-90"
+                                style={{
+                                    background:
+                                        'linear-gradient(135deg, #131A38 0%, #2563EB 100%)',
+                                }}
                             >
                                 <Download className="h-3.5 w-3.5" />
                                 Export
@@ -365,9 +404,10 @@ export default function AdminDashboard({
                         </div>
                     </div>
 
-                    {/* ROW 1: 4 KARTU KPI + MINI BAR (7 batang tipis, puncak MejaKas Navy) */}
+                    {/* ROW 1: 4 KARTU KPI + MINI BAR BERWARNA */}
                     <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3">
                         {kpis.map((kpi) => {
+                            const theme = KPI_THEMES[kpi.key] ?? KPI_THEMES.gmv;
                             const positive = kpi.delta >= 0;
                             const formattedVal =
                                 kpi.format === 'currency'
@@ -393,25 +433,32 @@ export default function AdminDashboard({
                             return (
                                 <div
                                     key={kpi.key}
-                                    className="min-w-0 rounded-[10px] border bg-white p-4"
+                                    className="relative min-w-0 overflow-hidden rounded-[12px] border bg-white p-4 shadow-2xs"
                                     style={{ borderColor: MEJAKAS.line }}
                                 >
-                                    <h2 className="mb-1.5 text-[14px] font-semibold text-[#131A38]">
-                                        {kpi.label}
-                                    </h2>
-                                    <div>
+                                    <span
+                                        className="absolute inset-x-0 top-0 h-[3px]"
+                                        style={{ backgroundColor: theme.topAccent }}
+                                    />
+                                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                                        <h2 className="text-[13.5px] font-semibold text-[#131A38]">
+                                            {kpi.label}
+                                        </h2>
                                         <span
-                                            className="font-semibold tabular-nums"
+                                            className="rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums"
                                             style={{
+                                                backgroundColor: positive
+                                                    ? '#ECFDF5'
+                                                    : '#FFF1F2',
                                                 color: positive ? MEJAKAS.up : MEJAKAS.down,
                                             }}
                                         >
                                             {positive ? '↗' : '↘'}{' '}
                                             {Math.abs(kpi.delta).toFixed(1).replace('.0', '')}%
-                                        </span>{' '}
-                                        <span className="text-[11px]" style={{ color: MEJAKAS.mute }}>
-                                            dari periode lalu
                                         </span>
+                                    </div>
+                                    <div className="text-[11px]" style={{ color: MEJAKAS.mute }}>
+                                        vs periode sebelumnya
                                     </div>
                                     <div className="mt-3.5 flex items-end justify-between gap-2.5">
                                         <span
@@ -420,7 +467,7 @@ export default function AdminDashboard({
                                                     ? formatRp(kpi.value)
                                                     : undefined
                                             }
-                                            className="truncate text-[24px] leading-none font-semibold tabular-nums"
+                                            className="truncate text-[24px] leading-none font-bold tabular-nums"
                                         >
                                             {formattedVal}
                                         </span>
@@ -444,8 +491,8 @@ export default function AdminDashboard({
                                                         style={{
                                                             height: `${hPct}%`,
                                                             backgroundColor: isPeak
-                                                                ? MEJAKAS.t1
-                                                                : MEJAKAS.t4,
+                                                                ? theme.barPeak
+                                                                : theme.barSoft,
                                                         }}
                                                     />
                                                 );
@@ -540,17 +587,17 @@ export default function AdminDashboard({
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-3 text-[11px]" style={{ color: MEJAKAS.mute }}>
-                                    <span className="inline-flex items-center gap-1">
+                                    <span className="inline-flex items-center gap-1 font-medium">
                                         <span
-                                            className="inline-block h-2 w-2 rounded-full"
-                                            style={{ backgroundColor: MEJAKAS.t1 }}
+                                            className="inline-block h-2.5 w-2.5 rounded-full"
+                                            style={{ backgroundColor: MEJAKAS.blue }}
                                         />
                                         Offline POS
                                     </span>
-                                    <span className="inline-flex items-center gap-1">
+                                    <span className="inline-flex items-center gap-1 font-medium">
                                         <span
-                                            className="inline-block h-2 w-2 rounded-full"
-                                            style={{ backgroundColor: MEJAKAS.t3 }}
+                                            className="inline-block h-2.5 w-2.5 rounded-full"
+                                            style={{ backgroundColor: MEJAKAS.amber }}
                                         />
                                         Online &amp; PPOB
                                     </span>
@@ -572,37 +619,61 @@ export default function AdminDashboard({
                                 onPointerDown={handleLinePointer}
                                 onPointerLeave={() => setActiveLineIdx(null)}
                             >
+                                <defs>
+                                    <linearGradient id="mejakasAreaBlue" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#2563EB" stopOpacity={0.22} />
+                                        <stop offset="100%" stopColor="#2563EB" stopOpacity={0.02} />
+                                    </linearGradient>
+                                </defs>
                                 {lineMetrics.areaPath && (
                                     <path
                                         d={lineMetrics.areaPath}
-                                        style={{ fill: MEJAKAS.t4, opacity: 0.65 }}
+                                        fill="url(#mejakasAreaBlue)"
                                     />
                                 )}
                                 {lineMetrics.onlinePath && (
                                     <path
                                         d={lineMetrics.onlinePath}
                                         fill="none"
-                                        stroke={MEJAKAS.t3}
-                                        strokeWidth={1.6}
+                                        stroke={MEJAKAS.amber}
+                                        strokeWidth={2}
                                     />
                                 )}
                                 {lineMetrics.offlinePath && (
                                     <path
                                         d={lineMetrics.offlinePath}
                                         fill="none"
-                                        stroke={MEJAKAS.t1}
-                                        strokeWidth={2}
+                                        stroke={MEJAKAS.blue}
+                                        strokeWidth={2.2}
                                     />
                                 )}
-                                {activeLineIdx !== null && (
-                                    <line
-                                        x1={lineMetrics.xAt(activeLineIdx)}
-                                        x2={lineMetrics.xAt(activeLineIdx)}
-                                        y1={15}
-                                        y2={140}
-                                        stroke={MEJAKAS.t1}
-                                        strokeDasharray="3"
-                                    />
+                                {activeLineIdx !== null && activeLinePoint && (
+                                    <>
+                                        <line
+                                            x1={lineMetrics.xAt(activeLineIdx)}
+                                            x2={lineMetrics.xAt(activeLineIdx)}
+                                            y1={15}
+                                            y2={140}
+                                            stroke={MEJAKAS.navy}
+                                            strokeDasharray="3"
+                                        />
+                                        <circle
+                                            cx={lineMetrics.xAt(activeLineIdx)}
+                                            cy={lineMetrics.yAt(activeLinePoint.offline)}
+                                            r={4}
+                                            fill={MEJAKAS.blue}
+                                            stroke="#fff"
+                                            strokeWidth={1.5}
+                                        />
+                                        <circle
+                                            cx={lineMetrics.xAt(activeLineIdx)}
+                                            cy={lineMetrics.yAt(activeLinePoint.online)}
+                                            r={4}
+                                            fill={MEJAKAS.amber}
+                                            stroke="#fff"
+                                            strokeWidth={1.5}
+                                        />
+                                    </>
                                 )}
                                 {monthlySeries.map((m, i) => (
                                     <text
@@ -611,7 +682,7 @@ export default function AdminDashboard({
                                         y={160}
                                         fontSize={10}
                                         fill={
-                                            activeLineIdx === i ? MEJAKAS.t1 : MEJAKAS.mute
+                                            activeLineIdx === i ? MEJAKAS.navy : MEJAKAS.mute
                                         }
                                         fontWeight={activeLineIdx === i ? 700 : 400}
                                     >
@@ -653,10 +724,8 @@ export default function AdminDashboard({
                                             style={
                                                 tableTab === key
                                                     ? {
-                                                          backgroundColor: '#FFFFFF',
-                                                          color: MEJAKAS.t1,
-                                                          boxShadow:
-                                                              '0 1px 2px rgba(19,26,56,0.08)',
+                                                          backgroundColor: MEJAKAS.navy,
+                                                          color: '#FFFFFF',
                                                       }
                                                     : { color: MEJAKAS.mute }
                                             }
@@ -698,7 +767,7 @@ export default function AdminDashboard({
                                                         className="py-[7px] text-right font-semibold tabular-nums"
                                                         style={{
                                                             borderTop: `1px solid ${MEJAKAS.line}`,
-                                                            color: MEJAKAS.t1,
+                                                            color: MEJAKAS.blue,
                                                         }}
                                                     >
                                                         {item.units.toLocaleString('id-ID')}+
@@ -735,7 +804,7 @@ export default function AdminDashboard({
                                                         className="py-[7px] text-right font-semibold tabular-nums"
                                                         style={{
                                                             borderTop: `1px solid ${MEJAKAS.line}`,
-                                                            color: MEJAKAS.t1,
+                                                            color: MEJAKAS.blue,
                                                         }}
                                                     >
                                                         {item.units.toLocaleString('id-ID')}+
@@ -807,7 +876,7 @@ export default function AdminDashboard({
                                             cy={60}
                                             r={47}
                                             fill="none"
-                                            stroke={MEJAKAS.t4}
+                                            stroke="#E2E8F0"
                                             strokeWidth={15}
                                         />
                                     ) : (
@@ -843,7 +912,7 @@ export default function AdminDashboard({
                                         textAnchor="middle"
                                         fontSize={13}
                                         fontWeight={700}
-                                        fill={MEJAKAS.t1}
+                                        fill={MEJAKAS.navy}
                                     >
                                         {formatCompactRp(donutSlices.total)}
                                     </text>

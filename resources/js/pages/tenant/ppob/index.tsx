@@ -275,6 +275,9 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     const [postpaidSearch, setPostpaidSearch] = useState<string>('');
     const [postpaidPickerOpen, setPostpaidPickerOpen] = useState<boolean>(false);
     const [postpaidRenderLimit, setPostpaidRenderLimit] = useState<number>(50);
+    const [brandSearch, setBrandSearch] = useState<string>('');
+    const [brandPickerOpen, setBrandPickerOpen] = useState<boolean>(false);
+    const [brandRenderLimit, setBrandRenderLimit] = useState<number>(50);
     const [plnInfo, setPlnInfo] = useState<{
         name: string;
         segment_power?: string | null;
@@ -418,6 +421,9 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         setPostpaidSearch('');
         setPostpaidPickerOpen(false);
         setPostpaidRenderLimit(50);
+        setBrandSearch('');
+        setBrandPickerOpen(false);
+        setBrandRenderLimit(50);
         if (cat?.isBpjs) {
             setBpjsType('kesehatan');
         }
@@ -556,6 +562,70 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         () => filteredPostpaidOptions.slice(0, postpaidRenderLimit),
         [filteredPostpaidOptions, postpaidRenderLimit],
     );
+
+    const filteredBrandOptions = useMemo(() => {
+        const q = brandSearch.trim().toLowerCase();
+        if (!q) return availableBrands;
+        return availableBrands.filter((b) => b.toLowerCase().includes(q));
+    }, [availableBrands, brandSearch]);
+
+    const visibleBrandOptions = useMemo(
+        () => filteredBrandOptions.slice(0, brandRenderLimit),
+        [filteredBrandOptions, brandRenderLimit],
+    );
+
+    // Progressive disclosure: pilihan nominal hanya tampil setelah user mengisi nomor tujuan
+    const minRevealLength = useMemo(() => {
+        if (!activeCategory) return 4;
+        if (activeCategory.inputKind === 'phone') return 4;
+        if (activeCategory.inputKind === 'pln') return 6;
+        if (activeCategory.inputKind === 'game') return 3;
+        return Math.min(activeCategory.minLength, 4);
+    }, [activeCategory]);
+
+    const isTargetReady = useMemo(
+        () => customerNo.trim().length >= minRevealLength,
+        [customerNo, minRevealLength],
+    );
+
+    const brandPickerMeta = useMemo(() => {
+        if (!activeCategory) {
+            return { label: 'Provider', unit: 'provider', placeholder: 'Cari provider...' };
+        }
+        if (activeCategory.key === 'game') {
+            return {
+                label: 'Pilih Game',
+                unit: 'game',
+                placeholder: 'Cari nama game (mis. Mobile Legends, Free Fire)...',
+            };
+        }
+        if (activeCategory.key === 'uang-elektronik') {
+            return {
+                label: 'Pilih Dompet Digital / E-Money',
+                unit: 'dompet',
+                placeholder: 'Cari e-wallet (mis. DANA, OVO, GoPay, ShopeePay)...',
+            };
+        }
+        if (activeCategory.key === 'voucher') {
+            return {
+                label: 'Pilih Jenis Voucher',
+                unit: 'voucher',
+                placeholder: 'Cari voucher (mis. Google Play, Steam, Indomaret)...',
+            };
+        }
+        if (activeCategory.key === 'pulsa' || activeCategory.key === 'paket-data') {
+            return {
+                label: 'Operator Seluler (Otomatis dari Nomor HP)',
+                unit: 'operator',
+                placeholder: 'Cari operator (mis. Telkomsel, XL, Indosat)...',
+            };
+        }
+        return {
+            label: `Pilih Provider ${activeCategory.label}`,
+            unit: 'provider',
+            placeholder: `Cari provider ${activeCategory.label.toLowerCase()}...`,
+        };
+    }, [activeCategory]);
 
     const dynamicInputConfig = useMemo(() => {
         if (!activeCategory) {
@@ -1507,14 +1577,243 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                             </div>
                                         )}
 
+                                    {/* Picker Modal Provider / Game / E-Money / Voucher (untuk kategori Prabayar / Hybrid dengan >1 brand) */}
+                                    {!isPostpaidOnlyCategory && availableBrands.length > 1 && (
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="ppob-brand-trigger">
+                                                {brandPickerMeta.label}
+                                            </Label>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    id="ppob-brand-trigger"
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setBrandSearch('');
+                                                        setBrandRenderLimit(50);
+                                                        setBrandPickerOpen(true);
+                                                    }}
+                                                    className={cn(
+                                                        'flex h-11 w-full items-center justify-between gap-3 rounded-xl border bg-background px-3.5 text-left text-sm transition hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none',
+                                                        selectedBrand
+                                                            ? 'border-primary/50 font-semibold text-foreground'
+                                                            : 'border-input text-muted-foreground',
+                                                    )}
+                                                >
+                                                    <span className="flex min-w-0 items-center gap-2.5">
+                                                        <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                                        <span className="truncate">
+                                                            {selectedBrand
+                                                                ? selectedBrand
+                                                                : `Semua ${brandPickerMeta.unit} (${availableBrands.length} tersedia) — klik untuk pilih`}
+                                                        </span>
+                                                    </span>
+                                                    <span className="flex shrink-0 items-center gap-1.5">
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className="hidden text-[11px] font-medium sm:inline-flex"
+                                                        >
+                                                            {availableBrands.length}{' '}
+                                                            {brandPickerMeta.unit}
+                                                        </Badge>
+                                                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                                    </span>
+                                                </button>
+
+                                                {selectedBrand && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="icon"
+                                                        className="h-11 w-11 shrink-0 rounded-xl"
+                                                        onClick={() => {
+                                                            setSelectedBrand('');
+                                                            setVisibleLimit(60);
+                                                        }}
+                                                        title="Tampilkan semua provider"
+                                                        aria-label="Tampilkan semua provider"
+                                                    >
+                                                        <X className="h-4 w-4" />
+                                                    </Button>
+                                                )}
+                                            </div>
+
+                                            <Dialog
+                                                open={brandPickerOpen}
+                                                onOpenChange={setBrandPickerOpen}
+                                            >
+                                                <DialogContent className="flex max-h-[82vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+                                                    <DialogHeader className="border-b px-5 pt-5 pb-4">
+                                                        <DialogTitle>
+                                                            {brandPickerMeta.label}
+                                                        </DialogTitle>
+                                                        <DialogDescription>
+                                                            Ketik untuk mencari cepat dari {availableBrands.length} {brandPickerMeta.unit} tersedia.
+                                                        </DialogDescription>
+                                                        <div className="relative pt-2">
+                                                            <Search className="pointer-events-none absolute top-1/2 left-3 mt-1 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                                            <Input
+                                                                autoFocus
+                                                                value={brandSearch}
+                                                                onChange={(e) => {
+                                                                    setBrandSearch(e.target.value);
+                                                                    setBrandRenderLimit(50);
+                                                                }}
+                                                                onKeyDown={(e) => {
+                                                                    if (
+                                                                        e.key === 'Enter' &&
+                                                                        filteredBrandOptions.length > 0
+                                                                    ) {
+                                                                        e.preventDefault();
+                                                                        setSelectedBrand(
+                                                                            filteredBrandOptions[0],
+                                                                        );
+                                                                        setVisibleLimit(60);
+                                                                        setBrandPickerOpen(false);
+                                                                    }
+                                                                }}
+                                                                placeholder={brandPickerMeta.placeholder}
+                                                                className="h-10 pr-9 pl-9"
+                                                            />
+                                                            {brandSearch && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setBrandSearch('');
+                                                                        setBrandRenderLimit(50);
+                                                                    }}
+                                                                    className="absolute top-1/2 right-2.5 mt-1 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                                    aria-label="Hapus pencarian"
+                                                                >
+                                                                    <X className="h-3.5 w-3.5" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </DialogHeader>
+
+                                                    <div className="flex items-center justify-between border-b bg-muted/30 px-5 py-2 text-[11px] text-muted-foreground">
+                                                        <span>
+                                                            Menampilkan{' '}
+                                                            <strong className="text-foreground">
+                                                                {visibleBrandOptions.length}
+                                                            </strong>{' '}
+                                                            dari{' '}
+                                                            <strong className="text-foreground">
+                                                                {filteredBrandOptions.length}
+                                                            </strong>{' '}
+                                                            hasil
+                                                        </span>
+                                                        <span>Tekan Enter untuk pilih teratas</span>
+                                                    </div>
+
+                                                    <div className="flex-1 overflow-y-auto p-2">
+                                                        <div className="space-y-1">
+                                                            {!brandSearch.trim() && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setSelectedBrand('');
+                                                                        setVisibleLimit(60);
+                                                                        setBrandPickerOpen(false);
+                                                                    }}
+                                                                    className={cn(
+                                                                        'flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition',
+                                                                        selectedBrand === ''
+                                                                            ? 'bg-primary/10 font-semibold text-primary'
+                                                                            : 'text-foreground hover:bg-muted',
+                                                                    )}
+                                                                >
+                                                                    <span>
+                                                                        Semua {brandPickerMeta.unit}
+                                                                    </span>
+                                                                    {selectedBrand === '' && (
+                                                                        <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+                                                                    )}
+                                                                </button>
+                                                            )}
+
+                                                            {visibleBrandOptions.length === 0 ? (
+                                                                <div className="flex flex-col items-center justify-center gap-1.5 py-10 text-center">
+                                                                    <Search className="h-7 w-7 text-muted-foreground/40" />
+                                                                    <p className="text-sm font-medium text-foreground">
+                                                                        Tidak ditemukan
+                                                                    </p>
+                                                                    <p className="text-xs text-muted-foreground">
+                                                                        Coba kata kunci lain untuk "{brandSearch}".
+                                                                    </p>
+                                                                </div>
+                                                            ) : (
+                                                                <>
+                                                                    {visibleBrandOptions.map((b) => {
+                                                                        const active =
+                                                                            selectedBrand === b;
+                                                                        return (
+                                                                            <button
+                                                                                key={b}
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    setSelectedBrand(b);
+                                                                                    setVisibleLimit(60);
+                                                                                    setBrandPickerOpen(
+                                                                                        false,
+                                                                                    );
+                                                                                }}
+                                                                                className={cn(
+                                                                                    'flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition',
+                                                                                    active
+                                                                                        ? 'bg-primary/10 font-semibold text-primary'
+                                                                                        : 'text-foreground hover:bg-muted',
+                                                                                )}
+                                                                            >
+                                                                                <span className="truncate">
+                                                                                    {b}
+                                                                                </span>
+                                                                                {active && (
+                                                                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+                                                                                )}
+                                                                            </button>
+                                                                        );
+                                                                    })}
+
+                                                                    {filteredBrandOptions.length >
+                                                                        visibleBrandOptions.length && (
+                                                                        <div className="pt-2 pb-1 text-center">
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="outline"
+                                                                                size="sm"
+                                                                                onClick={() =>
+                                                                                    setBrandRenderLimit(
+                                                                                        (prev) =>
+                                                                                            prev + 50,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                Tampilkan 50 Lainnya (sisa{' '}
+                                                                                {filteredBrandOptions.length -
+                                                                                    visibleBrandOptions.length}
+                                                                                )
+                                                                            </Button>
+                                                                        </div>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </DialogContent>
+                                            </Dialog>
+                                        </div>
+                                    )}
+
                                     {/* Form Input Tujuan Dinamis */}
                                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                                         <div
                                             className={cn(
                                                 'space-y-1.5',
                                                 activeCategory.hasZoneId
-                                                    ? 'lg:col-span-5'
-                                                    : isPostpaidOnlyCategory
+                                                    ? isTargetReady
+                                                        ? 'lg:col-span-5'
+                                                        : 'lg:col-span-8'
+                                                    : isPostpaidOnlyCategory || !isTargetReady
                                                       ? 'lg:col-span-12'
                                                       : 'lg:col-span-7',
                                             )}
@@ -1608,7 +1907,12 @@ export default function TenantPpobPage({ initialWallet }: Props) {
 
                                         {/* Input Zone / Server ID Khusus Games */}
                                         {activeCategory.hasZoneId && (
-                                            <div className="space-y-1.5 lg:col-span-3">
+                                            <div
+                                                className={cn(
+                                                    'space-y-1.5',
+                                                    isTargetReady ? 'lg:col-span-3' : 'lg:col-span-4',
+                                                )}
+                                            >
                                                 <Label htmlFor="ppob-zone-id">
                                                     Zone / Server ID{' '}
                                                     <span className="font-normal text-muted-foreground">
@@ -1633,8 +1937,8 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                             </div>
                                         )}
 
-                                        {/* Cari Nominal (untuk kategori Prabayar / Hybrid) */}
-                                        {!isPostpaidOnlyCategory && (
+                                        {/* Cari Nominal (hanya tampil setelah user mengisi nomor tujuan) */}
+                                        {!isPostpaidOnlyCategory && isTargetReady && (
                                             <div
                                                 className={cn(
                                                     'space-y-1.5',
@@ -1741,49 +2045,35 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                         </div>
                                     )}
 
-                                    {/* Provider / Brand Chips (hanya untuk kategori dengan >1 brand & non-postpaid-only) */}
-                                    {!isPostpaidOnlyCategory && availableBrands.length > 1 && (
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setSelectedBrand('');
-                                                    setVisibleLimit(60);
-                                                }}
-                                                className={cn(
-                                                    'rounded-md px-2.5 py-1 text-xs font-medium transition',
-                                                    selectedBrand === ''
-                                                        ? 'bg-primary text-primary-foreground'
-                                                        : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground',
-                                                )}
-                                            >
-                                                Semua Provider
-                                            </button>
-                                            {availableBrands.map((b) => (
-                                                <button
-                                                    key={b}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setSelectedBrand(b);
-                                                        setVisibleLimit(60);
-                                                    }}
-                                                    className={cn(
-                                                        'rounded-md px-2.5 py-1 text-xs font-medium transition',
-                                                        selectedBrand === b
-                                                            ? 'bg-primary text-primary-foreground'
-                                                            : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground',
-                                                    )}
-                                                >
-                                                    {b}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    )}
                                 </CardContent>
                             </Card>
 
-                            {/* Daftar Nominal Produk (untuk Prabayar / Hybrid) */}
+                            {/* Daftar Nominal Produk (hanya tampil setelah user mengisi form nomor tujuan) */}
                             {!isPostpaidOnlyCategory && (
+                                !isTargetReady ? (
+                                    <Card className="border-dashed bg-muted/20">
+                                        <CardContent className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+                                            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border bg-background p-2 shadow-xs">
+                                                <img
+                                                    src={activeCategory.icon}
+                                                    alt={activeCategory.label}
+                                                    width={28}
+                                                    height={28}
+                                                    className="h-7 w-7 object-contain opacity-80"
+                                                />
+                                            </div>
+                                            <p className="text-sm font-semibold text-foreground">
+                                                Isi {dynamicInputConfig.label} terlebih dahulu
+                                            </p>
+                                            <p className="max-w-md text-xs text-muted-foreground">
+                                                Masukkan minimal <strong>{minRevealLength} karakter</strong> pada form di atas untuk menampilkan daftar nominal {activeCategory.label}
+                                                {activeCategory.inputKind === 'phone'
+                                                    ? ' dan mendeteksi operator otomatis.'
+                                                    : '.'}
+                                            </p>
+                                        </CardContent>
+                                    </Card>
+                                ) : (
                                 <>
                                     {loadingProducts ? (
                                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1901,6 +2191,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                         </>
                                     )}
                                 </>
+                                )
                             )}
                         </>
                     )}

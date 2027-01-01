@@ -164,6 +164,7 @@ Route::name('admin.')->group(function () {
         'admin.session-fresh',
     ])->group(function () {
         Route::get('admin/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('admin/dashboard/export', [AdminDashboardController::class, 'export'])->name('dashboard.export');
         Route::get('admin/tenant-analytics', [TenantAnalyticsController::class, 'index'])->name('tenant-analytics.index');
         Route::get('admin/ppob-finance', [PpobFinanceController::class, 'index'])->name('ppob-finance.index');
         Route::get('admin/ppob-finance/export', [PpobFinanceController::class, 'export'])->name('ppob-finance.export');

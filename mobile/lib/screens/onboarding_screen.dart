@@ -4,22 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../theme/app_theme.dart';
+import '../widgets/auth_theme_tokens.dart';
 
-/// Halaman Onboarding ("Let's Get Started") modern untuk pengguna baru MejaKas.
-/// Hanya tampil sekali saat instalasi pertama (first-launch only) agar kasir
-/// yang sudah terbiasa tidak terhambat saat login harian.
+/// Halaman Onboarding 3-langkah MejaKas (selaras 100% dengan template
+/// `design/templates/mobile/1-onbording.html` s/d `3-onbording.html`),
+/// mendukung Mode Terang & Mode Gelap Navy, precache aset untuk swipe 0ms lag,
+/// serta layout responsif dari HP 320px hingga tablet.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.onLogin,
-    required this.onRegister,
+    this.onRegister,
   });
 
   static const String _prefKey = 'mejakas_onboarding_completed_v1';
 
   final VoidCallback onLogin;
-  final VoidCallback onRegister;
+  final VoidCallback? onRegister;
 
   static Future<bool> hasCompleted() async {
     try {
@@ -52,25 +53,26 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   static const _slides = <_OnboardingSlideData>[
     _OnboardingSlideData(
-      badge: 'KASIR MODERN UMKM',
-      title: 'Kasir Cepat,\nStruk Langsung Jadi',
+      title: 'Kasir Cepat, Struk Langsung Jadi',
       subtitle:
-          'Catat pesanan dalam hitungan detik, cetak struk thermal Bluetooth, atau kirim struk PDF langsung ke WhatsApp pelanggan.',
+          'Catat pesanan, kelola meja, dan cetak struk pelanggan lebih cepat tanpa antre.',
       imageAsset: 'assets/images/onboarding_slide_1.jpg',
+      semanticLabel: 'Maskot MejaKas melayani kasir dan mencetak struk',
     ),
     _OnboardingSlideData(
-      badge: 'PULSA, TOKEN PLN & E-WALLET',
-      title: 'Cuan Tambahan\ndari Transaksi PPOB',
+      title: 'Cuan Tambahan dari Transaksi PPOB',
       subtitle:
-          'Jual token listrik, pulsa, dan top-up e-wallet dari satu aplikasi. Harga jual otomatis dibulatkan rapi tanpa ribet uang receh.',
+          'Jual pulsa, token listrik, dan top-up e-wallet langsung dari satu aplikasi kasir.',
       imageAsset: 'assets/images/onboarding_slide_2.jpg',
+      semanticLabel: 'Maskot MejaKas melayani transaksi pulsa dan token PLN',
     ),
     _OnboardingSlideData(
-      badge: 'LAPORAN & KONTROL TOKO',
-      title: 'Pantau Omzet &\nShift Real-Time',
+      title: 'Pantau Omzet & Shift Real-Time',
       subtitle:
-          'Grafik penjualan harian, kontrol stok otomatis, hingga manajemen kasir dan banyak cabang langsung dari genggaman Anda.',
+          'Laporan penjualan harian dan rekap shift kasir otomatis tersusun rapi tanpa selisih.',
       imageAsset: 'assets/images/onboarding_slide_3.jpg',
+      semanticLabel:
+          'Maskot MejaKas memantau laporan real-time dan rekap shift kasir',
     ),
   ];
 
@@ -79,7 +81,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     super.initState();
     _floatController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3400),
+      duration: const Duration(milliseconds: 3200),
     );
   }
 
@@ -87,12 +89,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    // Precache semua aset maskot sekali di awal agar swipe antar slide 0ms lag.
+    // Precache semua aset maskot sekali di awal agar perpindahan slide mulus tanpa jeda.
     if (!_precached) {
       _precached = true;
       for (final slide in _slides) {
         precacheImage(
-          AssetImage(slide.imageAsset),
+          ResizeImage(AssetImage(slide.imageAsset), width: 640),
           context,
           onError: (_, __) {},
         );
@@ -119,193 +121,253 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     widget.onLogin();
   }
 
-  void _completeAndGoRegister() {
-    OnboardingScreen.markCompleted();
-    widget.onRegister();
+  void _goToPage(int index) {
+    if (index == _currentPage) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
   }
 
-  void _nextPage() {
+  void _handlePrimaryAction() {
     if (_currentPage < _slides.length - 1) {
       _pageController.nextPage(
-        duration: const Duration(milliseconds: 360),
+        duration: const Duration(milliseconds: 320),
         curve: Curves.easeOutCubic,
       );
     } else {
-      _completeAndGoRegister();
+      _completeAndGoLogin();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = AuthPalette.of(context);
     final isLast = _currentPage == _slides.length - 1;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = screenWidth < 360;
+    final hPad = isCompact ? 20.0 : 24.0;
+    final accentSize = isCompact ? 168.0 : 208.0;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
+      value: (p.isDark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
-        backgroundColor: Colors.white,
-        body: SafeArea(
-          child: Column(
-            children: [
-              // Top bar: brand logo + Skip button
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                child: Row(
-                  children: [
-                    const _BrandMark(),
-                    const Spacer(),
-                    AnimatedOpacity(
-                      opacity: isLast ? 0 : 1,
-                      duration: const Duration(milliseconds: 220),
-                      child: IgnorePointer(
-                        ignoring: isLast,
-                        child: TextButton(
-                          onPressed: _completeAndGoLogin,
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.slate600,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            shape: const StadiumBorder(),
-                          ),
-                          child: const Text(
-                            'Lewati',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+        backgroundColor: p.surface,
+        body: Stack(
+          children: [
+            // Top-Right Subtle Organic Accent Shape (0.06 di Light, 0.28 di Dark Navy)
+            Positioned(
+              top: -32,
+              right: -32,
+              child: IgnorePointer(
+                child: CustomPaint(
+                  size: Size.square(accentSize),
+                  painter: AuthOrganicAccentPainter(
+                    color: p.accentShape,
+                    opacity: p.isDark ? 0.28 : 0.06,
+                  ),
                 ),
               ),
+            ),
 
-              // Main PageView
-              Expanded(
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: _slides.length,
-                  onPageChanged: (index) {
-                    setState(() => _currentPage = index);
-                  },
-                  itemBuilder: (context, index) {
-                    return _OnboardingSlideView(
-                      data: _slides[index],
-                      floatAnimation: _floatController,
-                    );
-                  },
-                ),
-              ),
-
-              // Bottom dock: expanding pill indicators + CTAs
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Animated pill page indicator
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(_slides.length, (i) {
-                        final active = i == _currentPage;
-                        return AnimatedContainer(
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          height: 7,
-                          width: active ? 28 : 7,
-                          decoration: BoxDecoration(
-                            color: active
-                                ? AppColors.navy
-                                : AppColors.slate300,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 22),
-
-                    // Primary CTA
-                    SizedBox(
-                      width: double.infinity,
-                      height: 54,
-                      child: FilledButton(
-                        onPressed: _nextPage,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.navy,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          elevation: 0,
-                        ),
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 448),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Top Header: Brand Lockup + Lewati / Siap Mulai + Toggle Dark Navy
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 8),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              isLast ? 'Mulai Sekarang' : 'Lanjut',
-                              style: const TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.2,
-                              ),
+                            Flexible(
+                              child: _OnboardingBrandLockup(palette: p),
                             ),
                             const SizedBox(width: 8),
-                            Icon(
-                              isLast
-                                  ? Icons.rocket_launch_rounded
-                                  : Icons.arrow_forward_rounded,
-                              size: 18,
-                              color: AppColors.amber,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 200),
+                                  child: isLast
+                                      ? Container(
+                                          key: const ValueKey('ready_tag'),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: p.inputBg,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: p.border.withValues(
+                                                alpha: p.isDark ? 0.9 : 0.6,
+                                              ),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'Siap Mulai',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: p.primaryText,
+                                            ),
+                                          ),
+                                        )
+                                      : TextButton(
+                                          key: const ValueKey(
+                                              'onboarding_skip_btn'),
+                                          onPressed: _completeAndGoLogin,
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: p.mutedText,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            shape: const StadiumBorder(),
+                                          ),
+                                          child: const Text(
+                                            'Lewati',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                                const SizedBox(width: 8),
+                                const AuthThemeToggleButton(),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
 
-                    // Secondary CTA (direct login)
-                    SizedBox(
-                      height: 42,
-                      child: TextButton(
-                        key: const ValueKey('onboarding_login_btn'),
-                        onPressed: _completeAndGoLogin,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.slate600,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: RichText(
-                          text: const TextSpan(
-                            style: TextStyle(
-                              fontFamily: 'PlusJakartaSans',
-                              fontSize: 13.5,
-                              color: AppColors.slate600,
-                            ),
-                            children: [
-                              TextSpan(text: 'Sudah punya akun? '),
-                              TextSpan(
-                                text: 'Masuk',
-                                style: TextStyle(
-                                  color: AppColors.navy,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
+                      // Center Hero PageView (Swipeable 3 Slides)
+                      Expanded(
+                        child: PageView.builder(
+                          controller: _pageController,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: _slides.length,
+                          onPageChanged: (index) {
+                            setState(() => _currentPage = index);
+                          },
+                          itemBuilder: (context, index) {
+                            return _OnboardingSlideView(
+                              data: _slides[index],
+                              palette: p,
+                              horizontalPadding: hPad,
+                              floatAnimation: _floatController,
+                            );
+                          },
                         ),
                       ),
-                    ),
-                  ],
+
+                      // Bottom Footer: 3-Step Indicator + Primary Pill CTA
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 24),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            // 3-Step Pill Indicator (dapat diketuk untuk lompat slide)
+                            Semantics(
+                              label:
+                                  'Langkah ${_currentPage + 1} dari ${_slides.length}',
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: List.generate(_slides.length, (i) {
+                                  final active = i == _currentPage;
+                                  return GestureDetector(
+                                    onTap: () => _goToPage(i),
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3,
+                                        vertical: 8,
+                                      ),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 240),
+                                        curve: Curves.easeOutCubic,
+                                        width: active ? 24 : 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: active
+                                              ? p.primaryBtnBg
+                                              : p.border,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+
+                            // Primary Pill Button ("Lanjut" / "Masuk Sekarang")
+                            Flexible(
+                              child: SizedBox(
+                                height: 48,
+                                child: FilledButton(
+                                  key: const ValueKey('onboarding_primary_btn'),
+                                  onPressed: _handlePrimaryAction,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: p.primaryBtnBg,
+                                    foregroundColor: p.primaryBtnFg,
+                                    elevation: 0,
+                                    minimumSize: const Size(0, 48),
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: isCompact ? 18 : 24,
+                                    ),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          isLast ? 'Masuk Sekarang' : 'Lanjut',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 0.1,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 18,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -314,120 +376,129 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
 class _OnboardingSlideData {
   const _OnboardingSlideData({
-    required this.badge,
     required this.title,
     required this.subtitle,
     required this.imageAsset,
+    required this.semanticLabel,
   });
 
-  final String badge;
   final String title;
   final String subtitle;
   final String imageAsset;
+  final String semanticLabel;
 }
 
 class _OnboardingSlideView extends StatelessWidget {
   const _OnboardingSlideView({
     required this.data,
+    required this.palette,
+    required this.horizontalPadding,
     required this.floatAnimation,
   });
 
   final _OnboardingSlideData data;
+  final AuthPalette palette;
+  final double horizontalPadding;
   final Animation<double> floatAnimation;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 480;
-        final heroSize = compact ? 210.0 : 272.0;
+        final isShort = constraints.maxHeight < 460;
+        final isNarrow = constraints.maxWidth < 360;
+        final heroSize = isShort
+            ? (constraints.maxHeight * 0.44).clamp(132.0, 210.0)
+            : (isNarrow ? 228.0 : 284.0);
 
         return SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: 12,
+          ),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 24)
+                  .clamp(0.0, double.infinity),
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(height: compact ? 6 : 12),
-                SizedBox(
-                  height: heroSize,
-                  width: heroSize,
-                  child: AnimatedBuilder(
-                    animation: floatAnimation,
-                    builder: (context, child) {
-                      final dy =
-                          math.sin(floatAnimation.value * math.pi) * 6.0;
-                      return Transform.translate(
-                        offset: Offset(0, -dy),
-                        child: child,
-                      );
-                    },
-                    child: Image.asset(
-                      data.imageAsset,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
-                      semanticLabel: data.title.replaceAll('\n', ' '),
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.storefront_rounded,
-                        size: 96,
-                        color: AppColors.navy,
+                // Centered Mascot Illustration (GPU-composited RepaintBoundary)
+                Center(
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: floatAnimation,
+                      builder: (context, child) {
+                        final dy =
+                            math.sin(floatAnimation.value * math.pi) * 5.0;
+                        return Transform.translate(
+                          offset: Offset(0, -dy),
+                          child: child,
+                        );
+                      },
+                      child: Container(
+                        width: heroSize,
+                        height: heroSize,
+                        padding: palette.isDark
+                            ? const EdgeInsets.all(14)
+                            : EdgeInsets.zero,
+                        decoration: palette.isDark
+                            ? BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(28),
+                                border: Border.all(
+                                  color: palette.border,
+                                  width: 1.5,
+                                ),
+                              )
+                            : null,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            palette.isDark ? 18 : 0,
+                          ),
+                          child: Image.asset(
+                            data.imageAsset,
+                            fit: BoxFit.contain,
+                            cacheWidth: 640,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.medium,
+                            semanticLabel: data.semanticLabel,
+                            errorBuilder: (_, __, ___) => Icon(
+                              Icons.storefront_rounded,
+                              size: 88,
+                              color: palette.primaryText,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-                SizedBox(height: compact ? 16 : 24),
+                SizedBox(height: isShort ? 18 : 28),
 
-                // Eyebrow badge
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.orangeSoft,
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: AppColors.orangeBorder),
-                  ),
-                  child: Text(
-                    data.badge,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.7,
-                      color: AppColors.navy,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Headline
+                // Left-Aligned Copy Block (sesuai template MejaKas Onboarding 1–3)
                 Text(
                   data.title,
-                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: compact ? 24 : 28,
-                    fontWeight: FontWeight.w800,
-                    height: 1.18,
-                    letterSpacing: -0.7,
-                    color: AppColors.ink,
+                    fontSize: isNarrow || isShort ? 26 : 32,
+                    fontWeight: FontWeight.w700,
+                    height: 1.19,
+                    letterSpacing: -0.5,
+                    color: palette.primaryText,
                   ),
                 ),
-                const SizedBox(height: 12),
-
-                // Subtitle
+                const SizedBox(height: 8),
                 Text(
                   data.subtitle,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
-                    height: 1.55,
-                    color: AppColors.slate600,
+                    height: 1.45,
+                    color: palette.mutedText,
                   ),
                 ),
-                const SizedBox(height: 12),
               ],
             ),
           ),
@@ -437,8 +508,10 @@ class _OnboardingSlideView extends StatelessWidget {
   }
 }
 
-class _BrandMark extends StatelessWidget {
-  const _BrandMark();
+class _OnboardingBrandLockup extends StatelessWidget {
+  const _OnboardingBrandLockup({required this.palette});
+
+  final AuthPalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -446,46 +519,48 @@ class _BrandMark extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 32,
-          height: 32,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
-            color: AppColors.navy,
-            borderRadius: BorderRadius.circular(9),
+            color: palette.brandBoxBg,
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Stack(
-            alignment: Alignment.center,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text(
+              Text(
                 'M',
                 style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                  height: 1,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: palette.brandBoxText,
+                  height: 1.0,
                 ),
               ),
-              Positioned(
-                bottom: 5,
-                child: Container(
-                  width: 14,
-                  height: 2.5,
-                  decoration: BoxDecoration(
-                    color: AppColors.amber,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
+              const SizedBox(height: 3),
+              Container(
+                width: 14,
+                height: 2.2,
+                decoration: BoxDecoration(
+                  color: palette.orangeAccent,
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 9),
-        const Text(
-          'mejakas',
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.7,
-            color: AppColors.ink,
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(
+            'MejaKas',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: palette.primaryText,
+            ),
           ),
         ),
       ],

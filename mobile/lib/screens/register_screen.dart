@@ -6,21 +6,10 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../utils/form_feedback.dart';
+import '../widgets/auth_theme_tokens.dart';
 import '../widgets/login_animations.dart' show FadeSlideIn;
 
-/// Palet warna resmi template MejaKas — Daftar (Putih), selaras 100% dengan LoginScreen.
-abstract final class _RegPalette {
-  static const Color navy = Color(0xFF131A38);
-  static const Color orangeAccent = Color(0xFFFE932C);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color inputBg = Color(0xFFF2F4EE);
-  static const Color outlineVariant = Color(0xFFC0C9BE);
-  static const Color onSurfaceVariant = Color(0xFF404941);
-  static const Color danger = Color(0xFFBA1A1A);
-  static const Color success = Color(0xFF14532D);
-}
-
-/// Halaman Registrasi Toko Baru MejaKas (Clean White + Organic Navy Accent + Pill Form),
+/// Halaman Registrasi Toko Baru MejaKas (Mode Terang & Mode Gelap Navy + Organic Accent + Pill Form),
 /// mendukung pendaftaran manual + verifikasi OTP 6-digit dan Daftar dengan Google.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({
@@ -40,8 +29,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _ownerName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _otpCtrl = TextEditingController();
-  final _otpFocus = FocusNode();
+  final List<TextEditingController> _otpCtrls =
+      List.generate(6, (_) => TextEditingController());
+  final List<FocusNode> _otpFocusNodes =
+      List.generate(6, (_) => FocusNode());
 
   bool _hidePass = true;
   bool _busy = false;
@@ -59,9 +50,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _ownerName.dispose();
     _email.dispose();
     _password.dispose();
-    _otpCtrl.dispose();
-    _otpFocus.dispose();
+    for (final c in _otpCtrls) {
+      c.dispose();
+    }
+    for (final n in _otpFocusNodes) {
+      n.dispose();
+    }
     super.dispose();
+  }
+
+  String get _otpCode => _otpCtrls.map((c) => c.text.trim()).join();
+
+  void _clearOtpBoxes() {
+    for (final c in _otpCtrls) {
+      c.clear();
+    }
+  }
+
+  String _maskEmail(String email) {
+    final parts = email.split('@');
+    if (parts.length != 2 || parts[0].isEmpty) return email;
+    final name = parts[0];
+    final visible = name.length <= 3 ? name.substring(0, 1) : name.substring(0, 3);
+    return '$visible***@${parts[1]}';
+  }
+
+  String _formatCountdown(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   String _resolvedServerUrl() {
@@ -98,16 +115,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
       showFormValidationAlert(context, message, 'Pendaftaran Gagal');
       return;
     }
+    final p = AuthPalette.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(
+            message,
+            style: TextStyle(color: isSuccess ? Colors.white : p.primaryBtnFg),
+          ),
           behavior: SnackBarBehavior.floating,
           shape: const StadiumBorder(),
           backgroundColor: isSuccess
-              ? _RegPalette.success
-              : _RegPalette.navy,
+              ? const Color(0xFF14532D)
+              : p.primaryBtnBg,
         ),
       );
   }
@@ -142,15 +163,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
         setState(() {
           _awaitingOtp = true;
           _pendingEmail = _email.text.trim();
-          _otpCtrl.clear();
+          _clearOtpBoxes();
         });
-        _startCooldown(60);
+        _startCooldown(45);
         _showNotice(
           'Kode OTP 6 digit telah dikirim ke $_pendingEmail',
           isSuccess: true,
         );
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _otpFocus.requestFocus();
+          if (mounted) _otpFocusNodes.first.requestFocus();
         });
       } else if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop(true);
@@ -164,9 +185,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _submitOtp() async {
     FocusScope.of(context).unfocus();
-    final code = _otpCtrl.text.trim();
+    final code = _otpCode;
     if (code.length != 6) {
-      _showNotice('Masukkan 6 digit kode OTP dari email Anda.', isError: true);
+      _showNotice('Lengkapi 6 digit kode OTP dari email Anda.', isError: true);
       return;
     }
     if (_busy) return;
@@ -213,12 +234,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     String? storeName = _storeName.text.trim();
     if (storeName.length < 2) {
+      final p = AuthPalette.of(context);
       final storeCtrl = TextEditingController(text: storeName);
       storeName = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
-        backgroundColor: Colors.white,
+        backgroundColor: p.isDark ? p.inputBg : p.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -234,20 +256,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'Daftar dengan Google',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: _RegPalette.navy,
+                    color: p.primaryText,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Masukkan nama toko Anda dulu, lalu pilih akun Google.',
                   style: TextStyle(
                     fontSize: 13,
-                    color: _RegPalette.onSurfaceVariant,
+                    color: p.mutedText,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -257,12 +279,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+                  style: TextStyle(fontSize: 14, color: p.primaryText),
                   decoration: _pillDecoration(
+                    p,
                     hintText: 'Nama Toko / Usaha',
-                    suffixIcon: const Icon(
+                    suffixIcon: Icon(
                       Icons.storefront_outlined,
                       size: 20,
-                      color: _RegPalette.onSurfaceVariant,
+                      color: p.mutedText,
                     ),
                   ),
                 ),
@@ -273,19 +297,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     onPressed: () =>
                         Navigator.of(ctx).pop(storeCtrl.text.trim()),
                     style: FilledButton.styleFrom(
-                      backgroundColor: _RegPalette.navy,
-                      foregroundColor: _RegPalette.surface,
+                      backgroundColor: p.primaryBtnBg,
+                      foregroundColor: p.primaryBtnFg,
                       elevation: 0,
                       shape: const StadiumBorder(),
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Lanjut Pilih Akun Google',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: Text(
+                            'Lanjut Pilih Akun Google',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         SizedBox(width: 8),
@@ -325,38 +354,42 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  InputDecoration _pillDecoration({
+  InputDecoration _pillDecoration(
+    AuthPalette p, {
     required String hintText,
     required Widget suffixIcon,
   }) {
     final baseBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(999),
       borderSide: BorderSide(
-        color: _RegPalette.outlineVariant.withValues(alpha: 0.6),
+        color: p.border.withValues(alpha: p.isDark ? 0.9 : 0.6),
       ),
     );
     return InputDecoration(
       hintText: hintText,
       hintStyle: TextStyle(
         fontSize: 14,
-        color: _RegPalette.onSurfaceVariant.withValues(alpha: 0.75),
+        color: p.mutedText.withValues(alpha: 0.8),
       ),
       filled: true,
-      fillColor: _RegPalette.inputBg,
+      fillColor: p.inputBg,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
       border: baseBorder,
       enabledBorder: baseBorder,
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(999),
-        borderSide: const BorderSide(color: _RegPalette.navy, width: 1.4),
+        borderSide: BorderSide(
+          color: p.isDark ? p.orangeAccent : p.primaryText,
+          width: 1.4,
+        ),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(999),
-        borderSide: const BorderSide(color: _RegPalette.danger, width: 1.2),
+        borderSide: BorderSide(color: p.danger, width: 1.2),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(999),
-        borderSide: const BorderSide(color: _RegPalette.danger, width: 1.5),
+        borderSide: BorderSide(color: p.danger, width: 1.5),
       ),
       suffixIcon: Padding(
         padding: const EdgeInsets.only(right: 8),
@@ -367,28 +400,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AuthPalette.of(context);
     final providerLoading =
         context.select<AuthProvider, bool>((a) => a.loading);
     final isBusy = _busy || providerLoading;
 
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = screenWidth < 360;
+    final accentSize = isCompact ? 172.0 : 224.0;
+    final hPad = isCompact ? 20.0 : 24.0;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
+      value: (p.isDark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
       child: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
-          backgroundColor: _RegPalette.surface,
+          backgroundColor: p.surface,
           body: Stack(
             children: [
-              // Top-Right Organic Accent Shape (MejaKas Navy #131A38 on Clean White)
+              // Top-Right Organic Accent Shape (adaptif Terang & Gelap Navy)
               Positioned(
                 top: -24,
                 right: -24,
                 child: IgnorePointer(
                   child: CustomPaint(
-                    size: const Size(224, 224),
-                    painter: _TopRightOrganicAccentPainter(),
+                    size: Size.square(accentSize),
+                    painter: AuthOrganicAccentPainter(color: p.accentShape),
                   ),
                 ),
               ),
@@ -398,119 +438,173 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   builder: (context, constraints) {
                     return SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: hPad,
                         vertical: 20,
                       ),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: (constraints.maxHeight - 40)
-                              .clamp(0.0, double.infinity),
-                          maxWidth: 448,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Top-Left Brand Lockup
-                            FadeSlideIn(
-                              delay: Duration.zero,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 40,
-                                    height: 40,
-                                    decoration: BoxDecoration(
-                                      color: _RegPalette.navy,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: (constraints.maxHeight - 40)
+                                .clamp(0.0, double.infinity),
+                            maxWidth: 448,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Top Header: Back Button (saat OTP) + Brand Lockup + Toggle Mode Gelap Navy
+                              FadeSlideIn(
+                                delay: Duration.zero,
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Text(
-                                          'M',
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                            color: _RegPalette.surface,
-                                            height: 1.0,
+                                        if (_awaitingOtp) ...[
+                                          Material(
+                                            color: p.inputBg,
+                                            shape: CircleBorder(
+                                              side: BorderSide(
+                                                color: p.border.withValues(
+                                                  alpha: p.isDark ? 0.9 : 0.6,
+                                                ),
+                                              ),
+                                            ),
+                                            child: InkWell(
+                                              customBorder:
+                                                  const CircleBorder(),
+                                              onTap: isBusy
+                                                  ? null
+                                                  : () => setState(
+                                                        () => _awaitingOtp =
+                                                            false,
+                                                      ),
+                                              child: SizedBox(
+                                                width: 40,
+                                                height: 40,
+                                                child: Icon(
+                                                  Icons.arrow_back_rounded,
+                                                  size: 20,
+                                                  color: p.primaryText,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                        ],
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: p.brandBoxBg,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                'M',
+                                                style: TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: p.brandBoxText,
+                                                  height: 1.0,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Container(
+                                                width: 14,
+                                                height: 2.2,
+                                                decoration: BoxDecoration(
+                                                  color: p.orangeAccent,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        const SizedBox(height: 3),
-                                        Container(
-                                          width: 14,
-                                          height: 2.2,
-                                          decoration: BoxDecoration(
-                                            color: _RegPalette.orangeAccent,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
+                                        const SizedBox(width: 10),
+                                        Text(
+                                          'MejaKas',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.2,
+                                            color: p.primaryText,
                                           ),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  const Text(
-                                    'MejaKas',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.2,
-                                      color: _RegPalette.navy,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            // Main Content (Step 1 Form or Step 2 OTP)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 24),
-                              child: _awaitingOtp
-                                  ? _buildOtpStep(isBusy)
-                                  : _buildRegisterForm(isBusy),
-                            ),
-
-                            // Footer Sign In Link
-                            FadeSlideIn(
-                              delay: const Duration(milliseconds: 300),
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Text(
-                                      'Sudah punya akun? ',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        color: _RegPalette.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    GestureDetector(
-                                      onTap: isBusy
-                                          ? null
-                                          : () {
-                                              if (Navigator.of(context)
-                                                  .canPop()) {
-                                                Navigator.of(context).pop();
-                                              }
-                                            },
-                                      child: const Text(
-                                        'Masuk',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: _RegPalette.navy,
-                                        ),
-                                      ),
-                                    ),
+                                    const AuthThemeToggleButton(),
                                   ],
                                 ),
                               ),
-                            ),
-                          ],
+
+                              // Main Content (Step 1 Form or Step 2 OTP)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 24),
+                                child: _awaitingOtp
+                                    ? _buildOtpStep(p, isBusy)
+                                    : _buildRegisterForm(p, isBusy),
+                              ),
+
+                              // Footer Link (berubah sesuai langkah Register vs OTP)
+                              FadeSlideIn(
+                                delay: const Duration(milliseconds: 300),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        _awaitingOtp
+                                            ? 'Salah alamat email? '
+                                            : 'Sudah punya akun? ',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: p.mutedText,
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: isBusy
+                                            ? null
+                                            : () {
+                                                if (_awaitingOtp) {
+                                                  setState(
+                                                    () => _awaitingOtp = false,
+                                                  );
+                                                } else if (Navigator.of(context)
+                                                    .canPop()) {
+                                                  Navigator.of(context).pop();
+                                                }
+                                              },
+                                        child: Text(
+                                          _awaitingOtp
+                                              ? 'Ubah Email'
+                                              : 'Masuk',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.primaryText,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -524,7 +618,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _buildRegisterForm(bool isBusy) {
+  Widget _buildRegisterForm(AuthPalette p, bool isBusy) {
     return AutofillGroup(
       child: Form(
         key: _form,
@@ -532,8 +626,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Headline + Subtitle
-            const FadeSlideIn(
-              delay: Duration(milliseconds: 50),
+            FadeSlideIn(
+              delay: const Duration(milliseconds: 50),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -544,16 +638,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       fontWeight: FontWeight.w700,
                       height: 1.18,
                       letterSpacing: -0.5,
-                      color: _RegPalette.navy,
+                      color: p.primaryText,
                     ),
                   ),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 6),
                   Text(
                     'Mulai kelola kasir dan laporan toko dalam satu menit.',
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.4,
-                      color: _RegPalette.onSurfaceVariant,
+                      color: p.mutedText,
                     ),
                   ),
                 ],
@@ -570,13 +664,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.organizationName],
                 enabled: !isBusy,
-                style: const TextStyle(fontSize: 14, color: _RegPalette.navy),
+                style: TextStyle(fontSize: 14, color: p.primaryText),
                 decoration: _pillDecoration(
+                  p,
                   hintText: 'Nama Toko / Usaha',
-                  suffixIcon: const Icon(
+                  suffixIcon: Icon(
                     Icons.storefront_outlined,
                     size: 20,
-                    color: _RegPalette.onSurfaceVariant,
+                    color: p.mutedText,
                   ),
                 ),
                 validator: (val) => (val?.trim().length ?? 0) < 2
@@ -595,13 +690,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.name],
                 enabled: !isBusy,
-                style: const TextStyle(fontSize: 14, color: _RegPalette.navy),
+                style: TextStyle(fontSize: 14, color: p.primaryText),
                 decoration: _pillDecoration(
+                  p,
                   hintText: 'Nama Lengkap',
-                  suffixIcon: const Icon(
+                  suffixIcon: Icon(
                     Icons.person_outline_rounded,
                     size: 20,
-                    color: _RegPalette.onSurfaceVariant,
+                    color: p.mutedText,
                   ),
                 ),
                 validator: (val) => (val?.trim().length ?? 0) < 2
@@ -620,13 +716,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.email],
                 enabled: !isBusy,
-                style: const TextStyle(fontSize: 14, color: _RegPalette.navy),
+                style: TextStyle(fontSize: 14, color: p.primaryText),
                 decoration: _pillDecoration(
+                  p,
                   hintText: 'Email',
-                  suffixIcon: const Icon(
+                  suffixIcon: Icon(
                     Icons.mail_outline_rounded,
                     size: 20,
-                    color: _RegPalette.onSurfaceVariant,
+                    color: p.mutedText,
                   ),
                 ),
                 validator: (val) {
@@ -651,8 +748,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 autofillHints: const [AutofillHints.newPassword],
                 enabled: !isBusy,
                 onFieldSubmitted: (_) => _submitManual(),
-                style: const TextStyle(fontSize: 14, color: _RegPalette.navy),
+                style: TextStyle(fontSize: 14, color: p.primaryText),
                 decoration: _pillDecoration(
+                  p,
                   hintText: 'Buat Password',
                   suffixIcon: IconButton(
                     onPressed: () => setState(() => _hidePass = !_hidePass),
@@ -664,7 +762,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
                       size: 20,
-                      color: _RegPalette.onSurfaceVariant,
+                      color: p.mutedText,
                     ),
                   ),
                 ),
@@ -683,28 +781,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 child: FilledButton(
                   onPressed: isBusy ? null : _submitManual,
                   style: FilledButton.styleFrom(
-                    backgroundColor: _RegPalette.navy,
-                    foregroundColor: _RegPalette.surface,
+                    backgroundColor: p.primaryBtnBg,
+                    foregroundColor: p.primaryBtnFg,
                     elevation: 0,
                     shape: const StadiumBorder(),
                   ),
                   child: isBusy
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.2,
-                            color: Colors.white,
+                            color: p.primaryBtnFg,
                           ),
                         )
                       : const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'Daftar Sekarang',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
+                            Flexible(
+                              child: Text(
+                                'Daftar Sekarang',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                             SizedBox(width: 8),
@@ -724,24 +827,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   Expanded(
                     child: Divider(
                       height: 1,
-                      color: _RegPalette.outlineVariant.withValues(alpha: 0.7),
+                      color: p.border.withValues(alpha: 0.7),
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      'Atau Daftar Dengan',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: _RegPalette.onSurfaceVariant,
+                  Flexible(
+                    flex: 0,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        'Atau Daftar Dengan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: p.mutedText,
+                        ),
                       ),
                     ),
                   ),
                   Expanded(
                     child: Divider(
                       height: 1,
-                      color: _RegPalette.outlineVariant.withValues(alpha: 0.7),
+                      color: p.border.withValues(alpha: 0.7),
                     ),
                   ),
                 ],
@@ -749,7 +857,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Clean White Google Register Pill Button
+            // Google Register Pill Button
             FadeSlideIn(
               delay: const Duration(milliseconds: 270),
               child: SizedBox(
@@ -757,22 +865,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 child: OutlinedButton(
                   onPressed: isBusy ? null : _registerWithGoogle,
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: _RegPalette.surface,
-                    foregroundColor: _RegPalette.navy,
-                    side: const BorderSide(color: _RegPalette.outlineVariant),
+                    backgroundColor: p.googleBtnBg,
+                    foregroundColor: p.primaryText,
+                    side: BorderSide(color: p.googleBtnBorder),
                     shape: const StadiumBorder(),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      _GoogleBrandGlyph(size: 18),
-                      SizedBox(width: 10),
-                      Text(
-                        'Daftar dengan Google',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: _RegPalette.navy,
+                      const _GoogleBrandGlyph(size: 18),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          'Daftar dengan Google',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: p.primaryText,
+                          ),
                         ),
                       ),
                     ],
@@ -786,81 +899,220 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _buildOtpStep(bool isBusy) {
+  void _handleOtpBoxChanged(int index, String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 1) {
+      // Mendukung tempel (paste) langsung 6 digit OTP sekaligus
+      for (var i = 0; i < 6; i++) {
+        _otpCtrls[i].text = i < digits.length ? digits[i] : '';
+      }
+      final nextFocus = digits.length >= 6 ? 5 : digits.length;
+      _otpFocusNodes[nextFocus].requestFocus();
+      setState(() {});
+      return;
+    }
+
+    if (digits != value) {
+      _otpCtrls[index].text = digits;
+      _otpCtrls[index].selection =
+          TextSelection.collapsed(offset: digits.length);
+    }
+
+    if (digits.isNotEmpty && index < 5) {
+      _otpFocusNodes[index + 1].requestFocus();
+    } else if (digits.isEmpty && index > 0) {
+      _otpFocusNodes[index - 1].requestFocus();
+    }
+    setState(() {});
+  }
+
+  Widget _buildOtpStep(AuthPalette p, bool isBusy) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Verifikasi\nEmail Anda',
+        // Headline & Target Email (sesuai template MejaKas — Verifikasi OTP)
+        Text(
+          'Verifikasi\nKode OTP',
           style: TextStyle(
             fontSize: 32,
             fontWeight: FontWeight.w700,
             height: 1.18,
             letterSpacing: -0.5,
-            color: _RegPalette.navy,
+            color: p.primaryText,
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          'Masukkan 6 digit kode OTP yang dikirim ke $_pendingEmail.',
-          style: const TextStyle(
-            fontSize: 14,
-            height: 1.4,
-            color: _RegPalette.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 24),
-        TextField(
-          controller: _otpCtrl,
-          focusNode: _otpFocus,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          textAlign: TextAlign.center,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 10,
-            color: _RegPalette.navy,
-          ),
-          decoration: _pillDecoration(
-            hintText: '000000',
-            suffixIcon: const Icon(
-              Icons.mark_email_read_outlined,
-              size: 20,
-              color: _RegPalette.onSurfaceVariant,
+        RichText(
+          text: TextSpan(
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: p.mutedText,
             ),
-          ).copyWith(counterText: ''),
-          onSubmitted: (_) => _submitOtp(),
+            children: [
+              const TextSpan(
+                text: 'Masukkan 6 digit kode verifikasi yang telah kami kirim ke ',
+              ),
+              TextSpan(
+                text: _maskEmail(_pendingEmail),
+                style: TextStyle(
+                  color: p.primaryText,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const TextSpan(text: '.'),
+            ],
+          ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 28),
+
+        // 6 Kotak Input OTP Terpisah (adaptif di 320px hingga tablet)
+        LayoutBuilder(
+          builder: (ctx, boxConstraints) {
+            final gap = boxConstraints.maxWidth < 310 ? 5.0 : 8.0;
+            final digitSize = boxConstraints.maxWidth < 310 ? 19.0 : 22.0;
+            return Row(
+              children: List.generate(6, (idx) {
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: idx == 5 ? 0 : gap),
+                    child: SizedBox(
+                      height: 54,
+                      child: TextField(
+                        controller: _otpCtrls[idx],
+                        focusNode: _otpFocusNodes[idx],
+                        enabled: !isBusy,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        textInputAction: idx == 5
+                            ? TextInputAction.done
+                            : TextInputAction.next,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: TextStyle(
+                          fontSize: digitSize,
+                          fontWeight: FontWeight.w600,
+                          color: p.primaryText,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                        decoration: InputDecoration(
+                          hintText: '•',
+                          hintStyle: TextStyle(
+                            fontSize: digitSize,
+                            color: p.mutedText.withValues(alpha: 0.55),
+                          ),
+                          filled: true,
+                          fillColor: p.inputBg,
+                          contentPadding: EdgeInsets.zero,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: p.border
+                                  .withValues(alpha: p.isDark ? 0.9 : 0.6),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: p.border
+                                  .withValues(alpha: p.isDark ? 0.9 : 0.6),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: p.isDark ? p.orangeAccent : p.primaryText,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                        onChanged: (v) => _handleOtpBoxChanged(idx, v),
+                        onSubmitted: (_) {
+                          if (idx == 5) _submitOtp();
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            );
+          },
+        ),
+        const SizedBox(height: 18),
+
+        // Countdown & Resend Row (anti-overflow di font besar)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                'Belum menerima kode?',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: p.mutedText,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: (_resendCooldown > 0 || isBusy) ? null : _resendOtp,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                _resendCooldown > 0
+                    ? 'Kirim Ulang (${_formatCountdown(_resendCooldown)})'
+                    : 'Kirim Ulang Sekarang',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.primaryText,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+
+        // Primary Verify Pill CTA
         SizedBox(
           height: 50,
           child: FilledButton(
             onPressed: isBusy ? null : _submitOtp,
             style: FilledButton.styleFrom(
-              backgroundColor: _RegPalette.navy,
-              foregroundColor: _RegPalette.surface,
+              backgroundColor: p.primaryBtnBg,
+              foregroundColor: p.primaryBtnFg,
               elevation: 0,
               shape: const StadiumBorder(),
             ),
             child: isBusy
-                ? const SizedBox(
+                ? SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.2,
-                      color: Colors.white,
+                      color: p.primaryBtnFg,
                     ),
                   )
                 : const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        'Verifikasi & Masuk',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text(
+                          'Verifikasi Kode',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       SizedBox(width: 8),
@@ -869,69 +1121,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
           ),
         ),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            TextButton(
-              onPressed: isBusy
-                  ? null
-                  : () => setState(() => _awaitingOtp = false),
-              child: const Text(
-                'Ubah Email',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: _RegPalette.onSurfaceVariant,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: (_resendCooldown > 0 || isBusy) ? null : _resendOtp,
-              child: Text(
-                _resendCooldown > 0
-                    ? 'Kirim Ulang (${_resendCooldown}d)'
-                    : 'Kirim Ulang OTP',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: _RegPalette.navy,
-                ),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }
-}
-
-/// Bentuk organik Navy MejaKas di pojok kanan atas (sesuai path SVG template).
-class _TopRightOrganicAccentPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sx = size.width / 220.0;
-    final sy = size.height / 220.0;
-
-    final path = Path()
-      ..moveTo(110 * sx, 0)
-      ..lineTo(220 * sx, 0)
-      ..lineTo(220 * sx, 145 * sy)
-      ..cubicTo(192 * sx, 140 * sy, 175 * sx, 112 * sy, 152 * sx, 128 * sy)
-      ..cubicTo(128 * sx, 145 * sy, 104 * sx, 176 * sy, 76 * sx, 156 * sy)
-      ..cubicTo(48 * sx, 136 * sy, 86 * sx, 78 * sy, 96 * sx, 48 * sy)
-      ..cubicTo(104 * sx, 24 * sy, 102 * sx, 10 * sy, 110 * sx, 0)
-      ..close();
-
-    final paint = Paint()
-      ..color = _RegPalette.navy.withValues(alpha: 0.95)
-      ..style = PaintingStyle.fill;
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Ikon Google "G" 4 warna presisi (tanpa aset eksternal).

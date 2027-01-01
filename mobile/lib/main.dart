@@ -3,6 +3,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/pos_provider.dart';
+import 'providers/theme_provider.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
   final api = ApiClient();
   final authProvider = AuthProvider(api);
   final hasSeenOnboarding = await OnboardingScreen.hasCompleted();
+  final initialThemeMode = await ThemeProvider.loadSavedMode();
   LocalNotificationService.instance.init();
 
   runApp(
@@ -27,6 +29,9 @@ Future<void> main() async {
       providers: [
         ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider(create: (_) => PosProvider(api)),
+        ChangeNotifierProvider(
+          create: (_) => ThemeProvider(initialMode: initialThemeMode),
+        ),
       ],
       child: KasirkuApp(initialHasSeenOnboarding: hasSeenOnboarding),
     ),
@@ -59,6 +64,9 @@ class _KasirkuAppState extends State<KasirkuApp> {
     final authProvider = context.read<AuthProvider>();
     final isAuthenticated =
         context.select<AuthProvider, bool>((a) => a.isAuthenticated);
+    final themeMode = context.select<ThemeProvider?, ThemeMode>(
+      (t) => t?.themeMode ?? ThemeMode.light,
+    );
 
     final Widget screen;
     if (!_splashCompleted) {
@@ -99,6 +107,8 @@ class _KasirkuAppState extends State<KasirkuApp> {
       title: AppColors.brandName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      darkTheme: AppTheme.darkNavy,
+      themeMode: themeMode,
       builder: (context, child) => MediaQuery.withClampedTextScaling(
         minScaleFactor: 0.9,
         maxScaleFactor: 1.12,

@@ -35,6 +35,14 @@ abstract final class AppColors {
 
   static const success = Color(0xFF059669);
   static const danger = Color(0xFFDC2626);
+
+  // MejaKas Dark Navy Mode tokens
+  static const darkCanvas = Color(0xFF0E152E);
+  static const darkSurface = Color(0xFF162044);
+  static const darkSurfaceHigh = Color(0xFF1F2D5C);
+  static const darkBorder = Color(0xFF2B3A6E);
+  static const darkText = Color(0xFFF8FAFC);
+  static const darkMuted = Color(0xFF9BA6C4);
 }
 
 abstract final class AppTheme {
@@ -103,6 +111,81 @@ abstract final class AppTheme {
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
+        ),
+      ),
+    );
+  }
+
+  static ThemeData get darkNavy {
+    final base = ThemeData(
+      useMaterial3: true,
+      fontFamily: 'PlusJakartaSans',
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.navy,
+        primary: Colors.white,
+        onPrimary: const Color(0xFF131A38),
+        secondary: AppColors.amber,
+        surface: AppColors.darkSurface,
+        onSurface: AppColors.darkText,
+        brightness: Brightness.dark,
+      ),
+      scaffoldBackgroundColor: AppColors.darkCanvas,
+    );
+
+    return base.copyWith(
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppColors.darkCanvas,
+        foregroundColor: AppColors.darkText,
+        elevation: 0,
+        scrolledUnderElevation: 0.5,
+      ),
+      cardColor: AppColors.darkSurface,
+      dividerColor: AppColors.darkBorder,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF131A38),
+          disabledBackgroundColor: Colors.white.withValues(alpha: 0.45),
+          disabledForegroundColor: const Color(0xFF131A38),
+          elevation: 0,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.darkSurface,
+        hintStyle: const TextStyle(
+          color: AppColors.darkMuted,
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.amber, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Color(0xFFFCA5A5)),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Color(0xFFFCA5A5), width: 1.5),
         ),
       ),
     );

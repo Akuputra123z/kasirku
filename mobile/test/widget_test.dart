@@ -7,7 +7,9 @@ import 'package:kasirku_pos/main.dart';
 import 'package:kasirku_pos/models/models.dart';
 import 'package:kasirku_pos/providers/auth_provider.dart';
 import 'package:kasirku_pos/providers/pos_provider.dart';
+import 'package:kasirku_pos/providers/theme_provider.dart';
 import 'package:kasirku_pos/screens/catalog_screen.dart';
+import 'package:kasirku_pos/screens/forgot_password_screen.dart';
 import 'package:kasirku_pos/screens/history_screen.dart';
 import 'package:kasirku_pos/screens/home_menu_screen.dart';
 import 'package:kasirku_pos/screens/login_screen.dart';
@@ -19,6 +21,8 @@ import 'package:kasirku_pos/screens/shift_screen.dart';
 import 'package:kasirku_pos/screens/splash_screen.dart';
 import 'package:kasirku_pos/services/api_client.dart';
 import 'package:kasirku_pos/services/auth_checker.dart';
+import 'package:kasirku_pos/theme/app_theme.dart';
+import 'package:kasirku_pos/widgets/auth_theme_tokens.dart';
 import 'package:kasirku_pos/widgets/login_animations.dart';
 import 'package:kasirku_pos/widgets/payment_success_overlay.dart';
 import 'package:provider/provider.dart';
@@ -321,15 +325,16 @@ void main() {
     expect(find.text('12:00 – 15:00'), findsOneWidget);
   });
 
-  testWidgets('OnboardingScreen navigates 3 slides and triggers callbacks', (
-    WidgetTester tester,
-  ) async {
+  testWidgets(
+      'OnboardingScreen navigates 3 slides, supports Dark Navy, and avoids overflow on all devices',
+      (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     var loginTapped = false;
-    var registerTapped = false;
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.darkNavy,
         home: MediaQuery(
           data: const MediaQueryData(
             size: Size(390, 844),
@@ -337,32 +342,63 @@ void main() {
           ),
           child: OnboardingScreen(
             onLogin: () => loginTapped = true,
-            onRegister: () => registerTapped = true,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('KASIR MODERN UMKM'), findsOneWidget);
+    expect(find.text('MejaKas'), findsOneWidget);
+    expect(find.text('Lewati'), findsOneWidget);
+    expect(find.text('Kasir Cepat, Struk Langsung Jadi'), findsOneWidget);
     expect(find.text('Lanjut'), findsOneWidget);
 
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
-    expect(find.text('PULSA, TOKEN PLN & E-WALLET'), findsOneWidget);
+    expect(find.text('Cuan Tambahan dari Transaksi PPOB'), findsOneWidget);
 
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
-    expect(find.text('LAPORAN & KONTROL TOKO'), findsOneWidget);
-    expect(find.text('Mulai Sekarang'), findsOneWidget);
+    expect(find.text('Pantau Omzet & Shift Real-Time'), findsOneWidget);
+    expect(find.text('Siap Mulai'), findsOneWidget);
+    expect(find.text('Masuk Sekarang'), findsOneWidget);
 
-    await tester.tap(find.text('Mulai Sekarang'));
-    await tester.pumpAndSettle();
-    expect(registerTapped, isTrue);
-
-    await tester.tap(find.byKey(const ValueKey('onboarding_login_btn')));
+    await tester.tap(find.text('Masuk Sekarang'));
     await tester.pumpAndSettle();
     expect(loginTapped, isTrue);
+
+    // Multi-device + Dark Navy verification (320px, landscape, tablet)
+    for (final size in const <Size>[
+      Size(320, 568),
+      Size(667, 375),
+      Size(834, 1194),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.darkNavy,
+          themeMode: ThemeMode.dark,
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              textScaler: size.width <= 320
+                  ? const TextScaler.linear(1.15)
+                  : TextScaler.noScaling,
+              disableAnimations: true,
+            ),
+            child: OnboardingScreen(onLogin: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
   });
 
   test('AuthProvider.mapGoogleSignInError returns null on popup_closed and friendly messages otherwise', () {
@@ -465,6 +501,121 @@ void main() {
     expect(find.text('Daftar Sekarang'), findsOneWidget);
     expect(find.text('Daftar dengan Google'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Auth suite (Login, Register, Forgot/OTP/Reset) renders without overflow across 320px, 390px, landscape, and tablet',
+      (WidgetTester tester) async {
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+    const viewports = <Size>[
+      Size(320, 568), // Compact phone (iPhone SE / mini Android)
+      Size(390, 844), // Standard phone
+      Size(667, 375), // Landscape phone
+      Size(834, 1194), // Tablet
+    ];
+
+    for (final size in viewports) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+
+      for (final screen in <Widget>[
+        const LoginScreen(),
+        const RegisterScreen(),
+        const ForgotPasswordScreen(initialEmail: 'ismail@mejakas.id'),
+      ]) {
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider.value(value: authProvider),
+              ChangeNotifierProvider(create: (_) => PosProvider(api)),
+            ],
+            child: MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  textScaler: size.width <= 320
+                      ? const TextScaler.linear(1.15)
+                      : TextScaler.noScaling,
+                  disableAnimations: true,
+                ),
+                child: screen,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    }
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets(
+      'Dark Navy mode toggles cleanly via ThemeProvider and renders Auth suite without overflow',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _FakeApiClient();
+    final authProvider = AuthProvider(api);
+    final themeProvider = ThemeProvider();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(create: (_) => PosProvider(api)),
+          ChangeNotifierProvider.value(value: themeProvider),
+        ],
+        child: Consumer<ThemeProvider>(
+          builder: (_, theme, __) => MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.darkNavy,
+            themeMode: theme.themeMode,
+            home: const LoginScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(themeProvider.isDark, isFalse);
+    expect(find.byType(AuthThemeToggleButton), findsOneWidget);
+
+    await tester.tap(find.byType(AuthThemeToggleButton));
+    await tester.pumpAndSettle();
+
+    expect(themeProvider.isDark, isTrue);
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+    expect(scaffold.backgroundColor, AppColors.darkCanvas);
+    expect(tester.takeException(), isNull);
+
+    // Verify RegisterScreen and ForgotPasswordScreen also render cleanly in Dark Navy
+    for (final screen in const <Widget>[
+      RegisterScreen(),
+      ForgotPasswordScreen(initialEmail: 'ismail@mejakas.id'),
+    ]) {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider(create: (_) => PosProvider(api)),
+            ChangeNotifierProvider.value(value: themeProvider),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.darkNavy,
+            themeMode: ThemeMode.dark,
+            home: screen,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(s.backgroundColor, AppColors.darkCanvas);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('HomeMenuScreen renders cleanly across 320px, 390px, and 834px devices',

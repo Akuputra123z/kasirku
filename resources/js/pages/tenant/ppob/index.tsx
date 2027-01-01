@@ -2,6 +2,7 @@
 
 import { Head } from '@inertiajs/react';
 import {
+    AlertCircle,
     ArrowDownLeft,
     ArrowLeft,
     ArrowUpRight,
@@ -442,6 +443,26 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         }
     };
 
+    // BPJS availability (Kesehatan vs Ketenagakerjaan) from active catalog
+    const bpjsAvailability = useMemo(() => {
+        if (!activeCategory?.isBpjs) {
+            return { kesehatan: false, ketenagakerjaan: false };
+        }
+        const allowed = new Set(activeCategory.rawCategories.map((c) => c.toLowerCase()));
+        let kesehatan = false;
+        let ketenagakerjaan = false;
+        for (const p of products) {
+            if (!allowed.has(p.category.toLowerCase())) continue;
+            const combined = `${p.product_name} ${p.brand} ${p.category}`.toLowerCase();
+            if (combined.includes('ketenagakerjaan') || combined.includes('bpjs tk')) {
+                ketenagakerjaan = true;
+            } else {
+                kesehatan = true;
+            }
+        }
+        return { kesehatan, ketenagakerjaan };
+    }, [products, activeCategory]);
+
     const categoryProducts = useMemo(() => {
         if (!activeCategory) return products;
         const allowed = new Set(activeCategory.rawCategories.map((c) => c.toLowerCase()));
@@ -449,10 +470,9 @@ export default function TenantPpobPage({ initialWallet }: Props) {
             if (!allowed.has(p.category.toLowerCase())) return false;
             if (activeCategory.isBpjs) {
                 const combined = `${p.product_name} ${p.brand} ${p.category}`.toLowerCase();
-                if (bpjsType === 'ketenagakerjaan') {
-                    return combined.includes('ketenagakerjaan') || combined.includes('tk');
-                }
-                return !combined.includes('ketenagakerjaan') && !combined.includes(' bpjs tk');
+                const isTk =
+                    combined.includes('ketenagakerjaan') || combined.includes('bpjs tk');
+                return bpjsType === 'ketenagakerjaan' ? isTk : !isTk;
             }
             return true;
         });
@@ -481,19 +501,68 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         });
     }, [categoryProducts, selectedBrand, searchQuery]);
 
-    // Auto-select single postpaid product (e.g. BPJS Kesehatan / Ketenagakerjaan)
-    const postpaidProducts = useMemo(
-        () => filteredProducts.filter((p) => isPostpaidProduct(p)),
-        [filteredProducts],
-    );
+    // Deduplicate postpaid products by normalized name, keeping cheapest store cost
+    const postpaidProducts = useMemo(() => {
+        const map = new Map<string, PpobProductItem>();
+        for (const p of filteredProducts) {
+            if (!isPostpaidProduct(p)) continue;
+            const key = p.product_name.trim().toLowerCase();
+            const existing = map.get(key);
+            if (!existing || p.seller_price < existing.seller_price) {
+                map.set(key, p);
+            }
+        }
+        return Array.from(map.values()).sort((a, b) =>
+            a.product_name.localeCompare(b.product_name, 'id'),
+        );
+    }, [filteredProducts]);
 
     const isPostpaidOnlyCategory = Boolean(
-        activeCategory?.supportsBillInquiry &&
-            filteredProducts.length > 0 &&
-            postpaidProducts.length === filteredProducts.length,
+        activeCategory?.isBpjs ||
+            (activeCategory?.supportsBillInquiry &&
+                filteredProducts.length > 0 &&
+                filteredProducts.every((p) => isPostpaidProduct(p))),
     );
 
+    const isBpjsUnavailable = Boolean(
+        activeCategory?.isBpjs && postpaidProducts.length === 0,
+    );
+
+    const dynamicInputConfig = useMemo(() => {
+        if (!activeCategory) {
+            return {
+                label: 'Nomor Tujuan',
+                placeholder: 'Masukkan nomor tujuan',
+                helper: '',
+            };
+        }
+        if (activeCategory.isBpjs) {
+            if (bpjsType === 'ketenagakerjaan') {
+                return {
+                    label: 'NIK / No. KPJ BPJS Ketenagakerjaan',
+                    placeholder: 'Contoh: 3317xxxxxxxxxxxx (16 digit NIK)',
+                    helper: 'Masukkan 16 digit NIK atau nomor kepesertaan BPJS Ketenagakerjaan, lalu klik "Cek Tagihan".',
+                };
+            }
+            return {
+                label: 'Nomor Kartu / Virtual Account BPJS Kesehatan',
+                placeholder: 'Contoh: 0001234567890 (13 digit)',
+                helper: 'Masukkan 11–16 digit nomor kartu peserta BPJS Kesehatan, lalu klik "Cek Tagihan".',
+            };
+        }
+        return {
+            label: activeCategory.inputLabel,
+            placeholder: activeCategory.inputPlaceholder,
+            helper: activeCategory.helperText,
+        };
+    }, [activeCategory, bpjsType]);
+
     useEffect(() => {
+        if (activeCategory?.isBpjs) {
+            // BPJS selalu otomatis pilih SKU terbaik (modal termurah) tanpa dropdown
+            setSelectedPostpaidSku(postpaidProducts[0]?.buyer_sku_code ?? '');
+            return;
+        }
         if (postpaidProducts.length === 1) {
             setSelectedPostpaidSku(postpaidProducts[0].buyer_sku_code);
         } else if (
@@ -502,7 +571,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         ) {
             setSelectedPostpaidSku('');
         }
-    }, [postpaidProducts, selectedPostpaidSku]);
+    }, [activeCategory, postpaidProducts, selectedPostpaidSku]);
 
     const resolvedTargetNo = useMemo(() => {
         const base = customerNo.trim();
@@ -1082,7 +1151,9 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                     {activeCategory.label}
                                                 </h2>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {filteredProducts.length} layanan tersedia
+                                                    {isPostpaidOnlyCategory
+                                                        ? `${postpaidProducts.length} layanan tersedia`
+                                                        : `${filteredProducts.length} layanan tersedia`}
                                                 </p>
                                             </div>
                                         </div>
@@ -1100,80 +1171,176 @@ export default function TenantPpobPage({ initialWallet }: Props) {
 
                                     {/* Segmented Selector Khusus BPJS Kesehatan vs Ketenagakerjaan */}
                                     {activeCategory.isBpjs && (
-                                        <div className="space-y-1.5">
-                                            <Label>Jenis Layanan BPJS</Label>
-                                            <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+                                        <div className="space-y-2.5">
+                                            <Label>Pilih Jenis BPJS</Label>
+                                            <div className="grid grid-cols-1 gap-2.5 sm:max-w-lg sm:grid-cols-2">
                                                 {(
                                                     [
-                                                        ['kesehatan', 'BPJS Kesehatan'],
-                                                        ['ketenagakerjaan', 'BPJS Ketenagakerjaan'],
+                                                        {
+                                                            val: 'kesehatan' as const,
+                                                            label: 'BPJS Kesehatan',
+                                                            desc: 'Iuran JKN-KIS perorangan/keluarga',
+                                                            available: bpjsAvailability.kesehatan,
+                                                        },
+                                                        {
+                                                            val: 'ketenagakerjaan' as const,
+                                                            label: 'BPJS Ketenagakerjaan',
+                                                            desc: 'Iuran BPU / JKK, JKM, JHT',
+                                                            available: bpjsAvailability.ketenagakerjaan,
+                                                        },
                                                     ] as const
-                                                ).map(([val, label]) => (
+                                                ).map((opt) => (
                                                     <button
-                                                        key={val}
+                                                        key={opt.val}
                                                         type="button"
                                                         onClick={() => {
-                                                            setBpjsType(val);
+                                                            setBpjsType(opt.val);
                                                             setBillInquiry(null);
-                                                            setSelectedPostpaidSku('');
+                                                            setCustomerNo('');
                                                         }}
                                                         className={cn(
-                                                            'rounded-xl border px-3.5 py-2.5 text-xs font-bold transition sm:text-sm',
-                                                            bpjsType === val
-                                                                ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                                                : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                                                            'flex flex-col items-start rounded-xl border px-3.5 py-3 text-left transition',
+                                                            bpjsType === opt.val
+                                                                ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                                                                : 'bg-background hover:bg-muted/60',
                                                         )}
                                                     >
-                                                        {label}
+                                                        <div className="flex w-full items-center justify-between gap-2">
+                                                            <span
+                                                                className={cn(
+                                                                    'text-sm font-bold',
+                                                                    bpjsType === opt.val
+                                                                        ? 'text-primary'
+                                                                        : 'text-foreground',
+                                                                )}
+                                                            >
+                                                                {opt.label}
+                                                            </span>
+                                                            <span
+                                                                className={cn(
+                                                                    'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                                                                    opt.available
+                                                                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+                                                                )}
+                                                            >
+                                                                {opt.available
+                                                                    ? 'Tersedia'
+                                                                    : 'Belum Aktif'}
+                                                            </span>
+                                                        </div>
+                                                        <span className="mt-0.5 text-[11px] text-muted-foreground">
+                                                            {opt.desc}
+                                                        </span>
                                                     </button>
                                                 ))}
                                             </div>
+
+                                            {isBpjsUnavailable && (
+                                                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                                                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                                                    <div>
+                                                        <p className="font-semibold">
+                                                            {bpjsType === 'ketenagakerjaan'
+                                                                ? 'BPJS Ketenagakerjaan belum tersedia dari penyedia saat ini.'
+                                                                : 'BPJS Kesehatan belum tersedia dari penyedia saat ini.'}
+                                                        </p>
+                                                        <p className="mt-0.5 text-amber-800/80 dark:text-amber-300/80">
+                                                            Silakan klik tombol <strong>Sinkron Produk</strong> di kanan atas secara berkala, atau pilih jenis BPJS yang berstatus <strong>Tersedia</strong>.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
-                                    {/* Pemilih Wilayah / Layanan Pascabayar (mis. PDAM Kabupaten/Kota) */}
-                                    {isPostpaidOnlyCategory && postpaidProducts.length > 1 && (
-                                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-                                            <div className="space-y-1.5 lg:col-span-5">
-                                                <Label htmlFor="ppob-region-search">
-                                                    Cari Wilayah / Layanan {activeCategory.label}
-                                                </Label>
-                                                <div className="relative">
-                                                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                                    <Input
-                                                        id="ppob-region-search"
-                                                        value={searchQuery}
-                                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                                        placeholder={`Cari nama ${activeCategory.label.toLowerCase()} (mis. Rembang, Jakarta)...`}
-                                                        className="pl-9"
-                                                    />
+                                    {/* Pemilih Wilayah / Provider Pascabayar (KHUSUS non-BPJS seperti PDAM / Internet) */}
+                                    {!activeCategory.isBpjs &&
+                                        isPostpaidOnlyCategory &&
+                                        postpaidProducts.length > 1 && (
+                                            <div className="space-y-2.5">
+                                                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                                                    <Label htmlFor="ppob-postpaid-sku">
+                                                        {activeCategory.key === 'air-pdam'
+                                                            ? 'Pilih Wilayah PDAM'
+                                                            : activeCategory.key === 'internet-tv'
+                                                              ? 'Pilih Provider Internet / TV'
+                                                              : `Pilih Layanan ${activeCategory.label}`}
+                                                    </Label>
+                                                    {postpaidProducts.length > 4 && (
+                                                        <div className="relative sm:w-64">
+                                                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                                                            <Input
+                                                                id="ppob-region-search"
+                                                                value={searchQuery}
+                                                                onChange={(e) =>
+                                                                    setSearchQuery(e.target.value)
+                                                                }
+                                                                placeholder={
+                                                                    activeCategory.key === 'air-pdam'
+                                                                        ? 'Filter kota/kabupaten...'
+                                                                        : 'Filter layanan...'
+                                                                }
+                                                                className="h-8 pl-8 text-xs"
+                                                            />
+                                                        </div>
+                                                    )}
                                                 </div>
-                                            </div>
-                                            <div className="space-y-1.5 lg:col-span-7">
-                                                <Label htmlFor="ppob-postpaid-sku">
-                                                    Pilih {activeCategory.label}
-                                                </Label>
-                                                <select
-                                                    id="ppob-postpaid-sku"
-                                                    value={selectedPostpaidSku}
-                                                    onChange={(e) => {
-                                                        setSelectedPostpaidSku(e.target.value);
-                                                        setBillInquiry(null);
-                                                    }}
-                                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                                >
-                                                    <option value="">
-                                                        -- Pilih {activeCategory.label} ({postpaidProducts.length} tersedia) --
-                                                    </option>
-                                                    {postpaidProducts.map((p) => (
-                                                        <option key={p.buyer_sku_code} value={p.buyer_sku_code}>
-                                                            {p.product_name}
+
+                                                {postpaidProducts.length <= 12 ? (
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {postpaidProducts.map((p) => {
+                                                            const active =
+                                                                selectedPostpaidSku ===
+                                                                p.buyer_sku_code;
+                                                            return (
+                                                                <button
+                                                                    key={p.buyer_sku_code}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setSelectedPostpaidSku(
+                                                                            p.buyer_sku_code,
+                                                                        );
+                                                                        setBillInquiry(null);
+                                                                    }}
+                                                                    className={cn(
+                                                                        'rounded-xl border px-3 py-2 text-xs font-semibold transition',
+                                                                        active
+                                                                            ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                                                            : 'bg-background text-foreground hover:border-primary/40 hover:bg-muted/60',
+                                                                    )}
+                                                                >
+                                                                    {p.product_name}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                ) : (
+                                                    <select
+                                                        id="ppob-postpaid-sku"
+                                                        value={selectedPostpaidSku}
+                                                        onChange={(e) => {
+                                                            setSelectedPostpaidSku(e.target.value);
+                                                            setBillInquiry(null);
+                                                        }}
+                                                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                                    >
+                                                        <option value="">
+                                                            -- Pilih {activeCategory.label} (
+                                                            {postpaidProducts.length} tersedia) --
                                                         </option>
-                                                    ))}
-                                                </select>
+                                                        {postpaidProducts.map((p) => (
+                                                            <option
+                                                                key={p.buyer_sku_code}
+                                                                value={p.buyer_sku_code}
+                                                            >
+                                                                {p.product_name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                )}
                                             </div>
-                                        </div>
-                                    )}
+                                        )}
 
                                     {/* Form Input Tujuan Dinamis */}
                                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -1188,19 +1355,36 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                             )}
                                         >
                                             <Label htmlFor="ppob-customer-no">
-                                                {activeCategory.inputLabel}
+                                                {dynamicInputConfig.label}
                                             </Label>
                                             <div className="flex flex-col gap-2 sm:flex-row">
                                                 <Input
                                                     id="ppob-customer-no"
                                                     value={customerNo}
+                                                    disabled={isBpjsUnavailable}
                                                     inputMode={
                                                         activeCategory.numericOnly ? 'numeric' : 'text'
                                                     }
                                                     onChange={(e) =>
                                                         handleCustomerNoChange(e.target.value)
                                                     }
-                                                    placeholder={activeCategory.inputPlaceholder}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key !== 'Enter') return;
+                                                        if (isPlnCategory && customerNo.length >= 8 && !checkingPln) {
+                                                            e.preventDefault();
+                                                            handleCheckPln();
+                                                        } else if (
+                                                            isPostpaidOnlyCategory &&
+                                                            !isBpjsUnavailable &&
+                                                            selectedPostpaidSku &&
+                                                            resolvedTargetNo.length >= activeCategory.minLength &&
+                                                            !checkingBill
+                                                        ) {
+                                                            e.preventDefault();
+                                                            handleCheckBill();
+                                                        }
+                                                    }}
+                                                    placeholder={dynamicInputConfig.placeholder}
                                                     className="font-mono text-base"
                                                 />
                                                 {isPlnCategory && (
@@ -1224,6 +1408,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                         onClick={() => handleCheckBill()}
                                                         disabled={
                                                             checkingBill ||
+                                                            isBpjsUnavailable ||
                                                             !selectedPostpaidSku ||
                                                             resolvedTargetNo.length <
                                                                 activeCategory.minLength
@@ -1240,7 +1425,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                 )}
                                             </div>
                                             <p className="text-xs text-muted-foreground">
-                                                {activeCategory.helperText}
+                                                {dynamicInputConfig.helper}
                                             </p>
 
                                             {plnInfo && (

@@ -200,6 +200,16 @@ class PaymentMethodItem {
         name: (json['name'] ?? '') as String,
         type: (json['type'] ?? '') as String,
       );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PaymentMethodItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 class ShiftItem {

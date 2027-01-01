@@ -336,6 +336,42 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
     final paid = double.tryParse(_paidCtrl.text) ?? 0;
     final change = (paid - pos.total).clamp(0, double.infinity);
 
+    // Deduplikasi item dropdown & pastikan nilai terpilih selalu valid (anti assertion crash)
+    final uniqueMethods = <PaymentMethodItem>[];
+    final seenMethodIds = <int>{};
+    for (final pm in pos.paymentMethods) {
+      if (seenMethodIds.add(pm.id)) uniqueMethods.add(pm);
+    }
+    final activeMethod = uniqueMethods.isEmpty
+        ? null
+        : uniqueMethods.firstWhere(
+            (pm) => pm.id == _selectedMethod?.id,
+            orElse: () => uniqueMethods.first,
+          );
+    if (activeMethod != null && _selectedMethod?.id != activeMethod.id) {
+      _selectedMethod = activeMethod;
+    }
+
+    final uniqueVouchers = <VoucherItem>[];
+    final seenVoucherIds = <int>{};
+    for (final v in pos.vouchers) {
+      if (seenVoucherIds.add(v.id)) uniqueVouchers.add(v);
+    }
+    final validVoucherId = pos.selectedVoucher != null &&
+            seenVoucherIds.contains(pos.selectedVoucher!.id)
+        ? pos.selectedVoucher!.id
+        : null;
+
+    final uniqueCustomers = <CustomerItem>[];
+    final seenCustomerIds = <int>{};
+    for (final c in pos.customers) {
+      if (seenCustomerIds.add(c.id)) uniqueCustomers.add(c);
+    }
+    final validKasbonCustomerId = _kasbonCustomerId != null &&
+            seenCustomerIds.contains(_kasbonCustomerId)
+        ? _kasbonCustomerId
+        : (uniqueCustomers.isNotEmpty ? uniqueCustomers.first.id : null);
+
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -511,11 +547,11 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (pos.vouchers.isNotEmpty) ...[
+              if (uniqueVouchers.isNotEmpty) ...[
                 DropdownButtonFormField<int?>(
-                  key: ValueKey('voucher_${pos.selectedVoucher?.id ?? 0}'),
+                  key: ValueKey('voucher_${validVoucherId ?? 0}'),
                   isExpanded: true,
-                  initialValue: pos.selectedVoucher?.id,
+                  initialValue: validVoucherId,
                   decoration: const InputDecoration(
                     labelText: 'Pakai Promo / Voucher (Opsional)',
                     prefixIcon: Icon(
@@ -533,7 +569,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    ...pos.vouchers.map((v) {
+                    ...uniqueVouchers.map((v) {
                       final discLabel = v.isPercentage
                           ? '${v.value.toStringAsFixed(0)}%'
                           : formatRupiah(v.value);
@@ -554,7 +590,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                     if (voucherId == null) {
                       pos.selectVoucher(null);
                     } else {
-                      final picked = pos.vouchers.firstWhere(
+                      final picked = uniqueVouchers.firstWhere(
                         (v) => v.id == voucherId,
                       );
                       final err = pos.selectVoucher(picked);
@@ -574,42 +610,73 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                       _qrisData = null;
                       _qrisError = null;
                     });
-                    if (!_isKasbon && _selectedMethod?.isQris == true) {
+                    if (!_isKasbon && activeMethod?.isQris == true) {
                       _loadQris();
                     }
                   },
                 ),
                 const SizedBox(height: 12),
               ],
-              DropdownButtonFormField<PaymentMethodItem>(
-                isExpanded: true,
-                initialValue: _selectedMethod,
-                decoration: const InputDecoration(
-                  labelText: 'Metode Pembayaran',
-                ),
-                items: pos.paymentMethods
-                    .map(
-                      (pm) => DropdownMenuItem(
-                        value: pm,
+              if (uniqueMethods.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.orangeSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.orangeBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      const Expanded(
                         child: Text(
-                          '${pm.name} (${pm.type})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          'Metode pembayaran belum termuat. Ketuk Muat Ulang.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.navy,
+                          ),
                         ),
                       ),
-                    )
-                    .toList(),
-                onChanged: (pm) {
-                  setState(() {
-                    _selectedMethod = pm;
-                    _qrisData = null;
-                    _qrisError = null;
-                  });
-                  if (pm?.isQris == true) {
-                    _loadQris();
-                  }
-                },
-              ),
+                      TextButton(
+                        onPressed: () => pos.loadBootstrap(),
+                        child: const Text('Muat Ulang'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                DropdownButtonFormField<int>(
+                  key: ValueKey('pm_${activeMethod?.id ?? 0}'),
+                  isExpanded: true,
+                  initialValue: activeMethod?.id,
+                  decoration: const InputDecoration(
+                    labelText: 'Metode Pembayaran',
+                  ),
+                  items: uniqueMethods
+                      .map(
+                        (pm) => DropdownMenuItem<int>(
+                          value: pm.id,
+                          child: Text(
+                            '${pm.name} (${pm.type})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (pmId) {
+                    if (pmId == null) return;
+                    final pm = uniqueMethods.firstWhere((e) => e.id == pmId);
+                    setState(() {
+                      _selectedMethod = pm;
+                      _qrisData = null;
+                      _qrisError = null;
+                    });
+                    if (pm.isQris) {
+                      _loadQris();
+                    }
+                  },
+                ),
               const SizedBox(height: 12),
               // Toggle & Form Lengkap Kasbon (Bayar Nanti)
               Container(
@@ -708,10 +775,11 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      if (!_createNewKasbonCustomer)
+                      if (!_createNewKasbonCustomer && uniqueCustomers.isNotEmpty)
                         DropdownButtonFormField<int>(
+                          key: ValueKey('kasbon_cust_${validKasbonCustomerId ?? 0}'),
                           isExpanded: true,
-                          initialValue: _kasbonCustomerId,
+                          initialValue: validKasbonCustomerId,
                           decoration: const InputDecoration(
                             labelText: 'Pilih Pelanggan Kasbon *',
                             fillColor: Colors.white,
@@ -721,7 +789,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                               vertical: 12,
                             ),
                           ),
-                          selectedItemBuilder: (context) => pos.customers
+                          selectedItemBuilder: (context) => uniqueCustomers
                               .map(
                                 (c) => Align(
                                   alignment: Alignment.centerLeft,
@@ -735,7 +803,7 @@ class _PosCheckoutSheetState extends State<_PosCheckoutSheet> {
                                 ),
                               )
                               .toList(),
-                          items: pos.customers
+                          items: uniqueCustomers
                               .map(
                                 (c) => DropdownMenuItem<int>(
                                   value: c.id,

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\CheckPermission;
+use App\Http\Middleware\EnsureAdminSessionFresh;
 use App\Http\Middleware\EnsureCentralContext;
 use App\Http\Middleware\EnsureMarketplaceContext;
 use App\Http\Middleware\EnsureTenantActive;
@@ -49,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'central.context' => EnsureCentralContext::class,
             'marketplace.context' => EnsureMarketplaceContext::class,
             'tenant.active' => EnsureTenantActive::class,
+            'admin.session-fresh' => EnsureAdminSessionFresh::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

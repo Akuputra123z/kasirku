@@ -155,6 +155,7 @@ Route::name('admin.')->group(function () {
         'verified',
         'central.context',
         'permission:manage-tenants',
+        'admin.session-fresh',
     ])->group(function () {
         Route::get('admin/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
         Route::get('admin/tenant-analytics', [TenantAnalyticsController::class, 'index'])->name('tenant-analytics.index');

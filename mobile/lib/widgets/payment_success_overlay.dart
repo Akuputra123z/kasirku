@@ -115,7 +115,6 @@ class _PaymentSuccessCeremonyPageState
   static const Color _emerald = Color(0xFF0D9468);
   static const Color _emeraldTint = Color(0xFFECFDF5);
   static const Color _emeraldText = Color(0xFF065F46);
-  static const Color _waGreen = Color(0xFF16A34A);
 
   static const List<FontFeature> _tabular = [FontFeature.tabularFigures()];
 
@@ -126,7 +125,6 @@ class _PaymentSuccessCeremonyPageState
   late final Animation<double> _ticketOpacity;
   late final Animation<Offset> _ticketSlide;
 
-  bool _sharingWa = false;
   bool _copiedRef = false;
   bool _hapticTickFired = false;
   late final DateTime _timestamp;
@@ -226,32 +224,6 @@ class _PaymentSuccessCeremonyPageState
     Future<void>.delayed(const Duration(seconds: 2), () {
       if (mounted) setState(() => _copiedRef = false);
     });
-  }
-
-  Future<void> _handleShareWa() async {
-    if (_sharingWa) return;
-    if (widget.onShareWa == null) {
-      Navigator.of(context).pop(PaymentSuccessAction.shareWa);
-      return;
-    }
-    setState(() => _sharingWa = true);
-    try {
-      await widget.onShareWa!();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content:
-                  Text('Gagal menyiapkan PDF struk. Coba dari Detail Struk.'),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-      }
-    } finally {
-      if (mounted) setState(() => _sharingWa = false);
-    }
   }
 
   @override
@@ -566,7 +538,7 @@ class _PaymentSuccessCeremonyPageState
               ),
             ),
 
-            // Bottom Action Bar (tetap di bawah, mudah dijangkau ibu jari kasir)
+            // Bottom Action Bar (1 tombol utama yang tegas & fokus)
             Container(
               width: double.infinity,
               decoration: const BoxDecoration(
@@ -577,106 +549,29 @@ class _PaymentSuccessCeremonyPageState
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 400),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        height: 50,
-                        child: FilledButton.icon(
-                          onPressed: () => Navigator.of(context)
-                              .pop(PaymentSuccessAction.print),
-                          icon: Icon(widget.primaryIcon, size: 19),
-                          label: Text(
-                            widget.primaryLabel,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _navy,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.of(context)
+                          .pop(PaymentSuccessAction.print),
+                      icon: Icon(widget.primaryIcon, size: 19),
+                      label: Text(
+                        widget.primaryLabel,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: 46,
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.of(context)
-                                    .pop(PaymentSuccessAction.detail),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: _ink,
-                                  side: const BorderSide(color: _border),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                ),
-                                child: Text(
-                                  widget.detailLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (widget.showShareWa) ...[
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: SizedBox(
-                                height: 46,
-                                child: OutlinedButton.icon(
-                                  onPressed:
-                                      _sharingWa ? null : _handleShareWa,
-                                  icon: _sharingWa
-                                      ? const SizedBox(
-                                          width: 15,
-                                          height: 15,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: _waGreen,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.share_rounded,
-                                          size: 16,
-                                          color: _waGreen,
-                                        ),
-                                  label: Text(
-                                    _sharingWa ? 'Menyiapkan...' : 'Kirim WA',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: _ink,
-                                    ),
-                                  ),
-                                  style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(color: _border),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(13),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _navy,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

@@ -425,8 +425,8 @@ void main() {
     expect(find.text('Tunai (Cash)'), findsOneWidget);
     expect(find.text('#TRX-20261224-3DDB67'), findsOneWidget);
     expect(find.text('Cetak Struk & Selesai'), findsOneWidget);
-    expect(find.text('Detail Struk'), findsOneWidget);
-    expect(find.text('Kirim WA'), findsOneWidget);
+    expect(find.text('Detail Struk'), findsNothing);
+    expect(find.text('Kirim WA'), findsNothing);
 
     await tester.tap(find.text('Cetak Struk & Selesai'));
     await tester.pumpAndSettle();

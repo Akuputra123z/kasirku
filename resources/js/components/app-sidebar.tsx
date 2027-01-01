@@ -20,6 +20,7 @@ import {
     Store,
     Tags,
     TicketPercent,
+    TrendingUp,
     Truck,
     UserRound,
     Users,
@@ -244,6 +245,12 @@ export function AppSidebar() {
             title: 'Dashboard',
             href: admin.dashboard().url,
             icon: BarChart3,
+            group: 'Admin',
+        },
+        {
+            title: 'Analitik & Funnel',
+            href: '/admin/tenant-analytics',
+            icon: TrendingUp,
             group: 'Admin',
         },
         {

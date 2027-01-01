@@ -236,7 +236,7 @@ class TransactionController extends Controller
                         $variant->decrement('stock', (int) $item['quantity']);
                     }
 
-                    TransactionDetail::create([
+                    $detailData = [
                         'transaction_id' => $transaction->id,
                         'product_id' => $product->id,
                         'product_name' => $product->name,
@@ -244,10 +244,13 @@ class TransactionController extends Controller
                         'extras_selected' => isset($item['extras']) ? json_encode($item['extras']) : null,
                         'quantity' => $item['quantity'],
                         'price' => $item['price'],
-                        'cost_price' => round((float) ($product->cost_price ?? 0), 2),
                         'subtotal' => $item['price'] * $item['quantity'],
                         'notes' => $item['notes'] ?? null,
-                    ]);
+                    ];
+                    if (\App\Services\HppService::hasTransactionDetailCostColumn()) {
+                        $detailData['cost_price'] = round((float) ($product->cost_price ?? 0), 2);
+                    }
+                    TransactionDetail::create($detailData);
 
                     $product->decrement('stock', $item['quantity']);
 

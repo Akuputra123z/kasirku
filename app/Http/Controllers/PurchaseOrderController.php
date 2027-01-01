@@ -134,20 +134,23 @@ class PurchaseOrderController extends Controller
                     'cost_price' => $nextCost,
                 ]);
 
-                StockMovement::create([
+                $movementData = [
                     'tenant_id' => tenant_id(),
                     'product_id' => $detail->product_id,
                     'user_id' => $user->id,
                     'type' => 'in',
                     'quantity' => $incomingQty,
-                    'unit_cost' => $incomingUnitCost > 0 ? $incomingUnitCost : null,
                     'stock_before' => $stockBefore,
                     'stock_after' => $stockBefore + $incomingQty,
                     'reference_type' => PurchaseOrder::class,
                     'reference_id' => $lockedPo->id,
                     'reason' => 'purchase_receive',
                     'notes' => "PO: {$lockedPo->po_number}",
-                ]);
+                ];
+                if (\App\Services\HppService::hasStockMovementUnitCostColumn() && $incomingUnitCost > 0) {
+                    $movementData['unit_cost'] = $incomingUnitCost;
+                }
+                StockMovement::create($movementData);
             }
 
             $lockedPo->update([

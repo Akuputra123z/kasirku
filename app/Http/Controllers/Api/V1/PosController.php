@@ -508,17 +508,20 @@ class PosController extends Controller
                         $variant->decrement('stock', (int) $item['quantity']);
                     }
 
-                    TransactionDetail::create([
+                    $detailData = [
                         'transaction_id' => $transaction->id,
                         'product_id' => $product->id,
                         'product_name' => $product->name,
                         'variant_name' => $variant?->name,
                         'quantity' => (int) $item['quantity'],
                         'price' => $item['price'],
-                        'cost_price' => round((float) ($product->cost_price ?? 0), 2),
                         'subtotal' => round($item['price'] * (int) $item['quantity'], 2),
                         'notes' => $item['notes'] ?? null,
-                    ]);
+                    ];
+                    if (\App\Services\HppService::hasTransactionDetailCostColumn()) {
+                        $detailData['cost_price'] = round((float) ($product->cost_price ?? 0), 2);
+                    }
+                    TransactionDetail::create($detailData);
 
                     $product->decrement('stock', (int) $item['quantity']);
                     BarcodeService::bustForProductId($product->id);

@@ -4,9 +4,22 @@ namespace App\Services;
 
 use App\Models\TenantUser;
 use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 
 final class HppService
 {
+    private static ?bool $hasDetailCostCol = null;
+    private static ?bool $hasMovementUnitCostCol = null;
+
+    public static function hasTransactionDetailCostColumn(): bool
+    {
+        return self::$hasDetailCostCol ??= Schema::hasColumn('transaction_details', 'cost_price');
+    }
+
+    public static function hasStockMovementUnitCostColumn(): bool
+    {
+        return self::$hasMovementUnitCostCol ??= Schema::hasColumn('stock_movements', 'unit_cost');
+    }
     /**
      * Menghitung HPP baru menggunakan metode Moving Weighted Average Cost:
      * HPP Baru = ((Stok Lama × HPP Lama) + (Stok Masuk × Harga Beli Baru)) / (Stok Lama + Stok Masuk).

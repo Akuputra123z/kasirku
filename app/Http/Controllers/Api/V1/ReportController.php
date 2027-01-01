@@ -91,6 +91,10 @@ class ReportController extends Controller
 
         // HPP (Cost of Goods Sold) memakai snapshot cost_price per item transaksi (immutable),
         // dengan fallback otomatis ke products.cost_price untuk transaksi lama sebelum migrasi.
+        $costExpr = \App\Services\HppService::hasTransactionDetailCostColumn()
+            ? 'COALESCE(transaction_details.cost_price, products.cost_price, 0)'
+            : 'COALESCE(products.cost_price, 0)';
+
         $hppRow = $canViewHpp
             ? DB::table('transaction_details')
                 ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
@@ -99,10 +103,10 @@ class ReportController extends Controller
                 ->where('transactions.status', 'completed')
                 ->whereNull('transactions.voided_at')
                 ->whereBetween('transactions.created_at', [$start, $end])
-                ->selectRaw('
-                    COALESCE(SUM(transaction_details.quantity * COALESCE(transaction_details.cost_price, products.cost_price, 0)), 0) as total_cogs,
-                    COUNT(DISTINCT CASE WHEN COALESCE(transaction_details.cost_price, products.cost_price, 0) <= 0 THEN transaction_details.product_id END) as missing_hpp_products
-                ')
+                ->selectRaw("
+                    COALESCE(SUM(transaction_details.quantity * {$costExpr}), 0) as total_cogs,
+                    COUNT(DISTINCT CASE WHEN {$costExpr} <= 0 THEN transaction_details.product_id END) as missing_hpp_products
+                ")
                 ->first()
             : null;
         $totalCogs = $canViewHpp ? (float) ($hppRow->total_cogs ?? 0) : 0.0;

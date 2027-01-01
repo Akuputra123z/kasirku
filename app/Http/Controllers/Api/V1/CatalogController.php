@@ -116,7 +116,14 @@ class CatalogController extends Controller
                     ->where('tenant_id', $tenantId)
                     ->whereNull('deleted_at'),
             ],
-            'barcode' => ['nullable', 'string', 'max:80'],
+            'barcode' => [
+                'nullable',
+                'string',
+                'max:80',
+                Rule::unique('products', 'barcode')
+                    ->where('tenant_id', $tenantId)
+                    ->whereNull('deleted_at'),
+            ],
             'price' => ['required', 'numeric', 'min:0'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
             'stock' => ['required', 'integer', 'min:0'],
@@ -156,11 +163,19 @@ class CatalogController extends Controller
             ? (int) collect($variantsList)->sum(fn ($v) => (int) ($v['stock'] ?? 0))
             : (int) $validated['stock'];
 
+        $barcode = $this->nullableTrim($validated['barcode'] ?? null);
+        if ($barcode !== null) {
+            Product::onlyTrashed()
+                ->where('tenant_id', $tenantId)
+                ->where('barcode', $barcode)
+                ->update(['barcode' => null]);
+        }
+
         $productData = [
             'tenant_id' => $tenantId,
             'name' => trim($validated['name']),
             'sku' => $sku,
-            'barcode' => $this->nullableTrim($validated['barcode'] ?? null),
+            'barcode' => $barcode,
             'price' => (float) $validated['price'],
             'cost_price' => (float) ($validated['cost_price'] ?? 0),
             'stock' => $resolvedStock,
@@ -218,7 +233,15 @@ class CatalogController extends Controller
                     ->whereNull('deleted_at')
                     ->ignore($product->id),
             ],
-            'barcode' => ['nullable', 'string', 'max:80'],
+            'barcode' => [
+                'nullable',
+                'string',
+                'max:80',
+                Rule::unique('products', 'barcode')
+                    ->where('tenant_id', $tenantId)
+                    ->whereNull('deleted_at')
+                    ->ignore($product->id),
+            ],
             'price' => ['required', 'numeric', 'min:0'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
             'stock' => ['required', 'integer', 'min:0'],
@@ -261,10 +284,18 @@ class CatalogController extends Controller
             ? (int) collect($variantsList)->sum(fn ($v) => (int) ($v['stock'] ?? 0))
             : (int) $validated['stock'];
 
+        $barcode = $this->nullableTrim($validated['barcode'] ?? null);
+        if ($barcode !== null) {
+            Product::onlyTrashed()
+                ->where('tenant_id', $tenantId)
+                ->where('barcode', $barcode)
+                ->update(['barcode' => null]);
+        }
+
         $updateData = [
             'name' => trim($validated['name']),
             'sku' => $sku !== '' ? $sku : $product->sku,
-            'barcode' => $this->nullableTrim($validated['barcode'] ?? null),
+            'barcode' => $barcode,
             'price' => (float) $validated['price'],
             'cost_price' => (float) ($validated['cost_price'] ?? 0),
             'stock' => $resolvedStock,
@@ -512,7 +543,7 @@ class CatalogController extends Controller
     /**
      * @param  array<int, array<string, mixed>>  $variantsList
      */
-    private function syncVariants(Product $product, array $variantsList, int $tenantId): void
+    private function syncVariants(Product $product, array $variantsList, ?int $tenantId): void
     {
         $keptIds = [];
         foreach ($variantsList as $v) {
@@ -521,11 +552,12 @@ class CatalogController extends Controller
                 continue;
             }
             $payload = [
-                'tenant_id' => $tenantId,
+                'tenant_id' => $tenantId ?? $product->tenant_id,
                 'product_id' => $product->id,
                 'name' => $name,
                 'additional_price' => (float) ($v['additional_price'] ?? 0),
                 'stock' => (int) ($v['stock'] ?? 0),
+                'weight' => 0,
                 'sku' => $this->nullableTrim($v['sku'] ?? null),
             ];
             $existingId = isset($v['id']) ? (int) $v['id'] : null;

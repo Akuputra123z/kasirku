@@ -97,4 +97,35 @@ test('catalog product supports unit, variants with auto-synced parent stock, and
         ->assertJsonPath('product.unit', 'gelas')
         ->assertJsonPath('product.stock', 15)
         ->assertJsonCount(1, 'product.variants');
+
+    // 5. Soft-delete product then re-create with exact same name & barcode (must NOT 500 on slug/barcode unique)
+    $this->putJson("/api/v1/catalog/products/{$productId}", [
+        'name' => 'Es Kopi Susu Gula Aren',
+        'barcode' => '8991234567890',
+        'price' => 19000,
+        'stock' => 15,
+        'unit' => 'gelas',
+    ])->assertOk();
+
+    $this->deleteJson("/api/v1/catalog/products/{$productId}")->assertOk();
+
+    $recreated = $this->postJson('/api/v1/catalog/products', [
+        'name' => 'Es Kopi Susu Gula Aren',
+        'barcode' => '8991234567890',
+        'price' => 20000,
+        'stock' => 10,
+        'unit' => 'gelas',
+    ])->assertCreated()
+        ->assertJsonPath('product.barcode', '8991234567890');
+
+    expect($recreated->json('product.id'))->not->toBe($productId);
+
+    // 6. Duplicate active barcode returns clean 422 (not 500)
+    $this->postJson('/api/v1/catalog/products', [
+        'name' => 'Produk Lain',
+        'barcode' => '8991234567890',
+        'price' => 10000,
+        'stock' => 5,
+        'unit' => 'pcs',
+    ])->assertUnprocessable();
 });

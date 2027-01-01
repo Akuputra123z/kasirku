@@ -41,9 +41,12 @@ class Product extends Model
     public static function generateUniqueSlug(string $name, ?int $tenantId): string
     {
         $slug = Str::slug($name);
+        if ($slug === '') {
+            $slug = 'produk';
+        }
         $original = $slug;
         $i = 1;
-        while (static::where('tenant_id', $tenantId)->where('slug', $slug)->exists()) {
+        while (static::withTrashed()->where('tenant_id', $tenantId)->where('slug', $slug)->exists()) {
             $slug = $original.'-'.$i++;
         }
 

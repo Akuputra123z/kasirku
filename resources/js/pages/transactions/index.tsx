@@ -60,6 +60,7 @@ interface ProductVariant {
     id: number;
     name: string;
     additional_price: number;
+    stock?: number;
 }
 
 interface Product {
@@ -67,6 +68,7 @@ interface Product {
     name: string;
     price: number;
     stock: number;
+    unit?: string;
     image: string | null;
     description?: string;
     barcode?: string | null;
@@ -183,7 +185,7 @@ function ProductCard({
                 {/* Deskripsi */}
                 <p className="mt-0.5 line-clamp-3 flex-1 text-[11.5px] leading-relaxed text-muted-foreground">
                     {product.description ??
-                        `${product.category.name} — stok: ${product.stock}`}
+                        `${product.category.name} — stok: ${product.stock} ${product.unit || 'pcs'}`}
                 </p>
             </div>
 
@@ -204,82 +206,144 @@ function ProductCard({
                                 product.variants.length > 0 && (
                                     <div className="space-y-1.5 pb-2">
                                         <p className="text-[11px] font-medium text-muted-foreground">
-                                            Pilih Varian
+                                            Pilih Varian ({product.variants.length})
                                         </p>
                                         <div className="flex flex-wrap gap-2">
-                                            {product.variants.map((variant) => (
-                                                <button
-                                                    key={variant.id}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setProductOptions(
-                                                            (p) => ({
-                                                                ...p,
-                                                                variantId:
-                                                                    variant.id,
-                                                            }),
-                                                        )
-                                                    }
-                                                    className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all ${
-                                                        productOptions.variantId ===
-                                                        variant.id
-                                                            ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                                                            : 'border-border bg-card text-muted-foreground hover:border-primary/50'
-                                                    }`}
-                                                >
-                                                    {variant.name} (+
-                                                    {fmt(
-                                                        variant.additional_price,
-                                                    )}
-                                                    )
-                                                </button>
-                                            ))}
+                                            {product.variants.map((variant) => {
+                                                const vStock =
+                                                    typeof variant.stock ===
+                                                    'number'
+                                                        ? variant.stock
+                                                        : product.stock;
+                                                const isOut = vStock <= 0;
+                                                const finalPrice =
+                                                    Number(product.price) +
+                                                    Number(
+                                                        variant.additional_price ||
+                                                            0,
+                                                    );
+                                                return (
+                                                    <button
+                                                        key={variant.id}
+                                                        type="button"
+                                                        disabled={isOut}
+                                                        onClick={() =>
+                                                            setProductOptions(
+                                                                (p) => ({
+                                                                    ...p,
+                                                                    variantId:
+                                                                        variant.id,
+                                                                    qty: Math.min(
+                                                                        p.qty,
+                                                                        Math.max(
+                                                                            1,
+                                                                            vStock,
+                                                                        ),
+                                                                    ),
+                                                                }),
+                                                            )
+                                                        }
+                                                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all ${
+                                                            isOut
+                                                                ? 'cursor-not-allowed border-border bg-muted text-muted-foreground/60 line-through'
+                                                                : productOptions.variantId ===
+                                                                    variant.id
+                                                                  ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                                                                  : 'border-border bg-card text-muted-foreground hover:border-primary/50'
+                                                        }`}
+                                                    >
+                                                        {variant.name} •{' '}
+                                                        {fmt(finalPrice)}
+                                                        {typeof variant.stock ===
+                                                            'number' && (
+                                                            <span className="ml-1 opacity-75">
+                                                                (
+                                                                {isOut
+                                                                    ? 'Habis'
+                                                                    : `${vStock} ${product.unit || 'pcs'}`}
+                                                                )
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 )}
 
                             {/* Qty + Add to Cart */}
-                            <div className="flex items-center gap-2.5 pt-0.5">
-                                {/* Qty control */}
-                                <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5">
-                                    <button
-                                        onClick={() =>
-                                            setProductOptions((p) => ({
-                                                ...p,
-                                                qty: Math.max(1, p.qty - 1),
-                                            }))
-                                        }
-                                        className="text-muted-foreground transition-colors hover:text-foreground"
-                                    >
-                                        <Minus className="size-3" />
-                                    </button>
-                                    <span className="w-5 text-center text-[12px] font-semibold text-foreground">
-                                        {productOptions.qty}
-                                    </span>
-                                    <button
-                                        onClick={() =>
-                                            setProductOptions((p) => ({
-                                                ...p,
-                                                qty: p.qty + 1,
-                                            }))
-                                        }
-                                        className="text-muted-foreground transition-colors hover:text-foreground"
-                                    >
-                                        <Plus className="size-3" />
-                                    </button>
-                                </div>
+                            {(() => {
+                                const selectedVar = product.variants?.find(
+                                    (v) => v.id === productOptions.variantId,
+                                );
+                                const maxQty = selectedVar
+                                    ? typeof selectedVar.stock === 'number'
+                                        ? Math.min(
+                                              selectedVar.stock,
+                                              product.stock,
+                                          )
+                                        : product.stock
+                                    : product.stock;
+                                const isDisabled = maxQty <= 0;
+                                return (
+                                    <div className="flex items-center gap-2.5 pt-0.5">
+                                        {/* Qty control */}
+                                        <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setProductOptions((p) => ({
+                                                        ...p,
+                                                        qty: Math.max(
+                                                            1,
+                                                            p.qty - 1,
+                                                        ),
+                                                    }))
+                                                }
+                                                className="text-muted-foreground transition-colors hover:text-foreground"
+                                            >
+                                                <Minus className="size-3" />
+                                            </button>
+                                            <span className="w-5 text-center text-[12px] font-semibold text-foreground">
+                                                {productOptions.qty}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    productOptions.qty >= maxQty
+                                                }
+                                                onClick={() =>
+                                                    setProductOptions((p) => ({
+                                                        ...p,
+                                                        qty: Math.min(
+                                                            maxQty,
+                                                            p.qty + 1,
+                                                        ),
+                                                    }))
+                                                }
+                                                className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+                                            >
+                                                <Plus className="size-3" />
+                                            </button>
+                                        </div>
 
-                                {/* Add to cart button */}
-                                <button
-                                    onClick={() =>
-                                        onAddToCart(productOptions.qty)
-                                    }
-                                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary text-[12px] font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98]"
-                                >
-                                    <ShoppingCart className="size-3.5" />
-                                    Add to Cart
-                                </button>
-                            </div>
+                                        {/* Add to cart button */}
+                                        <button
+                                            type="button"
+                                            disabled={isDisabled}
+                                            onClick={() =>
+                                                onAddToCart(productOptions.qty)
+                                            }
+                                            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary text-[12px] font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <ShoppingCart className="size-3.5" />
+                                            {isDisabled
+                                                ? 'Stok Habis'
+                                                : `Tambah (${productOptions.qty} ${product.unit || 'pcs'})`}
+                                        </button>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     </motion.div>
                 )}
@@ -716,11 +780,15 @@ export default function POS({
         }
 
         setExpandedProductId(product.id);
+        const firstAvailableVariant = product.variants?.find(
+            (v) => typeof v.stock !== 'number' || v.stock > 0,
+        );
         setProductOptions({
             variantId:
-                product.variants && product.variants.length > 0
+                firstAvailableVariant?.id ??
+                (product.variants && product.variants.length > 0
                     ? product.variants[0].id
-                    : null,
+                    : null),
             qty: 1,
         });
     };
@@ -730,6 +798,17 @@ export default function POS({
             ? product.variants?.find((v) => v.id === productOptions.variantId)
             : null;
 
+        const maxStock =
+            variant && typeof variant.stock === 'number'
+                ? Math.min(variant.stock, product.stock)
+                : product.stock;
+
+        if (maxStock <= 0) {
+            toast.error('Stok varian ini sedang habis');
+
+            return;
+        }
+
         const pricePerUnit =
             product.price + (variant ? Number(variant.additional_price) : 0);
 
@@ -738,8 +817,10 @@ export default function POS({
             const existing = prev.find((i) => i.cartKey === cartKey);
 
             if (existing) {
-                if (existing.quantity + qty > product.stock) {
-                    toast.error('Stok tidak cukup');
+                if (existing.quantity + qty > maxStock) {
+                    toast.error(
+                        `Stok maksimal tersisa ${maxStock} ${product.unit || 'pcs'}`,
+                    );
 
                     return prev;
                 }

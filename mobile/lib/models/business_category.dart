@@ -21,6 +21,8 @@ class BusinessCategoryOption {
     required this.defaultReceiptNote,
     required this.checkoutNoteLabel,
     required this.checkoutNoteHint,
+    required this.defaultUnits,
+    required this.variantPresets,
   });
 
   final String key;
@@ -48,6 +50,8 @@ class BusinessCategoryOption {
   final String defaultReceiptNote;
   final String checkoutNoteLabel;
   final String checkoutNoteHint;
+  final List<String> defaultUnits;
+  final List<String> variantPresets;
 }
 
 abstract final class BusinessCategories {
@@ -73,6 +77,8 @@ abstract final class BusinessCategories {
       defaultReceiptNote: 'Selamat menikmati! Terima kasih.',
       checkoutNoteLabel: 'No. Meja / Catatan Pesanan',
       checkoutNoteHint: 'Contoh: Meja 4 · Less Ice · Bungkus',
+      defaultUnits: ['porsi', 'cup', 'gelas', 'pcs', 'paket'],
+      variantPresets: ['Regular', 'Large', 'Panas', 'Dingin'],
     ),
     BusinessCategoryOption(
       key: 'retail',
@@ -93,6 +99,8 @@ abstract final class BusinessCategories {
       defaultReceiptNote: 'Barang yang sudah dibeli tidak dapat ditukar.',
       checkoutNoteLabel: 'Catatan Transaksi',
       checkoutNoteHint: 'Contoh: Antar ke rumah / titip barang',
+      defaultUnits: ['pcs', 'pack', 'dus', 'kg', 'liter', 'botol'],
+      variantPresets: ['Eceran', 'Pack', 'Dus'],
     ),
     BusinessCategoryOption(
       key: 'ppob_counter',
@@ -113,6 +121,8 @@ abstract final class BusinessCategories {
       defaultReceiptNote: 'Simpan struk ini untuk klaim garansi/kendala.',
       checkoutNoteLabel: 'Catatan / IMEI / Garansi',
       checkoutNoteHint: 'Contoh: Garansi 7 hari · No HP tujuan',
+      defaultUnits: ['pcs', 'unit', 'paket', 'kartu'],
+      variantPresets: ['Hitam', 'Putih', 'Original'],
     ),
     BusinessCategoryOption(
       key: 'fashion',
@@ -133,6 +143,8 @@ abstract final class BusinessCategories {
       defaultReceiptNote: 'Tukar ukuran maks. 3 hari dengan struk & tag.',
       checkoutNoteLabel: 'Catatan Ukuran / Warna',
       checkoutNoteHint: 'Contoh: Size L · Warna Sage · Bungkus kado',
+      defaultUnits: ['pcs', 'pasang', 'botol', 'box', 'set'],
+      variantPresets: ['S', 'M', 'L', 'XL'],
     ),
     BusinessCategoryOption(
       key: 'service',
@@ -153,6 +165,8 @@ abstract final class BusinessCategories {
       defaultReceiptNote: 'Simpan nota ini sebagai bukti pengambilan.',
       checkoutNoteLabel: 'Catatan Layanan / Estimasi Selesai',
       checkoutNoteHint: 'Contoh: Selesai besok jam 17.00 · Parfum lembut',
+      defaultUnits: ['layanan', 'kg', 'sesi', 'jam', 'paket'],
+      variantPresets: ['Reguler', 'Express'],
     ),
     BusinessCategoryOption(
       key: 'pharmacy_hardware',
@@ -173,6 +187,8 @@ abstract final class BusinessCategories {
       defaultReceiptNote: 'Terima kasih, semoga sehat & lancar selalu.',
       checkoutNoteLabel: 'Catatan / Pengiriman',
       checkoutNoteHint: 'Contoh: Kirim ke alamat proyek / aturan pakai',
+      defaultUnits: ['strip', 'botol', 'pcs', 'box', 'sak', 'kg', 'meter'],
+      variantPresets: ['Strip', 'Box', 'Botol'],
     ),
   ];
 

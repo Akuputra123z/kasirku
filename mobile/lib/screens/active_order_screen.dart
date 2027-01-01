@@ -1489,8 +1489,8 @@ class _CartItemRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   item.variant != null
-                      ? '${item.variant!.name} • ${formatRupiah(item.unitPrice)}'
-                      : formatRupiah(item.unitPrice),
+                      ? '${item.variant!.name} • ${formatRupiah(item.unitPrice)}/${item.product.unit}'
+                      : '${formatRupiah(item.unitPrice)}/${item.product.unit}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

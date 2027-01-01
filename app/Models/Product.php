@@ -71,6 +71,7 @@ class Product extends Model
         'price',
         'cost_price',
         'stock',
+        'unit',
         'category_id',
         'brand_id',
         'image',

@@ -126,6 +126,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::prefix('catalog')->name('catalog.')->group(function () {
             Route::get('/', [CatalogController::class, 'index'])->name('index');
 
+            Route::get('products/{product}', [CatalogController::class, 'showProduct'])->name('products.show');
             Route::post('products', [CatalogController::class, 'storeProduct'])->name('products.store');
             Route::match(['put', 'post'], 'products/{product}', [CatalogController::class, 'updateProduct'])->name('products.update');
             Route::delete('products/{product}', [CatalogController::class, 'destroyProduct'])->name('products.destroy');

@@ -710,8 +710,10 @@ class PosProductCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Text(
                           hasVariants
-                              ? '• ${product.variants.length} var'
-                              : '• ${product.stock}',
+                              ? '• ${product.variants.length} varian'
+                              : '• ${product.stock} ${product.unit}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,

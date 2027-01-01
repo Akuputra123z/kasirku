@@ -82,6 +82,7 @@ export default function Create({ categories, brands }: Props) {
             cost_price: '',
             barcode: '',
             stock: bizCategory.isServiceBased ? '999' : '',
+            unit: bizCategory.defaultUnits[0] ?? 'pcs',
             category_id: '',
             brand_id: '',
             status: 'active' as 'active' | 'inactive',
@@ -629,6 +630,38 @@ export default function Create({ categories, brands }: Props) {
                                         placeholder="0"
                                     />
                                 </div>
+                            </div>
+                            <div className="grid gap-2">
+                                <Label className="ml-1 text-[12px] font-bold tracking-widest text-neutral-500 uppercase">
+                                    Satuan ({bizCategory.shortLabel})
+                                </Label>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {bizCategory.defaultUnits.map((u) => {
+                                        const active =
+                                            data.unit.trim().toLowerCase() ===
+                                            u.toLowerCase();
+                                        return (
+                                            <button
+                                                key={u}
+                                                type="button"
+                                                onClick={() => setData('unit', u)}
+                                                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                                                    active
+                                                        ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                                                        : 'border border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300'
+                                                }`}
+                                            >
+                                                {u}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <Input
+                                    value={data.unit}
+                                    onChange={(e) => setData('unit', e.target.value)}
+                                    placeholder="pcs, cup, kg, dus, strip..."
+                                    className="h-11 rounded-2xl border-neutral-200 px-4 text-[14px] dark:border-neutral-800"
+                                />
                             </div>
                             <div className="grid gap-2">
                                 <Label className="ml-1 text-[12px] font-bold tracking-widest text-neutral-500 uppercase">

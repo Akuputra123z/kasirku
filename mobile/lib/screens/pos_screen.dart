@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -98,15 +99,28 @@ class _PosScreenState extends State<PosScreen> {
     if (code == null || !mounted) return;
 
     final pos = context.read<PosProvider>();
-    final product = await pos.findByBarcode(code);
+    final match = await pos.findByBarcodeWithVariant(code);
     if (!mounted) return;
 
-    if (product == null) {
+    if (match == null) {
       _showToast('Produk dengan barcode "$code" tidak ditemukan.', isError: true);
       return;
     }
 
-    _onAddProduct(product);
+    if (match.variant != null) {
+      final err = pos.addToCart(match.product, variant: match.variant);
+      if (err != null) {
+        _showToast(err, isError: true);
+      } else {
+        HapticFeedback.lightImpact();
+        _showToast(
+          '${match.product.name} (${match.variant!.name}) masuk keranjang',
+        );
+      }
+      return;
+    }
+
+    _onAddProduct(match.product);
   }
 
   Future<void> _scanWithAi() async {
@@ -125,67 +139,31 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   void _showVariantSheet(ProductItem product) {
+    final pos = context.read<PosProvider>();
+    final initialQty = <int, int>{
+      for (final v in product.variants)
+        v.id: pos.quantityForVariant(product.id, v.id),
+    };
+
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Pilih Varian — ${product.name}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
-                ),
-              ),
-              const SizedBox(height: 12),
-              ...product.variants.map((variant) {
-                final price = product.price + variant.additionalPrice;
-                final available = variant.stock > 0 && product.stock > 0;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    variant.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.navy,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Stok: ${variant.stock}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  trailing: Text(
-                    formatRupiah(price),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.orange,
-                    ),
-                  ),
-                  enabled: available,
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    final err = context
-                        .read<PosProvider>()
-                        .addToCart(product, variant: variant);
-                    if (err != null && mounted) {
-                      _showToast(err, isError: true);
-                    }
-                  },
-                );
-              }),
-            ],
-          ),
-        ),
+      builder: (ctx) => _PosVariantPickerSheet(
+        product: product,
+        initialQuantities: initialQty,
+        onSave: (selections) {
+          Navigator.pop(ctx);
+          final warning = pos.setVariantQuantities(product, selections);
+          if (warning != null && mounted) {
+            _showToast(warning, isError: true);
+          }
+        },
       ),
     );
   }
@@ -528,6 +506,461 @@ class _PosProductSkeletonCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Fast Multi-Variant Picker untuk Kasir POS:
+/// - Kasir bisa memilih beberapa varian sekaligus dalam 1x buka sheet
+/// - Sinkron dengan qty keranjang yang sudah ada
+/// - Menampilkan stok per varian + satuan + selisih harga + subtotal live
+class _PosVariantPickerSheet extends StatefulWidget {
+  final ProductItem product;
+  final Map<int, int> initialQuantities;
+  final ValueChanged<Map<int, int>> onSave;
+
+  const _PosVariantPickerSheet({
+    required this.product,
+    required this.initialQuantities,
+    required this.onSave,
+  });
+
+  @override
+  State<_PosVariantPickerSheet> createState() => _PosVariantPickerSheetState();
+}
+
+class _PosVariantPickerSheetState extends State<_PosVariantPickerSheet> {
+  late final Map<int, int> _qtyByVariantId;
+  late final bool _hadInitialSelection;
+
+  @override
+  void initState() {
+    super.initState();
+    _qtyByVariantId = Map<int, int>.from(widget.initialQuantities);
+    _hadInitialSelection = _qtyByVariantId.values.any((q) => q > 0);
+  }
+
+  int _maxStockFor(ProductVariantItem v) =>
+      v.stock < widget.product.stock ? v.stock : widget.product.stock;
+
+  int get _totalSelectedQty =>
+      _qtyByVariantId.values.fold<int>(0, (sum, q) => sum + q);
+
+  double get _totalSelectedAmount {
+    var total = 0.0;
+    for (final v in widget.product.variants) {
+      final q = _qtyByVariantId[v.id] ?? 0;
+      if (q > 0) {
+        total += (widget.product.price + v.additionalPrice) * q;
+      }
+    }
+    return total;
+  }
+
+  void _setQty(ProductVariantItem variant, int nextQty) {
+    final maxStock = _maxStockFor(variant);
+    final clamped = nextQty.clamp(0, maxStock);
+    if ((_qtyByVariantId[variant.id] ?? 0) == clamped) return;
+    HapticFeedback.selectionClick();
+    setState(() => _qtyByVariantId[variant.id] = clamped);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final product = widget.product;
+    final totalQty = _totalSelectedQty;
+    final totalAmount = _totalSelectedAmount;
+    final maxListHeight = MediaQuery.sizeOf(context).height * 0.48;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Product Header
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 52,
+                    height: 52,
+                    color: AppColors.slate100,
+                    child: product.imageUrl != null
+                        ? CachedNetworkImage(
+                            imageUrl: product.imageUrl!,
+                            fit: BoxFit.cover,
+                            memCacheWidth: 160,
+                            errorWidget: (_, __, ___) => const Icon(
+                              Icons.inventory_2_outlined,
+                              color: AppColors.slate400,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.inventory_2_outlined,
+                            color: AppColors.slate400,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Mulai ${formatRupiah(product.price)}/${product.unit}',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.slate600,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.slate100,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${product.variants.length} varian',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.navy,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (totalQty > 0)
+                  TextButton(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        for (final v in product.variants) {
+                          _qtyByVariantId[v.id] = 0;
+                        }
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    child: const Text(
+                      'Reset',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Divider(height: 1, color: AppColors.border),
+            const SizedBox(height: 10),
+
+            // Scrollable Variant List
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxListHeight),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: product.variants.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (_, index) {
+                  final variant = product.variants[index];
+                  final maxStock = _maxStockFor(variant);
+                  final available = maxStock > 0;
+                  final qty = _qtyByVariantId[variant.id] ?? 0;
+                  final unitPrice = product.price + variant.additionalPrice;
+
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: qty > 0
+                          ? AppColors.navy.withValues(alpha: 0.04)
+                          : (available ? Colors.white : AppColors.slate50),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: qty > 0 ? AppColors.navy : AppColors.border,
+                        width: qty > 0 ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      variant.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: available
+                                            ? AppColors.navy
+                                            : AppColors.slate400,
+                                      ),
+                                    ),
+                                  ),
+                                  if (variant.additionalPrice > 0) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.orangeSoft,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '+${formatRupiah(variant.additionalPrice)}',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.orange,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  Text(
+                                    formatRupiah(unitPrice),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: available
+                                          ? AppColors.navy
+                                          : AppColors.slate400,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    available
+                                        ? '• Stok $maxStock ${product.unit}'
+                                        : '• HABIS',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: !available
+                                          ? AppColors.danger
+                                          : (maxStock <= 5
+                                              ? AppColors.orange
+                                              : AppColors.slate500),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        if (!available)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.slate100,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'Habis',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.slate400,
+                              ),
+                            ),
+                          )
+                        else if (qty == 0)
+                          Material(
+                            color: AppColors.navy,
+                            borderRadius: BorderRadius.circular(10),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => _setQty(variant, 1),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                child: Text(
+                                  '+ Tambah',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.navy.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _VariantStepBtn(
+                                  icon: Icons.remove_rounded,
+                                  onTap: () => _setQty(variant, qty - 1),
+                                ),
+                                SizedBox(
+                                  width: 28,
+                                  child: Text(
+                                    '$qty',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.navy,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                _VariantStepBtn(
+                                  icon: Icons.add_rounded,
+                                  filled: true,
+                                  enabled: qty < maxStock,
+                                  onTap: () => _setQty(variant, qty + 1),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Primary Save / Confirm Button
+            FilledButton(
+              onPressed: (totalQty == 0 && !_hadInitialSelection)
+                  ? null
+                  : () => widget.onSave(_qtyByVariantId),
+              style: FilledButton.styleFrom(
+                backgroundColor:
+                    totalQty == 0 ? AppColors.danger : AppColors.navy,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: AppColors.slate200,
+                disabledForegroundColor: AppColors.slate400,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                totalQty == 0
+                    ? (_hadInitialSelection
+                        ? 'Hapus dari Keranjang'
+                        : 'Pilih minimal 1 varian')
+                    : 'Simpan ($totalQty ${product.unit} • ${formatRupiah(totalAmount)})',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VariantStepBtn extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool filled;
+  final bool enabled;
+
+  const _VariantStepBtn({
+    required this.icon,
+    required this.onTap,
+    this.filled = false,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: !enabled
+          ? AppColors.slate100
+          : (filled ? AppColors.navy : AppColors.slate50),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: 30,
+          height: 30,
+          child: Icon(
+            icon,
+            size: 16,
+            color: !enabled
+                ? AppColors.slate300
+                : (filled ? Colors.white : AppColors.navy),
+          ),
+        ),
       ),
     );
   }

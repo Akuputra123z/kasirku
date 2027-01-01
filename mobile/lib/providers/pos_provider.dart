@@ -372,6 +372,57 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  int quantityForVariant(int productId, int variantId) {
+    final key = '${productId}_$variantId';
+    for (final item in cart) {
+      if (item.key == key) return item.quantity;
+    }
+    return 0;
+  }
+
+  /// Menyinkronkan pilihan multi-varian produk sekaligus dalam 1x notifyListeners()
+  /// agar grid POS tidak melakukan rebuild berulang saat kasir memilih banyak varian.
+  String? setVariantQuantities(
+    ProductItem product,
+    Map<int, int> targetQtyByVariantId,
+  ) {
+    String? warning;
+    for (final variant in product.variants) {
+      final rawTarget = targetQtyByVariantId[variant.id] ?? 0;
+      final maxStock =
+          variant.stock < product.stock ? variant.stock : product.stock;
+      final key = '${product.id}_${variant.id}';
+      final idx = cart.indexWhere((c) => c.key == key);
+
+      if (rawTarget <= 0) {
+        if (idx >= 0) cart.removeAt(idx);
+        continue;
+      }
+
+      if (maxStock <= 0) {
+        if (idx >= 0) cart.removeAt(idx);
+        warning ??= 'Stok ${product.name} (${variant.name}) sedang habis.';
+        continue;
+      }
+
+      final clamped = rawTarget > maxStock ? maxStock : rawTarget;
+      if (rawTarget > maxStock) {
+        warning ??=
+            'Stok ${variant.name} maksimal tersisa $maxStock ${product.unit}.';
+      }
+
+      if (idx >= 0) {
+        cart[idx].quantity = clamped;
+      } else {
+        cart.add(
+          CartItem(product: product, variant: variant, quantity: clamped),
+        );
+      }
+    }
+    notifyListeners();
+    return warning;
+  }
+
   String? addToCart(ProductItem product, {ProductVariantItem? variant}) {
     final key = '${product.id}_${variant?.id ?? 0}';
     final maxStock = variant != null
@@ -496,22 +547,23 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<ProductItem?> findByBarcode(String code) async {
+  Future<({ProductItem product, ProductVariantItem? variant})?>
+      findByBarcodeWithVariant(String code) async {
     final trimmed = code.trim();
     if (trimmed.isEmpty) return null;
     final normalized = trimmed.toLowerCase();
 
-    ProductItem? matchLocal() {
+    ({ProductItem product, ProductVariantItem? variant})? matchLocal() {
       for (final p in products) {
         if (p.barcode != null && p.barcode!.trim().toLowerCase() == normalized) {
-          return p;
+          return (product: p, variant: null);
         }
         if (p.sku != null && p.sku!.trim().toLowerCase() == normalized) {
-          return p;
+          return (product: p, variant: null);
         }
         for (final v in p.variants) {
           if (v.sku != null && v.sku!.trim().toLowerCase() == normalized) {
-            return p;
+            return (product: p, variant: v);
           }
         }
       }
@@ -526,15 +578,22 @@ class PosProvider extends ChangeNotifier {
       if (res['found'] == true && res['product'] is Map<String, dynamic>) {
         final id = (res['product']['id'] as num).toInt();
         var match = products.where((p) => p.id == id);
-        if (match.isNotEmpty) return match.first;
+        if (match.isNotEmpty) return (product: match.first, variant: null);
 
         // Produk baru saja dibuat di web & belum ada di cache lokal: muat ulang katalog.
         await loadBootstrap(silent: true);
+        final refreshed = matchLocal();
+        if (refreshed != null) return refreshed;
         match = products.where((p) => p.id == id);
-        if (match.isNotEmpty) return match.first;
+        if (match.isNotEmpty) return (product: match.first, variant: null);
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<ProductItem?> findByBarcode(String code) async {
+    final match = await findByBarcodeWithVariant(code);
+    return match?.product;
   }
 
   Future<DynamicQrisData> fetchDynamicQris(int amount) async {
@@ -544,14 +603,30 @@ class PosProvider extends ChangeNotifier {
 
   void _deductLocalStockFromCart(List<CartItem> soldItems) {
     final qtyByProduct = <int, int>{};
+    final qtyByVariant = <int, int>{};
     for (final item in soldItems) {
       qtyByProduct[item.product.id] =
           (qtyByProduct[item.product.id] ?? 0) + item.quantity;
+      if (item.variant != null) {
+        qtyByVariant[item.variant!.id] =
+            (qtyByVariant[item.variant!.id] ?? 0) + item.quantity;
+      }
     }
     products = products.map((p) {
       final sold = qtyByProduct[p.id];
       if (sold == null || sold <= 0) return p;
       final nextStock = (p.stock - sold).clamp(0, 1 << 30);
+      final nextVariants = p.variants.map((v) {
+        final vSold = qtyByVariant[v.id];
+        if (vSold == null || vSold <= 0) return v;
+        return ProductVariantItem(
+          id: v.id,
+          name: v.name,
+          sku: v.sku,
+          additionalPrice: v.additionalPrice,
+          stock: (v.stock - vSold).clamp(0, 1 << 30),
+        );
+      }).toList();
       return ProductItem(
         id: p.id,
         sku: p.sku,
@@ -559,10 +634,11 @@ class PosProvider extends ChangeNotifier {
         name: p.name,
         price: p.price,
         stock: nextStock,
+        unit: p.unit,
         categoryId: p.categoryId,
         categoryName: p.categoryName,
         imageUrl: p.imageUrl,
-        variants: p.variants,
+        variants: nextVariants,
       );
     }).toList();
   }

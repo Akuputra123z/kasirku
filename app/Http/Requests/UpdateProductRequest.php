@@ -14,8 +14,33 @@ class UpdateProductRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $merge = [];
         if ($this->brand_id === '' || $this->brand_id === 'null' || $this->brand_id === 'none') {
-            $this->merge(['brand_id' => null]);
+            $merge['brand_id'] = null;
+        }
+        if ($this->has('variants') && is_array($this->input('variants'))) {
+            $normalized = [];
+            foreach ($this->input('variants') as $v) {
+                if (! is_array($v)) {
+                    continue;
+                }
+                $name = trim((string) ($v['name'] ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $normalized[] = [
+                    'id' => ($v['id'] ?? '') !== '' && $v['id'] !== 'null' ? $v['id'] : null,
+                    'name' => $name,
+                    'additional_price' => ($v['additional_price'] ?? '') !== '' ? $v['additional_price'] : 0,
+                    'stock' => ($v['stock'] ?? '') !== '' ? $v['stock'] : 0,
+                    'weight' => ($v['weight'] ?? '') !== '' ? $v['weight'] : 0,
+                    'sku' => isset($v['sku']) && trim((string) $v['sku']) !== '' ? trim((string) $v['sku']) : null,
+                ];
+            }
+            $merge['variants'] = $normalized;
+        }
+        if ($merge !== []) {
+            $this->merge($merge);
         }
     }
 
@@ -26,6 +51,7 @@ class UpdateProductRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'price' => ['required', 'numeric', 'min:0'],
             'stock' => ['required', 'integer', 'min:0'],
+            'unit' => ['nullable', 'string', 'max:30'],
             'category_id' => ['required', 'exists:categories,id'],
             'brand_id' => ['nullable', 'exists:brands,id'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
@@ -33,9 +59,9 @@ class UpdateProductRequest extends FormRequest
             'cost_price' => ['nullable', 'numeric', 'min:0'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
             'variants' => ['nullable', 'array'],
-            'variants.*.id' => ['nullable', 'exists:product_variants,id'],
+            'variants.*.id' => ['nullable', 'integer', 'exists:product_variants,id'],
             'variants.*.name' => ['required_with:variants', 'string', 'max:255'],
-            'variants.*.additional_price' => ['required_with:variants', 'numeric', 'min:0'],
+            'variants.*.additional_price' => ['nullable', 'numeric', 'min:0'],
             'variants.*.stock' => ['nullable', 'integer', 'min:0'],
             'variants.*.weight' => ['nullable', 'integer', 'min:0'],
             'variants.*.sku' => ['nullable', 'string', 'max:100'],

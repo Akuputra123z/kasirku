@@ -467,38 +467,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        if (_awaitingOtp) ...[
-                                          Material(
-                                            color: p.inputBg,
-                                            shape: CircleBorder(
-                                              side: BorderSide(
-                                                color: p.border.withValues(
-                                                  alpha: p.isDark ? 0.9 : 0.6,
+                                        if (_awaitingOtp || Navigator.of(context).canPop()) ...[
+                                            Material(
+                                              color: p.inputBg,
+                                              shape: CircleBorder(
+                                                side: BorderSide(
+                                                  color: p.border.withValues(
+                                                    alpha: p.isDark ? 0.9 : 0.6,
+                                                  ),
+                                                ),
+                                              ),
+                                              child: InkWell(
+                                                customBorder: const CircleBorder(),
+                                                onTap: isBusy
+                                                    ? null
+                                                    : () {
+                                                        if (_awaitingOtp) {
+                                                          setState(() => _awaitingOtp = false);
+                                                        } else {
+                                                          Navigator.of(context).pop();
+                                                        }
+                                                      },
+                                                child: SizedBox(
+                                                  width: 40,
+                                                  height: 40,
+                                                  child: Icon(
+                                                    Icons.arrow_back_rounded,
+                                                    size: 20,
+                                                    color: p.primaryText,
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                            child: InkWell(
-                                              customBorder:
-                                                  const CircleBorder(),
-                                              onTap: isBusy
-                                                  ? null
-                                                  : () => setState(
-                                                        () => _awaitingOtp =
-                                                            false,
-                                                      ),
-                                              child: SizedBox(
-                                                width: 40,
-                                                height: 40,
-                                                child: Icon(
-                                                  Icons.arrow_back_rounded,
-                                                  size: 20,
-                                                  color: p.primaryText,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                        ],
+                                            const SizedBox(width: 12),
+                                          ],
                                         Container(
                                           width: 40,
                                           height: 40,

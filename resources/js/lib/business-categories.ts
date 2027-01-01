@@ -15,6 +15,7 @@ export interface BusinessCategoryOption {
     productNamePlaceholder: string;
     stockLabel: string;
     isServiceBased: boolean;
+    defaultUnits: string[];
 }
 
 export const DEFAULT_BUSINESS_CATEGORY: BusinessCategoryKey = 'retail';
@@ -29,6 +30,7 @@ export const BUSINESS_CATEGORIES: BusinessCategoryOption[] = [
         productNamePlaceholder: 'Contoh: Es Kopi Susu Gula Aren / Ayam Geprek',
         stockLabel: 'Porsi / Stok Awal',
         isServiceBased: false,
+        defaultUnits: ['porsi', 'cup', 'gelas', 'pcs', 'paket'],
     },
     {
         key: 'retail',
@@ -39,6 +41,7 @@ export const BUSINESS_CATEGORIES: BusinessCategoryOption[] = [
         productNamePlaceholder: 'Contoh: Beras 5kg / Minyak Goreng 1L',
         stockLabel: 'Stok Awal',
         isServiceBased: false,
+        defaultUnits: ['pcs', 'pack', 'dus', 'kg', 'liter', 'botol'],
     },
     {
         key: 'ppob_counter',
@@ -49,6 +52,7 @@ export const BUSINESS_CATEGORIES: BusinessCategoryOption[] = [
         productNamePlaceholder: 'Contoh: Kabel Type-C Fast Charge / Voucher 5GB',
         stockLabel: 'Stok Awal',
         isServiceBased: false,
+        defaultUnits: ['pcs', 'unit', 'paket', 'kartu'],
     },
     {
         key: 'fashion',
@@ -59,6 +63,7 @@ export const BUSINESS_CATEGORIES: BusinessCategoryOption[] = [
         productNamePlaceholder: 'Contoh: Gamis Katun L / Sunscreen SPF 50',
         stockLabel: 'Stok Awal',
         isServiceBased: false,
+        defaultUnits: ['pcs', 'pasang', 'botol', 'box', 'set'],
     },
     {
         key: 'service',
@@ -70,6 +75,7 @@ export const BUSINESS_CATEGORIES: BusinessCategoryOption[] = [
             'Contoh: Cuci Setrika Express (kg) / Potong Rambut',
         stockLabel: 'Kuota Layanan',
         isServiceBased: true,
+        defaultUnits: ['layanan', 'kg', 'sesi', 'jam', 'paket'],
     },
     {
         key: 'pharmacy_hardware',
@@ -80,6 +86,7 @@ export const BUSINESS_CATEGORIES: BusinessCategoryOption[] = [
         productNamePlaceholder: 'Contoh: Vitamin C 500mg Strip / Semen 50kg',
         stockLabel: 'Stok Awal',
         isServiceBased: false,
+        defaultUnits: ['strip', 'botol', 'pcs', 'box', 'sak', 'kg', 'meter'],
     },
 ];
 

@@ -7,6 +7,7 @@ import '../providers/pos_provider.dart';
 import '../services/receipt_printer_service.dart';
 import '../theme/app_theme.dart';
 import 'settings_subpages.dart';
+import 'settings_support_about_pages.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -158,10 +159,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onTap: () =>
                             _openPage(const NotificationSettingsPage()),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+
+                  // ── Menu 4: Dukungan ───────────────────────────────────────
+                  const _SettingsSectionLabel('DUKUNGAN'),
+                  const SizedBox(height: 8),
+                  _SettingsGroup(
+                    children: [
+                      _SettingsItem(
+                        icon: Icons.support_agent_rounded,
+                        title: 'Chat dengan Tim MejaKas',
+                        subtitle: 'Konsultasi langsung kendala kasir & toko',
+                        onTap: () => _openPage(const SupportChatPage()),
+                      ),
+                      _SettingsItem(
+                        icon: Icons.history_rounded,
+                        title: 'Riwayat Bantuan',
+                        subtitle: 'Lihat status tiket & masukan yang terkirim',
+                        onTap: () => _openPage(const SupportHistoryPage()),
+                      ),
+                      _SettingsItem(
+                        icon: Icons.rate_review_outlined,
+                        title: 'Kirim Masukan',
+                        subtitle: 'Bagikan saran fitur atau laporan kendala',
+                        onTap: () => _openPage(const SendFeedbackPage()),
+                      ),
+                      _SettingsItem(
+                        icon: Icons.help_outline_rounded,
+                        title: 'Pusat Bantuan',
+                        subtitle: 'Panduan cepat kasir, printer, QRIS & HPP',
+                        onTap: () => _openPage(const HelpCenterPage()),
+                      ),
+                      _SettingsItem(
+                        icon: Icons.chat_outlined,
+                        title: 'WhatsApp',
+                        subtitle: 'Hubungi tim dukungan MejaKas via WhatsApp',
+                        accentColor: AppColors.green,
+                        onTap: () => launchMejakasWhatsApp(context),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+
+                  // ── Menu 5: Tentang ────────────────────────────────────────
+                  const _SettingsSectionLabel('TENTANG'),
+                  const SizedBox(height: 8),
+                  _SettingsGroup(
+                    children: [
+                      _SettingsItem(
+                        icon: Icons.star_outline_rounded,
+                        title: 'Beri Rating Aplikasi',
+                        subtitle: 'Bantu kami berkembang dengan ulasan Anda',
+                        accentColor: AppColors.orange,
+                        onTap: () => showAppRatingSheet(context),
+                      ),
+                      _SettingsItem(
+                        icon: Icons.info_outline_rounded,
+                        title: 'Informasi Versi Terbaru',
+                        subtitle:
+                            'v$kMejakasAppVersion (Build $kMejakasAppBuild) · Versi terbaru',
+                        onTap: () => _openPage(const AppVersionPage()),
+                      ),
+                      _SettingsItem(
+                        icon: Icons.description_outlined,
+                        title: 'Ketentuan Layanan',
+                        subtitle: 'Aturan penggunaan layanan Web & Mobile',
+                        onTap: () => _openPage(const TermsOfServicePage()),
+                      ),
                       _SettingsItem(
                         icon: Icons.privacy_tip_outlined,
                         title: 'Kebijakan Privasi',
-                        subtitle: 'Perlindungan data & izin perangkat Mejakas',
+                        subtitle: 'Perlindungan data & izin perangkat MejaKas',
                         onTap: () => _openPage(const PrivacyPolicyPage()),
                       ),
                     ],
@@ -233,6 +303,7 @@ class _SettingsItem extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool isDanger;
+  final Color? accentColor;
   final VoidCallback onTap;
 
   const _SettingsItem({
@@ -240,12 +311,13 @@ class _SettingsItem extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.isDanger = false,
+    this.accentColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = isDanger ? AppColors.danger : AppColors.navy;
+    final accent = isDanger ? AppColors.danger : (accentColor ?? AppColors.navy);
 
     return InkWell(
       onTap: onTap,

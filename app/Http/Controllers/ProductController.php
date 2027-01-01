@@ -81,6 +81,12 @@ class ProductController extends Controller
         $validated = $request->validated();
 
         $validated['weight'] = $validated['weight'] ?? 0;
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('products', 'unit')) {
+            unset($validated['unit']);
+        } else {
+            $unit = trim((string) ($validated['unit'] ?? ''));
+            $validated['unit'] = $unit !== '' ? $unit : 'pcs';
+        }
 
         if ($tenant && ! $tenant->canMarketplace()) {
             if (!empty($validated['visible_online']) && $validated['visible_online']) {
@@ -93,22 +99,34 @@ class ProductController extends Controller
             $validated['image'] = $request->file('image')->store('products/'.tenant_id(), 'public');
         }
 
-        $product = Product::create($validated);
+        $variantsData = $validated['variants'] ?? [];
+        unset($validated['variants']);
+        if (! empty($variantsData)) {
+            $validated['stock'] = (int) collect($variantsData)->sum(fn ($v) => (int) ($v['stock'] ?? 0));
+        }
+
+        $product = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $variantsData) {
+            $created = Product::create($validated);
+
+            if (! empty($variantsData)) {
+                $created->variants()->createMany(
+                    array_map(fn ($variant) => [
+                        'name' => $variant['name'],
+                        'additional_price' => (float) ($variant['additional_price'] ?? 0),
+                        'sku' => $variant['sku'] ?? null,
+                        'weight' => (int) ($variant['weight'] ?? 0),
+                        'stock' => (int) ($variant['stock'] ?? 0),
+                    ], $variantsData)
+                );
+            }
+
+            return $created;
+        });
 
         if (empty($validated['barcode'])) {
             $barcode = 'BRC-'.$product->tenant_id.'-'.$product->id;
             $product->update(['barcode' => $barcode]);
             BarcodeService::bust($barcode);
-        }
-
-        if (! empty($validated['variants'])) {
-            $product->variants()->createMany(
-                array_map(fn ($variant) => [
-                    ...$variant,
-                    'weight' => $variant['weight'] ?? 0,
-                    'stock' => $variant['stock'] ?? 0,
-                ], $validated['variants'])
-            );
         }
 
         return Redirect::back()->with('success', 'Product created successfully.');
@@ -124,6 +142,12 @@ class ProductController extends Controller
         $validated = $request->validated();
 
         $validated['weight'] = $validated['weight'] ?? 0;
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('products', 'unit')) {
+            unset($validated['unit']);
+        } elseif (array_key_exists('unit', $validated)) {
+            $unit = trim((string) ($validated['unit'] ?? ''));
+            $validated['unit'] = $unit !== '' ? $unit : 'pcs';
+        }
 
         $tenant = tenant();
         if ($tenant && ! $tenant->canMarketplace()) {
@@ -142,9 +166,47 @@ class ProductController extends Controller
             unset($validated['image']);
         }
 
+        $hasVariantsInput = array_key_exists('variants', $validated);
+        $variantsData = $validated['variants'] ?? [];
+        unset($validated['variants']);
+
+        if ($hasVariantsInput && count($variantsData) > 0) {
+            $validated['stock'] = (int) collect($variantsData)->sum(fn ($v) => (int) ($v['stock'] ?? 0));
+        }
+
         $oldBarcode = $product->getOriginal('barcode');
 
-        $product->update($validated);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($product, $validated, $hasVariantsInput, $variantsData) {
+            $product->update($validated);
+
+            if ($hasVariantsInput) {
+                $keepVariantIds = [];
+
+                foreach ($variantsData as $variant) {
+                    $data = [
+                        'name' => $variant['name'],
+                        'additional_price' => (float) ($variant['additional_price'] ?? 0),
+                        'sku' => $variant['sku'] ?? null,
+                        'weight' => (int) ($variant['weight'] ?? 0),
+                        'stock' => (int) ($variant['stock'] ?? 0),
+                    ];
+
+                    if (! empty($variant['id']) && $existing = $product->variants()->find($variant['id'])) {
+                        $existing->update($data);
+                        $keepVariantIds[] = $existing->id;
+
+                        continue;
+                    }
+
+                    $created = $product->variants()->create($data);
+                    $keepVariantIds[] = $created->id;
+                }
+
+                $product->variants()
+                    ->when(count($keepVariantIds) > 0, fn ($q) => $q->whereNotIn('id', $keepVariantIds))
+                    ->delete();
+            }
+        });
 
         if ($oldBarcode !== $product->barcode) {
             if ($oldBarcode) {
@@ -153,43 +215,6 @@ class ProductController extends Controller
             if ($product->barcode) {
                 BarcodeService::bust($product->barcode);
             }
-        }
-
-        if (isset($validated['variants'])) {
-            // Sync varian tanpa menghapus row lama: stok & history stock-movement
-            // varian yang masih ada PERTAHAN, varian yang dihapus dari form
-            // dibersihkan. (Sebelumnya delete-all + createMany mereset stok ke
-            // nilai client dan memutus relasi StockMovement.)
-            $keepVariantIds = [];
-
-            foreach ($validated['variants'] as $variant) {
-                $data = [
-                    'name' => $variant['name'],
-                    'additional_price' => (float) ($variant['additional_price'] ?? 0),
-                    'sku' => $variant['sku'] ?? null,
-                    'weight' => (int) ($variant['weight'] ?? 0),
-                ];
-
-                // Hanya perbarui varian yang benar-benar milik produk ini
-                // (anti cross-tenant via id arbitrer).
-                if (! empty($variant['id']) && $existing = $product->variants()->find($variant['id'])) {
-                    $existing->update($data);
-                    $keepVariantIds[] = $existing->id;
-
-                    continue;
-                }
-
-                $created = $product->variants()->create([
-                    ...$data,
-                    'stock' => (int) ($variant['stock'] ?? 0),
-                ]);
-
-                $keepVariantIds[] = $created->id;
-            }
-
-            $product->variants()
-                ->whereNotIn('id', $keepVariantIds)
-                ->delete();
         }
 
         return Redirect::back()->with('success', 'Product updated successfully.');

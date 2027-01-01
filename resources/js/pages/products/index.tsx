@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { CameraScanner } from '@/components/camera-scanner';
 import { ImportDialog } from '@/components/import-dialog';
 import { Badge } from '@/components/ui/badge';
+import { getBusinessCategory } from '@/lib/business-categories';
 import billing from '@/routes/billing';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -84,6 +85,7 @@ interface Product {
     cost_price?: number | null;
     barcode?: string | null;
     stock: number;
+    unit?: string;
     category_id: number;
     brand_id?: number | null;
     status: 'active' | 'inactive';
@@ -126,6 +128,9 @@ export default function Index({
 }: Props) {
     const { tenant } = usePage().props;
     const isPremium = (tenant as { subscription_tier?: string } | null)?.subscription_tier === 'premium';
+    const bizCat = getBusinessCategory(
+        (tenant as { business_category?: string | null } | null)?.business_category,
+    );
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
     const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -176,6 +181,7 @@ export default function Index({
         cost_price: '',
         barcode: '',
         stock: '',
+        unit: bizCat.defaultUnits[0] ?? 'pcs',
         category_id: '',
         brand_id: '',
         status: 'active',
@@ -268,6 +274,7 @@ export default function Index({
             cost_price: product.cost_price?.toString() || '',
             barcode: product.barcode || '',
             stock: product.stock.toString(),
+            unit: product.unit || bizCat.defaultUnits[0] || 'pcs',
             category_id: product.category_id.toString(),
             brand_id: product.brand_id?.toString() || '',
             status: product.status,
@@ -623,7 +630,7 @@ export default function Index({
                             className={`size-1.5 rounded-full ${stock > 10 ? 'bg-green-500' : 'bg-orange-500'}`}
                         />
                         <span className="text-[13px] font-medium">
-                            {stock} unit
+                            {stock} {row.original.unit || 'pcs'}
                         </span>
                     </div>
                 );
@@ -1430,6 +1437,49 @@ export default function Index({
                                                     className="h-10 rounded-xl border-neutral-200 pl-9 text-[13px] font-bold md:h-12 md:rounded-2xl md:pl-11 md:text-[15px] dark:border-neutral-800"
                                                     placeholder="0"
                                                 />
+                                            </div>
+                                        </div>
+                                        <div className="grid gap-1.5 md:gap-2">
+                                            <Label className="ml-1 text-[11px] font-bold tracking-widest text-neutral-500 uppercase md:text-[12px]">
+                                                Satuan ({bizCat.shortLabel})
+                                            </Label>
+                                            <Input
+                                                type="text"
+                                                value={data.unit}
+                                                onChange={(e) =>
+                                                    setData(
+                                                        'unit',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className="h-10 rounded-xl border-neutral-200 text-[13px] font-bold md:h-12 md:rounded-2xl md:text-[15px] dark:border-neutral-800"
+                                                placeholder="pcs, cup, box, kg..."
+                                            />
+                                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                                {bizCat.defaultUnits.map(
+                                                    (u) => (
+                                                        <button
+                                                            key={u}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setData(
+                                                                    'unit',
+                                                                    u,
+                                                                )
+                                                            }
+                                                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                                                                data.unit
+                                                                    .trim()
+                                                                    .toLowerCase() ===
+                                                                u.toLowerCase()
+                                                                    ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                                                                    : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300'
+                                                            }`}
+                                                        >
+                                                            {u}
+                                                        </button>
+                                                    ),
+                                                )}
                                             </div>
                                         </div>
                                     </div>

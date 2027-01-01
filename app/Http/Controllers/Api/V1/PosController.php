@@ -41,11 +41,17 @@ class PosController extends Controller
                 'name' => $c->name,
             ]);
 
+        $hasUnitCol = \Illuminate\Support\Facades\Schema::hasColumn('products', 'unit');
+        $productCols = ['id', 'sku', 'barcode', 'name', 'price', 'stock', 'category_id', 'image'];
+        if ($hasUnitCol) {
+            $productCols[] = 'unit';
+        }
+
         $products = Product::with(['category:id,name', 'variants:id,product_id,name,sku,additional_price,stock'])
             ->where('status', 'active')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get(['id', 'sku', 'barcode', 'name', 'price', 'stock', 'category_id', 'image'])
+            ->get($productCols)
             ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'sku' => $p->sku,
@@ -53,6 +59,7 @@ class PosController extends Controller
                 'name' => $p->name,
                 'price' => (float) $p->price,
                 'stock' => (int) $p->stock,
+                'unit' => $hasUnitCol ? ($p->unit ?: 'pcs') : 'pcs',
                 'category_id' => $p->category_id,
                 'category_name' => $p->category?->name ?? 'Umum',
                 'image_url' => $p->image_url ? (str_starts_with($p->image_url, 'http') ? $p->image_url : url($p->image_url)) : null,

@@ -129,6 +129,7 @@ class ProductItem {
   final String name;
   final double price;
   final int stock;
+  final String unit;
   final int? categoryId;
   final String categoryName;
   final String? imageUrl;
@@ -141,6 +142,7 @@ class ProductItem {
     required this.name,
     required this.price,
     required this.stock,
+    this.unit = 'pcs',
     this.categoryId,
     required this.categoryName,
     this.imageUrl,
@@ -154,6 +156,9 @@ class ProductItem {
         name: (json['name'] ?? '') as String,
         price: (json['price'] as num?)?.toDouble() ?? 0,
         stock: (json['stock'] as num?)?.toInt() ?? 0,
+        unit: ((json['unit'] as String?)?.trim().isNotEmpty == true)
+            ? (json['unit'] as String).trim()
+            : 'pcs',
         categoryId: (json['category_id'] as num?)?.toInt(),
         categoryName: (json['category_name'] ?? 'Umum') as String,
         imageUrl: json['image_url'] as String?,

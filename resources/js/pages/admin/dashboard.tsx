@@ -1,37 +1,9 @@
 'use client';
 
-import { Head, Link, router } from '@inertiajs/react';
-import {
-    Activity,
-    ArrowDownRight,
-    ArrowUpRight,
-    Calendar,
-    Clock,
-    Crown,
-    Download,
-    Layers,
-    Percent,
-    PieChart as PieChartIcon,
-    Store,
-    TrendingUp,
-    Wallet,
-} from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { Calendar, Crown, Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-    Area,
-    AreaChart,
-    CartesianGrid,
-    Cell,
-    Pie,
-    PieChart,
-    ResponsiveContainer,
-    Tooltip,
-    XAxis,
-    YAxis,
-} from 'recharts';
 import { toast } from 'sonner';
-
-import { cn } from '@/lib/utils';
 
 type KpiItem = {
     key: string;
@@ -107,6 +79,22 @@ interface AdminDashboardProps {
     subscriptionEnabled: boolean;
 }
 
+// Palet warna MejaKas (Navy -> Indigo -> Soft Slate + Gold/Emerald)
+const MEJAKAS = {
+    bg: '#F6F8FA',
+    card: '#FFFFFF',
+    line: '#E6EAEF',
+    text: '#131A38',
+    mute: '#768396',
+    t1: '#131A38', // MejaKas Deep Navy
+    t2: '#2F467A', // MejaKas Royal Indigo
+    t3: '#7A92C4', // MejaKas Soft Steel Blue
+    t4: '#DCE3F0', // MejaKas Pale Mist
+    gold: '#F4B942',
+    up: '#14946A',
+    down: '#D9573F',
+} as const;
+
 function formatRp(amount: number): string {
     return new Intl.NumberFormat('id-ID', {
         style: 'currency',
@@ -130,167 +118,8 @@ function formatCompactRp(amount: number): string {
     return `Rp ${Math.round(amount)}`;
 }
 
-function formatCompactAxis(val: number): string {
-    if (val >= 1_000_000_000) return `${(val / 1_000_000_000).toFixed(1)}M`;
-    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}Jt`;
-    if (val >= 1_000) return `${Math.round(val / 1_000)}Rb`;
-    return String(val);
-}
-
-function DeltaBadge({ delta, suffix = 'vs periode lalu' }: { delta: number; suffix?: string }) {
-    const positive = delta >= 0;
-    return (
-        <div className="flex items-center gap-1 text-xs">
-            <span
-                className={cn(
-                    'inline-flex items-center gap-0.5 font-semibold tabular-nums',
-                    positive ? 'text-emerald-600' : 'text-rose-600',
-                )}
-            >
-                {positive ? (
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                ) : (
-                    <ArrowDownRight className="h-3.5 w-3.5" />
-                )}
-                {Math.abs(delta).toFixed(1).replace('.0', '')}%
-            </span>
-            {suffix && <span className="text-slate-400">{suffix}</span>}
-        </div>
-    );
-}
-
-function MiniSparklineBars({ values }: { values: number[] }) {
-    const safe = values.length > 0 ? values : [0, 0, 0, 0, 0, 0];
-    const max = Math.max(...safe, 1);
-    const peakIndex = safe.reduce(
-        (best, val, idx, arr) => (val >= arr[best] ? idx : best),
-        0,
-    );
-
-    return (
-        <div className="flex h-11 items-end gap-1.5" aria-hidden="true">
-            {safe.map((v, idx) => {
-                const ratio = max > 0 ? v / max : 0;
-                const heightPct = Math.max(18, Math.round(ratio * 100));
-                const isPeak = idx === peakIndex && v > 0;
-                return (
-                    <div
-                        key={idx}
-                        className="relative flex h-full w-2 items-end overflow-hidden rounded-full bg-slate-100"
-                    >
-                        <div
-                            style={{ height: `${heightPct}%` }}
-                            className={cn(
-                                'w-full rounded-full transition-all duration-300',
-                                isPeak
-                                    ? 'bg-[#131A38]'
-                                    : v > 0
-                                      ? 'bg-[#3B5284]/45'
-                                      : 'bg-slate-200',
-                            )}
-                        />
-                    </div>
-                );
-            })}
-        </div>
-    );
-}
-
-function DotMatrixRevenueChart({ data }: { data: MonthlySeriesPoint[] }) {
-    const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-    const maxTotal = useMemo(
-        () => Math.max(...data.map((d) => d.total), 1),
-        [data],
-    );
-
-    const rows = 8;
-    const yTicks = [maxTotal, maxTotal * 0.75, maxTotal * 0.5, maxTotal * 0.25, 0];
-    const activePoint = hoveredIdx !== null ? data[hoveredIdx] : null;
-
-    return (
-        <div className="relative">
-            {/* Floating hover readout */}
-            {activePoint && (
-                <div className="pointer-events-none absolute -top-2 right-0 z-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-                    <div className="font-bold text-[#131A38]">{activePoint.fullMonth}</div>
-                    <div className="mt-0.5 font-semibold text-slate-700 tabular-nums">
-                        {formatRp(activePoint.total)}
-                    </div>
-                    <div className="text-[11px] text-slate-400 tabular-nums">
-                        {activePoint.orders.toLocaleString('id-ID')} transaksi
-                    </div>
-                </div>
-            )}
-
-            <div className="flex gap-3 pt-4">
-                {/* Y-Axis Labels */}
-                <div className="flex w-10 shrink-0 flex-col justify-between pb-6 text-right text-[11px] font-medium text-slate-400 tabular-nums">
-                    {yTicks.map((tick, idx) => (
-                        <span key={idx}>{formatCompactAxis(Math.round(tick))}</span>
-                    ))}
-                </div>
-
-                {/* Dot Columns */}
-                <div className="grid flex-1 grid-cols-10 gap-1.5 sm:gap-2">
-                    {data.map((point, colIdx) => {
-                        const filledDots =
-                            point.total <= 0
-                                ? 0
-                                : Math.max(1, Math.round((point.total / maxTotal) * rows));
-                        const isHovered = hoveredIdx === colIdx;
-
-                        return (
-                            <div
-                                key={point.monthKey}
-                                onMouseEnter={() => setHoveredIdx(colIdx)}
-                                onMouseLeave={() => setHoveredIdx(null)}
-                                className="group flex cursor-pointer flex-col items-center gap-2"
-                            >
-                                <div className="flex flex-col-reverse items-center gap-1.5">
-                                    {Array.from({ length: rows }).map((_, rowIdx) => {
-                                        const isFilled = rowIdx < filledDots;
-                                        const isBottomBand = rowIdx < 3;
-                                        const isMidBand = rowIdx >= 3 && rowIdx < 6;
-
-                                        return (
-                                            <span
-                                                key={rowIdx}
-                                                className={cn(
-                                                    'h-2.5 w-2.5 rounded-full transition-all duration-200 sm:h-3 sm:w-3',
-                                                    isFilled
-                                                        ? isHovered
-                                                            ? 'scale-110 bg-[#F4B942]'
-                                                            : isBottomBand
-                                                              ? 'bg-[#131A38]'
-                                                              : isMidBand
-                                                                ? 'bg-[#2E4272]'
-                                                                : 'bg-[#6379AD]'
-                                                        : 'bg-slate-100 group-hover:bg-slate-200/80',
-                                                )}
-                                            />
-                                        );
-                                    })}
-                                </div>
-                                <span
-                                    className={cn(
-                                        'text-[11px] font-medium transition-colors',
-                                        isHovered ? 'font-bold text-[#131A38]' : 'text-slate-400',
-                                    )}
-                                >
-                                    {point.month}
-                                </span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-        </div>
-    );
-}
-
 export default function AdminDashboard({
     dateLabel,
-    rangeLabel,
     range,
     stats,
     kpis,
@@ -302,12 +131,9 @@ export default function AdminDashboard({
     latestTenants,
     subscriptionEnabled,
 }: AdminDashboardProps) {
-    const kpiIcons: Record<string, React.ElementType> = {
-        gmv: Wallet,
-        profit: TrendingUp,
-        pending: Clock,
-        active_rate: Percent,
-    };
+    const [activeLineIdx, setActiveLineIdx] = useState<number | null>(null);
+    const [activeDotIdx, setActiveDotIdx] = useState<number | null>(null);
+    const [tableTab, setTableTab] = useState<'stores' | 'ppob' | 'tenants'>('stores');
 
     const handleRangeChange = (nextDays: number) => {
         if (nextDays === range) return;
@@ -329,7 +155,6 @@ export default function AdminDashboard({
         ) {
             return;
         }
-
         router.post(
             route('admin.subscription.toggle'),
             { enabled: next },
@@ -347,43 +172,151 @@ export default function AdminDashboard({
         );
     };
 
-    const donutTotal = useMemo(
-        () => categoryDistribution.reduce((sum, s) => sum + s.value, 0),
-        [categoryDistribution],
-    );
+    // --- 1. Dot-Matrix 20-kolom (2 kolom per bulan dari 10 bulan real) persis template ---
+    const dotColumns = useMemo(() => {
+        const maxVal = Math.max(...monthlySeries.map((m) => m.total), 1);
+        const cols: Array<{ dots: number; label: string; value: number; kind: string }> = [];
+        monthlySeries.forEach((m) => {
+            const offlineDots =
+                m.offline <= 0
+                    ? 1
+                    : Math.max(1, Math.min(8, Math.round((m.offline / maxVal) * 8)));
+            const totalDots =
+                m.total <= 0
+                    ? 1
+                    : Math.max(1, Math.min(8, Math.round((m.total / maxVal) * 8)));
+            cols.push({
+                dots: offlineDots,
+                label: m.fullMonth,
+                value: m.offline,
+                kind: 'POS Offline',
+            });
+            cols.push({
+                dots: totalDots,
+                label: m.fullMonth,
+                value: m.total,
+                kind: 'Total GMV',
+            });
+        });
+        return cols;
+    }, [monthlySeries]);
 
-    const donutDisplayData = useMemo(() => {
-        if (donutTotal > 0) return categoryDistribution;
-        return [{ name: 'Belum ada transaksi', value: 1, color: '#E2E8F0' }];
-    }, [categoryDistribution, donutTotal]);
+    const dotTierColors = [
+        MEJAKAS.t1,
+        MEJAKAS.t1,
+        MEJAKAS.t2,
+        MEJAKAS.t3,
+        MEJAKAS.t4,
+        MEJAKAS.t4,
+        MEJAKAS.t4,
+        MEJAKAS.t4,
+    ];
+
+    // --- 2. Dual-Line SVG (Online & PPOB vs POS Offline) persis template ---
+    const lineMetrics = useMemo(() => {
+        const n = Math.max(monthlySeries.length, 1);
+        const maxVal = Math.max(
+            ...monthlySeries.flatMap((m) => [m.online, m.offline]),
+            1,
+        );
+        const xAt = (i: number) => 10 + i * (414 / Math.max(n - 1, 1));
+        const yAt = (v: number) => 140 - (v / maxVal) * 120;
+        const buildPath = (vals: number[]) =>
+            vals.length === 0
+                ? ''
+                : 'M' + vals.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join('L');
+
+        const onlinePath = buildPath(monthlySeries.map((m) => m.online));
+        const offlinePath = buildPath(monthlySeries.map((m) => m.offline));
+        const areaPath =
+            offlinePath !== ''
+                ? `${offlinePath}L${xAt(n - 1).toFixed(1)},140L10,140Z`
+                : '';
+
+        return { n, xAt, yAt, onlinePath, offlinePath, areaPath };
+    }, [monthlySeries]);
+
+    const handleLinePointer = (e: React.PointerEvent<SVGSVGElement>) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width <= 0 || monthlySeries.length === 0) return;
+        const svgX = ((e.clientX - rect.left) / rect.width) * 440;
+        const step = 414 / Math.max(monthlySeries.length - 1, 1);
+        const idx = Math.max(
+            0,
+            Math.min(monthlySeries.length - 1, Math.round((svgX - 10) / step)),
+        );
+        setActiveLineIdx(idx);
+    };
+
+    // --- 3. Rounded-Cap SVG Donut (pathLength="100") persis template ---
+    const donutSlices = useMemo(() => {
+        const palette = [MEJAKAS.t1, MEJAKAS.t2, MEJAKAS.t3];
+        const normalized = categoryDistribution.map((c, idx) => ({
+            name: c.name,
+            value: Math.max(0, c.value),
+            color: palette[idx % palette.length],
+        }));
+        const total = normalized.reduce((s, c) => s + c.value, 0);
+
+        let offset = 0;
+        const arcs = normalized
+            .filter((s) => s.value > 0)
+            .map((s) => {
+                const pct = total > 0 ? (s.value / total) * 100 : 0;
+                const gap = normalized.filter((x) => x.value > 0).length > 1 ? 7 : 0;
+                const dash = Math.max(1, pct - gap);
+                const item = {
+                    ...s,
+                    pct,
+                    dashArray: `${dash.toFixed(2)} ${(100 - dash).toFixed(2)}`,
+                    dashOffset: (-offset - gap / 2).toFixed(2),
+                };
+                offset += pct;
+                return item;
+            });
+
+        return { normalized, total, arcs };
+    }, [categoryDistribution]);
+
+    const activeLinePoint =
+        activeLineIdx !== null ? monthlySeries[activeLineIdx] : null;
+    const activeDotPoint =
+        activeDotIdx !== null ? dotColumns[activeDotIdx] : null;
 
     return (
         <>
             <Head title="Super Admin — Dashboard" />
 
-            <div className="min-h-screen bg-[#F8FAFC] px-4 py-6 sm:px-6 lg:px-8">
-                <div className="mx-auto max-w-[1440px] space-y-5">
-                    {/* TOP HEADER BAR */}
-                    <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div
+                className="min-h-screen p-5 text-[13px] leading-[1.5]"
+                style={{
+                    backgroundColor: MEJAKAS.bg,
+                    color: MEJAKAS.text,
+                }}
+            >
+                <div className="mx-auto max-w-[1380px]">
+                    {/* Header Ringkas */}
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h1 className="text-2xl font-extrabold tracking-tight text-[#131A38]">
+                            <h1 className="text-[22px] font-bold tracking-tight text-[#131A38]">
                                 Dashboard
                             </h1>
-                            <p className="mt-0.5 text-xs font-medium text-slate-500">
+                            <p className="text-[11px]" style={{ color: MEJAKAS.mute }}>
                                 {dateLabel}
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2.5">
-                            {/* Period Range Selector */}
-                            <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-2xs">
-                                <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                                <span className="hidden sm:inline">{rangeLabel}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div
+                                className="inline-flex items-center gap-1.5 rounded-[10px] border bg-white px-2.5 py-1.5 text-[12px]"
+                                style={{ borderColor: MEJAKAS.line }}
+                            >
+                                <Calendar className="h-3.5 w-3.5 text-[#768396]" />
                                 <select
-                                    aria-label="Pilih rentang waktu"
+                                    aria-label="Rentang waktu"
                                     value={range}
                                     onChange={(e) => handleRangeChange(Number(e.target.value))}
-                                    className="cursor-pointer bg-transparent font-bold text-[#131A38] focus:outline-none"
+                                    className="cursor-pointer bg-transparent font-semibold text-[#131A38] focus:outline-none"
                                 >
                                     <option value={7}>7 Hari</option>
                                     <option value={30}>30 Hari</option>
@@ -392,49 +325,39 @@ export default function AdminDashboard({
                                 </select>
                             </div>
 
-                            {/* Compact Subscription Switch */}
                             <button
                                 type="button"
                                 onClick={toggleSubscription}
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300"
-                                title={
-                                    subscriptionEnabled
-                                        ? 'Klik untuk menonaktifkan fitur langganan'
-                                        : 'Klik untuk mengaktifkan fitur langganan'
-                                }
+                                className="inline-flex items-center gap-1.5 rounded-[10px] border bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#131A38] transition hover:bg-slate-50"
+                                style={{ borderColor: MEJAKAS.line }}
                             >
                                 <Crown
-                                    className={cn(
-                                        'h-3.5 w-3.5',
-                                        subscriptionEnabled
-                                            ? 'text-[#F4B942]'
-                                            : 'text-slate-400',
-                                    )}
+                                    className="h-3.5 w-3.5"
+                                    style={{
+                                        color: subscriptionEnabled ? MEJAKAS.gold : MEJAKAS.mute,
+                                    }}
                                 />
                                 <span>Langganan</span>
                                 <span
-                                    className={cn(
-                                        'inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors',
-                                        subscriptionEnabled
-                                            ? 'bg-emerald-500'
-                                            : 'bg-slate-300',
-                                    )}
+                                    className="inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors"
+                                    style={{
+                                        backgroundColor: subscriptionEnabled
+                                            ? MEJAKAS.up
+                                            : '#CBD5E1',
+                                    }}
                                 >
                                     <span
-                                        className={cn(
-                                            'h-3 w-3 rounded-full bg-white shadow-xs transition-transform',
-                                            subscriptionEnabled
-                                                ? 'translate-x-3'
-                                                : 'translate-x-0',
-                                        )}
+                                        className={`h-3 w-3 rounded-full bg-white transition-transform ${
+                                            subscriptionEnabled ? 'translate-x-3' : 'translate-x-0'
+                                        }`}
                                     />
                                 </span>
                             </button>
 
-                            {/* Export CSV CTA (MejaKas Navy) */}
                             <a
                                 href={`${route('admin.dashboard.export')}?range=${range}`}
-                                className="inline-flex items-center gap-2 rounded-xl bg-[#131A38] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E2852]"
+                                className="inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:opacity-90"
+                                style={{ backgroundColor: MEJAKAS.t1 }}
                             >
                                 <Download className="h-3.5 w-3.5" />
                                 Export
@@ -442,443 +365,508 @@ export default function AdminDashboard({
                         </div>
                     </div>
 
-                    {/* ROW 1: 4 KPI CARDS + MINI SPARKLINE BARS */}
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    {/* ROW 1: 4 KARTU KPI + MINI BAR (7 batang tipis, puncak MejaKas Navy) */}
+                    <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3">
                         {kpis.map((kpi) => {
-                            const Icon = kpiIcons[kpi.key] ?? Activity;
+                            const positive = kpi.delta >= 0;
                             const formattedVal =
                                 kpi.format === 'currency'
                                     ? formatCompactRp(kpi.value)
                                     : kpi.format === 'percent'
                                       ? `${kpi.value.toFixed(1).replace('.', ',')}%`
-                                      : `${kpi.value.toLocaleString('id-ID')}`;
+                                      : kpi.value.toLocaleString('id-ID');
+
+                            // Pad sparkline ke 7 batang seperti template
+                            const rawBars =
+                                kpi.sparkline.length >= 7
+                                    ? kpi.sparkline.slice(-7)
+                                    : [
+                                          ...(kpi.sparkline.length > 0 ? [kpi.sparkline[0]] : [0]),
+                                          ...kpi.sparkline,
+                                      ].slice(0, 7);
+                            const maxBar = Math.max(...rawBars, 1);
+                            const peakIdx = rawBars.reduce(
+                                (best, val, i, arr) => (val >= arr[best] ? i : best),
+                                0,
+                            );
 
                             return (
                                 <div
                                     key={kpi.key}
-                                    className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:border-slate-300/90"
+                                    className="min-w-0 rounded-[10px] border bg-white p-4"
+                                    style={{ borderColor: MEJAKAS.line }}
                                 >
+                                    <h2 className="mb-1.5 text-[14px] font-semibold text-[#131A38]">
+                                        {kpi.label}
+                                    </h2>
                                     <div>
-                                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-                                            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#131A38]/[0.06] text-[#131A38]">
-                                                <Icon className="h-3.5 w-3.5" />
-                                            </span>
-                                            <span>{kpi.label}</span>
-                                        </div>
-                                        <div className="mt-2">
-                                            <DeltaBadge delta={kpi.delta} />
-                                        </div>
+                                        <span
+                                            className="font-semibold tabular-nums"
+                                            style={{
+                                                color: positive ? MEJAKAS.up : MEJAKAS.down,
+                                            }}
+                                        >
+                                            {positive ? '↗' : '↘'}{' '}
+                                            {Math.abs(kpi.delta).toFixed(1).replace('.0', '')}%
+                                        </span>{' '}
+                                        <span className="text-[11px]" style={{ color: MEJAKAS.mute }}>
+                                            dari periode lalu
+                                        </span>
                                     </div>
-
-                                    <div className="mt-4 flex items-end justify-between gap-3">
-                                        <div
+                                    <div className="mt-3.5 flex items-end justify-between gap-2.5">
+                                        <span
                                             title={
                                                 kpi.format === 'currency'
                                                     ? formatRp(kpi.value)
                                                     : undefined
                                             }
-                                            className="truncate text-2xl font-extrabold tracking-tight text-[#131A38] tabular-nums"
+                                            className="truncate text-[24px] leading-none font-semibold tabular-nums"
                                         >
                                             {formattedVal}
+                                        </span>
+                                        <div
+                                            className="flex h-[38px] shrink-0 items-end gap-[5px]"
+                                            aria-hidden="true"
+                                        >
+                                            {rawBars.map((val, idx) => {
+                                                const hPct =
+                                                    val <= 0
+                                                        ? 22
+                                                        : Math.max(
+                                                              25,
+                                                              Math.round((val / maxBar) * 100),
+                                                          );
+                                                const isPeak = idx === peakIdx && val > 0;
+                                                return (
+                                                    <i
+                                                        key={idx}
+                                                        className="block w-[6px] rounded-[2px] transition-all"
+                                                        style={{
+                                                            height: `${hPct}%`,
+                                                            backgroundColor: isPeak
+                                                                ? MEJAKAS.t1
+                                                                : MEJAKAS.t4,
+                                                        }}
+                                                    />
+                                                );
+                                            })}
                                         </div>
-                                        <MiniSparklineBars values={kpi.sparkline} />
                                     </div>
                                 </div>
                             );
                         })}
                     </div>
 
-                    {/* ROW 2: REVENUE OVER TIME (DOT MATRIX) + REVENUE BREAKDOWN (DUAL LINE) */}
-                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                        {/* Left: Dot-Matrix Stacked Revenue Over Time */}
-                        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-                            <div className="flex items-start justify-between gap-3">
+                    {/* ROW 2: GRAFIK TITIK BERTUMPUK + GRAFIK GARIS BER-TOOLTIP (PURE SVG) */}
+                    <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-3">
+                        {/* Kiri: Pendapatan per bulan (20 kolom titik bertumpuk SVG) */}
+                        <div
+                            className="min-w-0 rounded-[10px] border bg-white p-4"
+                            style={{ borderColor: MEJAKAS.line }}
+                        >
+                            <div className="flex items-start justify-between gap-2">
                                 <div>
-                                    <div className="flex items-center gap-2 text-sm font-bold text-[#131A38]">
-                                        <Layers className="h-4 w-4 text-[#3B5284]" />
-                                        <span>Revenue Over Time</span>
-                                    </div>
-                                    <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
-                                        <span className="text-2xl font-extrabold tracking-tight text-[#131A38] tabular-nums">
-                                            {formatRp(revenueSummary.tenMonthTotal)}
-                                        </span>
-                                        <DeltaBadge
-                                            delta={revenueSummary.gmvDelta}
-                                            suffix="vs periode lalu"
-                                        />
+                                    <h2 className="mb-1 text-[14px] font-semibold">
+                                        Pendapatan per bulan
+                                    </h2>
+                                    <div className="text-[24px] font-semibold tabular-nums">
+                                        {formatRp(revenueSummary.tenMonthTotal)}
                                     </div>
                                 </div>
-                                <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
-                                    10 Bulan
-                                </span>
+                                <div className="text-right text-[11px]" style={{ color: MEJAKAS.mute }}>
+                                    {activeDotPoint
+                                        ? `${activeDotPoint.label} (${activeDotPoint.kind}): ${formatRp(activeDotPoint.value)}`
+                                        : '10 bulan terakhir'}
+                                </div>
                             </div>
 
-                            <div className="mt-4">
-                                <DotMatrixRevenueChart data={monthlySeries} />
-                            </div>
+                            <svg
+                                viewBox="0 0 440 180"
+                                role="img"
+                                aria-label="Grafik titik pendapatan"
+                                className="mt-2 block h-auto w-full"
+                                onPointerLeave={() => setActiveDotIdx(null)}
+                            >
+                                {dotColumns.map((col, x) => (
+                                    <g
+                                        key={x}
+                                        className="cursor-pointer"
+                                        onPointerEnter={() => setActiveDotIdx(x)}
+                                        onPointerDown={() => setActiveDotIdx(x)}
+                                    >
+                                        {Array.from({ length: col.dots }).map((_, y) => (
+                                            <circle
+                                                key={y}
+                                                cx={14 + x * 21.7}
+                                                cy={150 - y * 18}
+                                                r={8}
+                                                style={{
+                                                    fill:
+                                                        activeDotIdx === x
+                                                            ? MEJAKAS.gold
+                                                            : dotTierColors[y],
+                                                    transition: 'fill 150ms ease',
+                                                }}
+                                            />
+                                        ))}
+                                    </g>
+                                ))}
+                                {monthlySeries.map((m, i) => (
+                                    <text
+                                        key={m.monthKey}
+                                        x={14 + i * 43.4}
+                                        y={175}
+                                        fontSize={10}
+                                        fill={MEJAKAS.mute}
+                                    >
+                                        {m.month}
+                                    </text>
+                                ))}
+                            </svg>
                         </div>
 
-                        {/* Right: Revenue Breakdown (POS Offline vs Online & PPOB) */}
-                        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-                            <div className="flex items-start justify-between gap-3">
+                        {/* Kanan: Rincian pendapatan (Dual Line + Area + Cursor SVG) */}
+                        <div
+                            className="min-w-0 rounded-[10px] border bg-white p-4"
+                            style={{ borderColor: MEJAKAS.line }}
+                        >
+                            <div className="flex items-start justify-between gap-2">
                                 <div>
-                                    <div className="flex items-center gap-2 text-sm font-bold text-[#131A38]">
-                                        <TrendingUp className="h-4 w-4 text-[#3B5284]" />
-                                        <span>Revenue Breakdown</span>
-                                    </div>
-                                    <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
-                                        <span className="text-2xl font-extrabold tracking-tight text-[#131A38] tabular-nums">
-                                            {formatRp(revenueSummary.tenMonthOnlineTotal)}
-                                        </span>
-                                        <DeltaBadge
-                                            delta={revenueSummary.onlineDelta}
-                                            suffix="Online & PPOB"
-                                        />
+                                    <h2 className="mb-1 text-[14px] font-semibold">
+                                        Rincian pendapatan
+                                    </h2>
+                                    <div className="text-[24px] font-semibold tabular-nums">
+                                        {formatRp(revenueSummary.tenMonthOnlineTotal)}
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
-                                    <span className="inline-flex items-center gap-1.5">
-                                        <span className="h-2 w-2 rounded-full bg-[#131A38]" />
-                                        POS Offline
+                                <div className="flex items-center gap-3 text-[11px]" style={{ color: MEJAKAS.mute }}>
+                                    <span className="inline-flex items-center gap-1">
+                                        <span
+                                            className="inline-block h-2 w-2 rounded-full"
+                                            style={{ backgroundColor: MEJAKAS.t1 }}
+                                        />
+                                        Offline POS
                                     </span>
-                                    <span className="inline-flex items-center gap-1.5">
-                                        <span className="h-2 w-2 rounded-full bg-[#F4B942]" />
+                                    <span className="inline-flex items-center gap-1">
+                                        <span
+                                            className="inline-block h-2 w-2 rounded-full"
+                                            style={{ backgroundColor: MEJAKAS.t3 }}
+                                        />
                                         Online &amp; PPOB
                                     </span>
                                 </div>
                             </div>
 
-                            <div className="mt-4 h-[230px] w-full">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <AreaChart
-                                        data={monthlySeries}
-                                        margin={{ top: 10, right: 8, left: -12, bottom: 0 }}
-                                    >
-                                        <defs>
-                                            <linearGradient
-                                                id="mejakasNavyFill"
-                                                x1="0"
-                                                y1="0"
-                                                x2="0"
-                                                y2="1"
-                                            >
-                                                <stop
-                                                    offset="0%"
-                                                    stopColor="#131A38"
-                                                    stopOpacity={0.18}
-                                                />
-                                                <stop
-                                                    offset="100%"
-                                                    stopColor="#131A38"
-                                                    stopOpacity={0.01}
-                                                />
-                                            </linearGradient>
-                                            <linearGradient
-                                                id="mejakasGoldFill"
-                                                x1="0"
-                                                y1="0"
-                                                x2="0"
-                                                y2="1"
-                                            >
-                                                <stop
-                                                    offset="0%"
-                                                    stopColor="#F4B942"
-                                                    stopOpacity={0.2}
-                                                />
-                                                <stop
-                                                    offset="100%"
-                                                    stopColor="#F4B942"
-                                                    stopOpacity={0.01}
-                                                />
-                                            </linearGradient>
-                                        </defs>
-                                        <CartesianGrid
-                                            strokeDasharray="3 3"
-                                            vertical={false}
-                                            stroke="#F1F5F9"
-                                        />
-                                        <XAxis
-                                            dataKey="month"
-                                            axisLine={false}
-                                            tickLine={false}
-                                            tick={{ fill: '#94A3B8', fontSize: 11 }}
-                                        />
-                                        <YAxis
-                                            axisLine={false}
-                                            tickLine={false}
-                                            tickFormatter={formatCompactAxis}
-                                            tick={{ fill: '#94A3B8', fontSize: 11 }}
-                                        />
-                                        <Tooltip
-                                            content={({ active, payload }) => {
-                                                if (!active || !payload?.length) return null;
-                                                const row = payload[0]
-                                                    .payload as MonthlySeriesPoint;
-                                                return (
-                                                    <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs shadow-lg">
-                                                        <div className="font-bold text-[#131A38]">
-                                                            {row.fullMonth}
-                                                        </div>
-                                                        <div className="mt-1.5 space-y-1">
-                                                            <div className="flex items-center justify-between gap-4">
-                                                                <span className="inline-flex items-center gap-1.5 text-slate-500">
-                                                                    <span className="h-2 w-2 rounded-full bg-[#131A38]" />
-                                                                    POS Offline
-                                                                </span>
-                                                                <span className="font-bold text-[#131A38] tabular-nums">
-                                                                    {formatRp(row.offline)}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-4">
-                                                                <span className="inline-flex items-center gap-1.5 text-slate-500">
-                                                                    <span className="h-2 w-2 rounded-full bg-[#F4B942]" />
-                                                                    Online &amp; PPOB
-                                                                </span>
-                                                                <span className="font-bold text-[#131A38] tabular-nums">
-                                                                    {formatRp(row.online)}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                );
-                                            }}
-                                        />
-                                        <Area
-                                            type="monotone"
-                                            dataKey="offline"
-                                            stroke="#131A38"
-                                            strokeWidth={2}
-                                            fill="url(#mejakasNavyFill)"
-                                        />
-                                        <Area
-                                            type="monotone"
-                                            dataKey="online"
-                                            stroke="#F4B942"
-                                            strokeWidth={2}
-                                            fill="url(#mejakasGoldFill)"
-                                        />
-                                    </AreaChart>
-                                </ResponsiveContainer>
+                            <div className="mt-1 text-[11px] tabular-nums" style={{ color: MEJAKAS.mute }}>
+                                {activeLinePoint
+                                    ? `${activeLinePoint.fullMonth}: online ${formatRp(activeLinePoint.online)}, offline ${formatRp(activeLinePoint.offline)}`
+                                    : 'Arahkan kursor atau sentuh grafik'}
                             </div>
+
+                            <svg
+                                viewBox="0 0 440 165"
+                                role="img"
+                                aria-label="Grafik penjualan online dan offline"
+                                className="mt-1 block h-auto w-full cursor-crosshair touch-none"
+                                onPointerMove={handleLinePointer}
+                                onPointerDown={handleLinePointer}
+                                onPointerLeave={() => setActiveLineIdx(null)}
+                            >
+                                {lineMetrics.areaPath && (
+                                    <path
+                                        d={lineMetrics.areaPath}
+                                        style={{ fill: MEJAKAS.t4, opacity: 0.65 }}
+                                    />
+                                )}
+                                {lineMetrics.onlinePath && (
+                                    <path
+                                        d={lineMetrics.onlinePath}
+                                        fill="none"
+                                        stroke={MEJAKAS.t3}
+                                        strokeWidth={1.6}
+                                    />
+                                )}
+                                {lineMetrics.offlinePath && (
+                                    <path
+                                        d={lineMetrics.offlinePath}
+                                        fill="none"
+                                        stroke={MEJAKAS.t1}
+                                        strokeWidth={2}
+                                    />
+                                )}
+                                {activeLineIdx !== null && (
+                                    <line
+                                        x1={lineMetrics.xAt(activeLineIdx)}
+                                        x2={lineMetrics.xAt(activeLineIdx)}
+                                        y1={15}
+                                        y2={140}
+                                        stroke={MEJAKAS.t1}
+                                        strokeDasharray="3"
+                                    />
+                                )}
+                                {monthlySeries.map((m, i) => (
+                                    <text
+                                        key={m.monthKey}
+                                        x={lineMetrics.xAt(i) - 8}
+                                        y={160}
+                                        fontSize={10}
+                                        fill={
+                                            activeLineIdx === i ? MEJAKAS.t1 : MEJAKAS.mute
+                                        }
+                                        fontWeight={activeLineIdx === i ? 700 : 400}
+                                    >
+                                        {m.month}
+                                    </text>
+                                ))}
+                            </svg>
                         </div>
                     </div>
 
-                    {/* ROW 3: 3-COLUMN PLATFORM SALES + SALES BY CHANNEL DONUT */}
-                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                        {/* Left (8 cols): 3-Column Platform Breakdown */}
-                        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs xl:col-span-8">
-                            <div className="flex items-center justify-between gap-2 pb-4">
-                                <div className="flex items-center gap-2 text-sm font-bold text-[#131A38]">
-                                    <Store className="h-4 w-4 text-[#3B5284]" />
-                                    <span>Performa Toko &amp; Layanan</span>
+                    {/* ROW 3: TABEL PERFORMA + DONUT KATEGORI (PURE SVG) */}
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))] gap-3">
+                        {/* Kiri: Tabel Top Toko / Layanan PPOB / Toko Terbaru */}
+                        <div
+                            className="min-w-0 rounded-[10px] border bg-white p-4"
+                            style={{ borderColor: MEJAKAS.line }}
+                        >
+                            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-[14px] font-semibold">
+                                    {tableTab === 'stores'
+                                        ? 'Penjualan toko teratas'
+                                        : tableTab === 'ppob'
+                                          ? 'Layanan PPOB teratas'
+                                          : `Toko terbaru (${stats.total} total)`}
+                                </h2>
+                                <div className="inline-flex rounded-lg bg-[#F6F8FA] p-0.5 text-[11px]">
+                                    {(
+                                        [
+                                            ['stores', 'Top Toko'],
+                                            ['ppob', 'PPOB'],
+                                            ['tenants', 'Terbaru'],
+                                        ] as const
+                                    ).map(([key, label]) => (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            onClick={() => setTableTab(key)}
+                                            className="rounded-md px-2.5 py-1 font-semibold transition"
+                                            style={
+                                                tableTab === key
+                                                    ? {
+                                                          backgroundColor: '#FFFFFF',
+                                                          color: MEJAKAS.t1,
+                                                          boxShadow:
+                                                              '0 1px 2px rgba(19,26,56,0.08)',
+                                                      }
+                                                    : { color: MEJAKAS.mute }
+                                            }
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
                                 </div>
-                                <Link
-                                    href={route('admin.tenants')}
-                                    className="text-xs font-semibold text-[#3B5284] hover:text-[#131A38]"
-                                >
-                                    Kelola Toko →
-                                </Link>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                                {/* Column 1: Top Stores */}
-                                <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
-                                    <div className="flex items-baseline justify-between gap-2">
-                                        <span className="text-lg font-extrabold text-[#131A38] tabular-nums">
-                                            {formatCompactRp(topStores.total)}
-                                        </span>
-                                        <DeltaBadge delta={topStores.delta} suffix="" />
-                                    </div>
-                                    <div className="mt-1 flex items-center justify-between border-b border-slate-200/70 pb-2 text-[11px] font-semibold text-slate-400">
-                                        <span>Top Toko (POS)</span>
-                                        <span>Transaksi</span>
-                                    </div>
-                                    <div className="mt-2.5 space-y-2.5">
-                                        {topStores.items.length === 0 ? (
-                                            <p className="py-4 text-center text-xs text-slate-400">
-                                                Belum ada transaksi POS
-                                            </p>
+                            <table className="w-full border-collapse">
+                                <tbody>
+                                    {tableTab === 'stores' ? (
+                                        topStores.items.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={2}
+                                                    className="py-6 text-center text-[12px]"
+                                                    style={{
+                                                        color: MEJAKAS.mute,
+                                                        borderTop: `1px solid ${MEJAKAS.line}`,
+                                                    }}
+                                                >
+                                                    Belum ada transaksi POS pada periode ini
+                                                </td>
+                                            </tr>
                                         ) : (
                                             topStores.items.map((item, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex items-center justify-between gap-2 text-xs"
-                                                >
-                                                    <span className="truncate font-medium text-slate-700">
+                                                <tr key={idx}>
+                                                    <td
+                                                        className="py-[7px] font-medium"
+                                                        style={{
+                                                            borderTop: `1px solid ${MEJAKAS.line}`,
+                                                        }}
+                                                    >
                                                         {item.name}
-                                                    </span>
-                                                    <span className="shrink-0 font-bold text-[#131A38] tabular-nums">
-                                                        {item.units.toLocaleString('id-ID')} trx
-                                                    </span>
-                                                </div>
+                                                    </td>
+                                                    <td
+                                                        className="py-[7px] text-right font-semibold tabular-nums"
+                                                        style={{
+                                                            borderTop: `1px solid ${MEJAKAS.line}`,
+                                                            color: MEJAKAS.t1,
+                                                        }}
+                                                    >
+                                                        {item.units.toLocaleString('id-ID')}+
+                                                    </td>
+                                                </tr>
                                             ))
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Column 2: Top PPOB Services */}
-                                <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
-                                    <div className="flex items-baseline justify-between gap-2">
-                                        <span className="text-lg font-extrabold text-[#131A38] tabular-nums">
-                                            {formatCompactRp(topPpob.total)}
-                                        </span>
-                                        <DeltaBadge delta={topPpob.delta} suffix="" />
-                                    </div>
-                                    <div className="mt-1 flex items-center justify-between border-b border-slate-200/70 pb-2 text-[11px] font-semibold text-slate-400">
-                                        <span>Layanan PPOB</span>
-                                        <span>Order</span>
-                                    </div>
-                                    <div className="mt-2.5 space-y-2.5">
-                                        {topPpob.items.length === 0 ? (
-                                            <p className="py-4 text-center text-xs text-slate-400">
-                                                Belum ada transaksi PPOB
-                                            </p>
+                                        )
+                                    ) : tableTab === 'ppob' ? (
+                                        topPpob.items.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={2}
+                                                    className="py-6 text-center text-[12px]"
+                                                    style={{
+                                                        color: MEJAKAS.mute,
+                                                        borderTop: `1px solid ${MEJAKAS.line}`,
+                                                    }}
+                                                >
+                                                    Belum ada transaksi PPOB pada periode ini
+                                                </td>
+                                            </tr>
                                         ) : (
                                             topPpob.items.map((item, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex items-center justify-between gap-2 text-xs"
-                                                >
-                                                    <span className="truncate font-medium text-slate-700">
-                                                        {item.name}
-                                                    </span>
-                                                    <span className="shrink-0 font-bold text-[#3B5284] tabular-nums">
-                                                        {item.units.toLocaleString('id-ID')}+
-                                                    </span>
-                                                </div>
-                                            ))
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Column 3: Latest Registered Stores */}
-                                <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
-                                    <div className="flex items-baseline justify-between gap-2">
-                                        <span className="text-lg font-extrabold text-[#131A38] tabular-nums">
-                                            {stats.total.toLocaleString('id-ID')}{' '}
-                                            <span className="text-xs font-semibold text-slate-400">
-                                                Toko
-                                            </span>
-                                        </span>
-                                        <span className="text-xs font-semibold text-emerald-600 tabular-nums">
-                                            {stats.active} aktif
-                                        </span>
-                                    </div>
-                                    <div className="mt-1 flex items-center justify-between border-b border-slate-200/70 pb-2 text-[11px] font-semibold text-slate-400">
-                                        <span>Toko Terbaru</span>
-                                        <span>Status</span>
-                                    </div>
-                                    <div className="mt-2.5 space-y-2.5">
-                                        {latestTenants.length === 0 ? (
-                                            <p className="py-4 text-center text-xs text-slate-400">
-                                                Belum ada toko terdaftar
-                                            </p>
-                                        ) : (
-                                            latestTenants.map((t) => (
-                                                <div
-                                                    key={t.id}
-                                                    className="flex items-center justify-between gap-2 text-xs"
-                                                >
-                                                    <span className="truncate font-medium text-slate-700">
-                                                        {t.name}
-                                                    </span>
-                                                    <span
-                                                        className={cn(
-                                                            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold capitalize',
-                                                            t.status === 'active'
-                                                                ? 'bg-emerald-50 text-emerald-700'
-                                                                : 'bg-amber-50 text-amber-700',
-                                                        )}
+                                                <tr key={idx}>
+                                                    <td
+                                                        className="py-[7px] font-medium"
+                                                        style={{
+                                                            borderTop: `1px solid ${MEJAKAS.line}`,
+                                                        }}
                                                     >
-                                                        {t.status}
-                                                    </span>
-                                                </div>
+                                                        {item.name}
+                                                    </td>
+                                                    <td
+                                                        className="py-[7px] text-right font-semibold tabular-nums"
+                                                        style={{
+                                                            borderTop: `1px solid ${MEJAKAS.line}`,
+                                                            color: MEJAKAS.t1,
+                                                        }}
+                                                    >
+                                                        {item.units.toLocaleString('id-ID')}+
+                                                    </td>
+                                                </tr>
                                             ))
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
+                                        )
+                                    ) : latestTenants.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={2}
+                                                className="py-6 text-center text-[12px]"
+                                                style={{
+                                                    color: MEJAKAS.mute,
+                                                    borderTop: `1px solid ${MEJAKAS.line}`,
+                                                }}
+                                            >
+                                                Belum ada toko terdaftar
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        latestTenants.map((t) => (
+                                            <tr key={t.id}>
+                                                <td
+                                                    className="py-[7px] font-medium"
+                                                    style={{
+                                                        borderTop: `1px solid ${MEJAKAS.line}`,
+                                                    }}
+                                                >
+                                                    {t.name}
+                                                </td>
+                                                <td
+                                                    className="py-[7px] text-right text-[12px] font-semibold capitalize"
+                                                    style={{
+                                                        borderTop: `1px solid ${MEJAKAS.line}`,
+                                                        color:
+                                                            t.status === 'active'
+                                                                ? MEJAKAS.up
+                                                                : MEJAKAS.down,
+                                                    }}
+                                                >
+                                                    {t.status}
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
                         </div>
 
-                        {/* Right (4 cols): Sales by Channel Donut Chart */}
-                        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs xl:col-span-4">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-sm font-bold text-[#131A38]">
-                                    <PieChartIcon className="h-4 w-4 text-[#3B5284]" />
-                                    <span>Sales by Channel</span>
-                                </div>
-                                <Link
-                                    href={route('admin.ppob-finance.index')}
-                                    className="text-xs font-semibold text-[#3B5284] hover:text-[#131A38]"
+                        {/* Kanan: Penjualan per kategori (Rounded-Cap SVG Donut + Legend) */}
+                        <div
+                            className="min-w-0 rounded-[10px] border bg-white p-4"
+                            style={{ borderColor: MEJAKAS.line }}
+                        >
+                            <h2 className="mb-2.5 text-[14px] font-semibold">
+                                Penjualan per kategori
+                            </h2>
+                            <div className="flex flex-wrap items-center justify-center gap-6 py-2">
+                                <svg
+                                    viewBox="0 0 120 120"
+                                    role="img"
+                                    aria-label="Donut kategori"
+                                    className="block h-auto w-[180px]"
                                 >
-                                    Keuangan →
-                                </Link>
-                            </div>
+                                    {donutSlices.total <= 0 ? (
+                                        <circle
+                                            cx={60}
+                                            cy={60}
+                                            r={47}
+                                            fill="none"
+                                            stroke={MEJAKAS.t4}
+                                            strokeWidth={15}
+                                        />
+                                    ) : (
+                                        donutSlices.arcs.map((arc) => (
+                                            <circle
+                                                key={arc.name}
+                                                cx={60}
+                                                cy={60}
+                                                r={47}
+                                                fill="none"
+                                                pathLength={100}
+                                                stroke={arc.color}
+                                                strokeWidth={15}
+                                                strokeLinecap="round"
+                                                strokeDasharray={arc.dashArray}
+                                                strokeDashoffset={arc.dashOffset}
+                                                transform="rotate(-90 60 60)"
+                                            />
+                                        ))
+                                    )}
+                                    <text
+                                        x={60}
+                                        y={55}
+                                        textAnchor="middle"
+                                        fontSize={10}
+                                        fill={MEJAKAS.mute}
+                                    >
+                                        Total
+                                    </text>
+                                    <text
+                                        x={60}
+                                        y={72}
+                                        textAnchor="middle"
+                                        fontSize={13}
+                                        fontWeight={700}
+                                        fill={MEJAKAS.t1}
+                                    >
+                                        {formatCompactRp(donutSlices.total)}
+                                    </text>
+                                </svg>
 
-                            <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row">
-                                <div className="relative h-44 w-44 shrink-0">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <PieChart>
-                                            <Pie
-                                                data={donutDisplayData}
-                                                dataKey="value"
-                                                nameKey="name"
-                                                cx="50%"
-                                                cy="50%"
-                                                innerRadius={52}
-                                                outerRadius={76}
-                                                paddingAngle={donutTotal > 0 ? 3 : 0}
-                                                stroke="none"
+                                <div className="min-w-[140px]">
+                                    {donutSlices.normalized.map((item) => (
+                                        <div
+                                            key={item.name}
+                                            className="my-2.5 border-l-[3px] pl-2"
+                                            style={{ borderColor: item.color }}
+                                        >
+                                            <span
+                                                className="block text-[11px]"
+                                                style={{ color: MEJAKAS.mute }}
                                             >
-                                                {donutDisplayData.map((entry, index) => (
-                                                    <Cell key={index} fill={entry.color} />
-                                                ))}
-                                            </Pie>
-                                            {donutTotal > 0 && (
-                                                <Tooltip
-                                                    formatter={(value: unknown) =>
-                                                        formatRp(Number(value ?? 0))
-                                                    }
-                                                />
-                                            )}
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                                        <span className="text-[11px] font-medium text-slate-400">
-                                            Total
-                                        </span>
-                                        <span className="text-sm font-extrabold text-[#131A38] tabular-nums">
-                                            {formatCompactRp(donutTotal)}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-1 flex-col gap-3.5">
-                                    {categoryDistribution.map((slice) => {
-                                        const pct =
-                                            donutTotal > 0
-                                                ? Math.round((slice.value / donutTotal) * 100)
-                                                : 0;
-                                        return (
-                                            <div key={slice.name} className="space-y-0.5">
-                                                <div className="flex items-center justify-between gap-2 text-xs">
-                                                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-500">
-                                                        <span
-                                                            className="h-2.5 w-1 rounded-full"
-                                                            style={{ backgroundColor: slice.color }}
-                                                        />
-                                                        {slice.name}
-                                                    </span>
-                                                    <span className="font-bold text-slate-400 tabular-nums">
-                                                        {pct}%
-                                                    </span>
-                                                </div>
-                                                <div className="pl-2.5 text-sm font-extrabold text-[#131A38] tabular-nums">
-                                                    {formatCompactRp(slice.value)}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
+                                                {item.name}
+                                            </span>
+                                            <b className="text-[14px] tabular-nums">
+                                                {formatCompactRp(item.value)}
+                                            </b>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
                         </div>

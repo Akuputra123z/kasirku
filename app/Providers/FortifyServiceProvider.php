@@ -5,12 +5,14 @@ namespace App\Providers;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Models\User;
+use App\Services\TurnstileService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Contracts\LogoutResponse;
@@ -65,6 +67,19 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::createUsersUsing(CreateNewUser::class);
 
         Fortify::authenticateUsing(function (Request $request) {
+            $turnstile = app(TurnstileService::class);
+            if ($turnstile->isEnabled()) {
+                $token = $request->input('cf_turnstile_response')
+                    ?: $request->input('cf-turnstile-response');
+                $clientIp = (string) ($request->header('CF-Connecting-IP') ?: $request->ip());
+
+                if (! $turnstile->verify(is_string($token) ? $token : null, 'login', $clientIp)) {
+                    throw ValidationException::withMessages([
+                        'cf_turnstile_response' => 'Verifikasi keamanan Cloudflare gagal. Muat ulang dan coba lagi.',
+                    ]);
+                }
+            }
+
             $user = User::where('email', $request->email)->first();
 
             if ($user && Hash::check($request->password, $user->password)) {
@@ -81,6 +96,7 @@ class FortifyServiceProvider extends ServiceProvider
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => Features::enabled(Features::registration()),
             'status' => $request->session()->get('status'),
+            'turnstileSiteKey' => app(TurnstileService::class)->siteKey(),
         ]));
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [
@@ -112,7 +128,8 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $clientIp = (string) ($request->header('CF-Connecting-IP') ?: $request->ip());
+            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$clientIp);
 
             return Limit::perMinute(5)->by($throttleKey);
         });

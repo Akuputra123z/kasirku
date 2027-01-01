@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
+import TurnstileWidget from '@/components/turnstile-widget';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -15,21 +16,25 @@ type Props = {
     canResetPassword: boolean;
     canRegister: boolean;
     role?: 'store' | 'customer' | null;
+    turnstileSiteKey?: string | null;
 };
 
 export default function Login({
     status,
     canResetPassword,
     canRegister,
+    turnstileSiteKey,
 }: Props & { redirect?: string }) {
     const [form, setForm] = useState({
         email: '',
         password: '',
         remember: false,
+        cf_turnstile_response: '',
     });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
+    const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value, type, checked } = e.target;
@@ -56,6 +61,8 @@ export default function Login({
                     mapped[key] = String(msg);
                 }
                 setErrors(mapped);
+                setForm((prev) => ({ ...prev, cf_turnstile_response: '' }));
+                setTurnstileResetKey((k) => k + 1);
             },
             onFinish: () => setProcessing(false),
         });
@@ -169,11 +176,40 @@ export default function Login({
                     </p>
                 )}
 
+                {/* Cloudflare Turnstile */}
+                {turnstileSiteKey && (
+                    <div className="space-y-1">
+                        <TurnstileWidget
+                            siteKey={turnstileSiteKey}
+                            action="login"
+                            resetKey={turnstileResetKey}
+                            onToken={(token) => {
+                                setForm((prev) => ({
+                                    ...prev,
+                                    cf_turnstile_response: token,
+                                }));
+                                if (token) {
+                                    setErrors((prev) => {
+                                        const next = { ...prev };
+                                        delete next.cf_turnstile_response;
+                                        return next;
+                                    });
+                                }
+                            }}
+                        />
+                        <InputError message={errors.cf_turnstile_response} />
+                    </div>
+                )}
+
                 {/* Submit */}
                 <Button
                     type="submit"
                     className="h-auto w-full rounded-lg bg-[#4648d4] py-2.5 text-[13px] font-semibold text-white shadow-lg shadow-[#4648d4]/20 transition-all hover:bg-[#6063ee] active:scale-[0.98]"
-                    disabled={processing}
+                    disabled={
+                        processing ||
+                        (Boolean(turnstileSiteKey) &&
+                            !form.cf_turnstile_response)
+                    }
                 >
                     {processing ? (
                         <Spinner />

@@ -132,3 +132,42 @@ test('idle admin session expires after configured timeout', function () {
 
     $this->assertGuest();
 });
+
+test('store web login (/login) enforces fail-closed Cloudflare Turnstile verification when enabled', function () {
+    config([
+        'turnstile.site_key' => '0x4AAAAAACLsBY9Vq9g10iln',
+        'turnstile.secret_key' => 'test-secret-key',
+        'turnstile.hostnames' => ['mejakas.com'],
+    ]);
+
+    $owner = User::factory()->create([
+        'email' => 'toko-turnstile@mejakas.com',
+        'password' => Hash::make('OwnerPass!2027'),
+        'email_verified_at' => now(),
+    ]);
+
+    // Missing token -> blocked
+    $this->post('/login', [
+        'email' => $owner->email,
+        'password' => 'OwnerPass!2027',
+    ])->assertSessionHasErrors('cf_turnstile_response');
+
+    $this->assertGuest();
+
+    // Valid token -> succeeds
+    Http::fake([
+        'https://challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response([
+            'success' => true,
+            'action' => 'login',
+            'hostname' => 'mejakas.com',
+        ], 200),
+    ]);
+
+    $this->post('/login', [
+        'email' => $owner->email,
+        'password' => 'OwnerPass!2027',
+        'cf_turnstile_response' => 'valid-store-token',
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs($owner);
+});

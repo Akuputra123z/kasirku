@@ -32,8 +32,10 @@ import { toast } from 'sonner';
 
 import {
     buildPpobCategoryTiles,
+    formatTargetPreview,
     isPostpaidProduct,
     sanitizeTargetInput,
+    validatePpobTarget,
     type PpobCategoryMeta,
 } from '@/lib/ppob-categories';
 
@@ -291,6 +293,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     const [selectedProduct, setSelectedProduct] = useState<PpobProductItem | null>(null);
     const [paymentMethod, setPaymentMethod] = useState<'Tunai' | 'QRIS' | 'Transfer'>('Tunai');
     const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+    const [targetConfirmed, setTargetConfirmed] = useState<boolean>(false);
     const [purchasing, setPurchasing] = useState<boolean>(false);
     const [receiptOrder, setReceiptOrder] = useState<PpobOrderItem | null>(null);
 
@@ -432,7 +435,9 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     const handleCustomerNoChange = (val: string) => {
         const numericOnly = activeCategory ? activeCategory.numericOnly : true;
         const maxLen = activeCategory ? activeCategory.maxLength : 24;
-        const cleaned = sanitizeTargetInput(val, numericOnly, maxLen);
+        const normalizeIndoPhone =
+            activeCategory?.inputKind === 'phone' || activeCategory?.inputKind === 'emoney';
+        const cleaned = sanitizeTargetInput(val, numericOnly, maxLen, normalizeIndoPhone);
         setCustomerNo(cleaned);
 
         if (plnInfo && plnInfo.customer_no !== cleaned) {
@@ -574,19 +579,13 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         [filteredBrandOptions, brandRenderLimit],
     );
 
-    // Progressive disclosure: pilihan nominal hanya tampil setelah user mengisi nomor tujuan
-    const minRevealLength = useMemo(() => {
-        if (!activeCategory) return 4;
-        if (activeCategory.inputKind === 'phone') return 4;
-        if (activeCategory.inputKind === 'pln') return 6;
-        if (activeCategory.inputKind === 'game') return 3;
-        return Math.min(activeCategory.minLength, 4);
-    }, [activeCategory]);
-
-    const isTargetReady = useMemo(
-        () => customerNo.trim().length >= minRevealLength,
-        [customerNo, minRevealLength],
+    // Validasi ketat per kategori: daftar nominal & tombol proses hanya aktif jika nomor valid
+    const targetValidation = useMemo(
+        () => validatePpobTarget(activeCategory, customerNo, { bpjsType }),
+        [activeCategory, customerNo, bpjsType],
     );
+
+    const isTargetReady = targetValidation.valid;
 
     const brandPickerMeta = useMemo(() => {
         if (!activeCategory) {
@@ -686,9 +685,11 @@ export default function TenantPpobPage({ initialWallet }: Props) {
             toast.error('Pilih layanan / wilayah tagihan terlebih dahulu.');
             return;
         }
-        const minLen = activeCategory?.minLength ?? 5;
-        if (resolvedTargetNo.length < minLen) {
-            toast.error(`Masukkan minimal ${minLen} karakter untuk ${activeCategory?.inputLabel ?? 'ID Pelanggan'}.`);
+        if (!targetValidation.valid) {
+            toast.error(
+                targetValidation.message ||
+                    `Pastikan ${dynamicInputConfig.label} sudah benar sebelum cek tagihan.`,
+            );
             return;
         }
         setCheckingBill(true);
@@ -713,11 +714,14 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     // ---- Actions ----
 
     const handleCheckPln = async () => {
-        const clean = customerNo.replace(/[^0-9]/g, '');
-        if (clean.length < 8) {
-            toast.error('Masukkan minimal 8 digit nomor meter / ID Pelanggan PLN.');
+        if (!targetValidation.valid) {
+            toast.error(
+                targetValidation.message ||
+                    'Nomor Meter / ID Pelanggan PLN harus 11–12 digit angka.',
+            );
             return;
         }
+        const clean = customerNo.replace(/[^0-9]/g, '');
         setCheckingPln(true);
         try {
             const res = await apiJson<{
@@ -736,6 +740,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                     segment_power: res.segment_power,
                     customer_no: clean,
                 });
+                setTargetConfirmed(true);
                 toast.success(`Pelanggan ditemukan: ${res.customer_name}`);
             } else {
                 toast.info(res.message || 'Nama pelanggan tidak tersedia, pastikan nomor sudah benar.');
@@ -748,14 +753,15 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     };
 
     const openPurchaseModal = (product: PpobProductItem) => {
-        const minLen = activeCategory?.minLength ?? 4;
-        if (resolvedTargetNo.length < minLen) {
+        if (!targetValidation.valid) {
             toast.error(
-                `Masukkan ${activeCategory?.inputLabel ?? 'Nomor / ID Pelanggan'} terlebih dahulu (min. ${minLen} karakter).`,
+                targetValidation.message ||
+                    `Pastikan ${dynamicInputConfig.label} sudah diisi dengan format yang benar.`,
             );
             return;
         }
-        if (isPostpaidProduct(product)) {
+        const isPostpaid = isPostpaidProduct(product);
+        if (isPostpaid) {
             setSelectedPostpaidSku(product.buyer_sku_code);
             if (
                 !billInquiry ||
@@ -769,10 +775,20 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         setSelectedProduct(product);
         setPaymentMethod('Tunai');
         setIdempotencyKey(generateIdempotencyKey());
+        // Otomatis terkonfirmasi hanya jika Digiflazz sudah memverifikasi nama pelanggan (Cek PLN / Cek Tagihan)
+        setTargetConfirmed(Boolean(isPostpaid || plnInfo?.name));
     };
 
     const handleConfirmPurchase = async () => {
         if (!selectedProduct) return;
+        if (!targetValidation.valid) {
+            toast.error(targetValidation.message || 'Nomor tujuan belum valid.');
+            return;
+        }
+        if (!targetConfirmed) {
+            toast.error('Centang konfirmasi nomor tujuan terlebih dahulu.');
+            return;
+        }
         const isPostpaid = isPostpaidProduct(selectedProduct);
         setPurchasing(true);
         try {
@@ -1826,6 +1842,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                     id="ppob-customer-no"
                                                     value={customerNo}
                                                     disabled={isBpjsUnavailable}
+                                                    aria-invalid={targetValidation.status === 'invalid'}
                                                     inputMode={
                                                         activeCategory.numericOnly ? 'numeric' : 'text'
                                                     }
@@ -1834,14 +1851,14 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                     }
                                                     onKeyDown={(e) => {
                                                         if (e.key !== 'Enter') return;
-                                                        if (isPlnCategory && customerNo.length >= 8 && !checkingPln) {
+                                                        if (isPlnCategory && targetValidation.valid && !checkingPln) {
                                                             e.preventDefault();
                                                             handleCheckPln();
                                                         } else if (
                                                             isPostpaidOnlyCategory &&
                                                             !isBpjsUnavailable &&
                                                             selectedPostpaidSku &&
-                                                            resolvedTargetNo.length >= activeCategory.minLength &&
+                                                            targetValidation.valid &&
                                                             !checkingBill
                                                         ) {
                                                             e.preventDefault();
@@ -1849,13 +1866,19 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                         }
                                                     }}
                                                     placeholder={dynamicInputConfig.placeholder}
-                                                    className="font-mono text-base"
+                                                    className={cn(
+                                                        'font-mono text-base transition-colors',
+                                                        targetValidation.status === 'valid' &&
+                                                            'border-emerald-500 focus-visible:ring-emerald-500/30',
+                                                        targetValidation.status === 'invalid' &&
+                                                            'border-rose-500 focus-visible:ring-rose-500/30',
+                                                    )}
                                                 />
                                                 {isPlnCategory && (
                                                     <Button
                                                         type="button"
                                                         onClick={handleCheckPln}
-                                                        disabled={checkingPln || customerNo.length < 8}
+                                                        disabled={checkingPln || !targetValidation.valid}
                                                         className="shrink-0"
                                                     >
                                                         {checkingPln ? (
@@ -1874,8 +1897,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                             checkingBill ||
                                                             isBpjsUnavailable ||
                                                             !selectedPostpaidSku ||
-                                                            resolvedTargetNo.length <
-                                                                activeCategory.minLength
+                                                            !targetValidation.valid
                                                         }
                                                         className="shrink-0"
                                                     >
@@ -1888,9 +1910,26 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                     </Button>
                                                 )}
                                             </div>
-                                            <p className="text-xs text-muted-foreground">
-                                                {dynamicInputConfig.helper}
-                                            </p>
+                                            {targetValidation.status === 'valid' ? (
+                                                <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>{targetValidation.message}</span>
+                                                </p>
+                                            ) : targetValidation.status === 'invalid' ? (
+                                                <p className="flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>{targetValidation.message}</span>
+                                                </p>
+                                            ) : targetValidation.status === 'incomplete' ? (
+                                                <p className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>{targetValidation.message}</span>
+                                                </p>
+                                            ) : (
+                                                <p className="text-xs text-muted-foreground">
+                                                    {dynamicInputConfig.helper}
+                                                </p>
+                                            )}
 
                                             {plnInfo && (
                                                 <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
@@ -2035,6 +2074,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                             setIdempotencyKey(
                                                                 generateIdempotencyKey(),
                                                             );
+                                                            setTargetConfirmed(true);
                                                         }
                                                     }}
                                                 >
@@ -2063,13 +2103,14 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                                 />
                                             </div>
                                             <p className="text-sm font-semibold text-foreground">
-                                                Isi {dynamicInputConfig.label} terlebih dahulu
+                                                {targetValidation.status === 'invalid'
+                                                    ? 'Periksa kembali format nomor tujuan'
+                                                    : `Isi ${dynamicInputConfig.label} yang valid terlebih dahulu`}
                                             </p>
                                             <p className="max-w-md text-xs text-muted-foreground">
-                                                Masukkan minimal <strong>{minRevealLength} karakter</strong> pada form di atas untuk menampilkan daftar nominal {activeCategory.label}
-                                                {activeCategory.inputKind === 'phone'
-                                                    ? ' dan mendeteksi operator otomatis.'
-                                                    : '.'}
+                                                {targetValidation.message
+                                                    ? targetValidation.message
+                                                    : `Masukkan ${dynamicInputConfig.label.toLowerCase()} dengan format yang benar untuk menampilkan pilihan nominal ${activeCategory.label}.`}
                                             </p>
                                         </CardContent>
                                     </Card>
@@ -2598,6 +2639,56 @@ export default function TenantPpobPage({ initialWallet }: Props) {
 
                         return (
                         <div className="space-y-4">
+                            {/* Highlight Verifikasi Nomor Tujuan (Anti Salah Ketik) */}
+                            <div className="rounded-xl border-2 border-primary/25 bg-primary/[0.04] p-3.5 text-center">
+                                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                    Periksa Nomor Tujuan
+                                </div>
+                                <div className="mt-1 font-mono text-xl font-extrabold tracking-wider text-foreground">
+                                    {formatTargetPreview(
+                                        customerNo,
+                                        activeCategory?.numericOnly ?? true,
+                                    )}
+                                    {activeCategory?.hasZoneId && zoneId.trim() !== '' && (
+                                        <span className="ml-1.5 text-sm font-semibold text-muted-foreground">
+                                            (Server: {zoneId.trim()})
+                                        </span>
+                                    )}
+                                </div>
+                                {(activeBill?.customer_name ||
+                                    plnInfo?.name ||
+                                    targetValidation.detectedOperator) && (
+                                    <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        {activeBill?.customer_name
+                                            ? `${activeBill.customer_name} (Terverifikasi)`
+                                            : plnInfo?.name
+                                              ? `${plnInfo.name}${plnInfo.segment_power ? ` · ${plnInfo.segment_power}` : ''}`
+                                              : `Operator ${targetValidation.detectedOperator}`}
+                                    </div>
+                                )}
+
+                                {isPlnCategory && !plnInfo && (
+                                    <div className="mt-2.5 flex items-center justify-center gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={checkingPln}
+                                            onClick={handleCheckPln}
+                                            className="h-7 text-xs"
+                                        >
+                                            {checkingPln ? (
+                                                <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
+                                            ) : (
+                                                <Zap className="mr-1.5 h-3 w-3 text-amber-500" />
+                                            )}
+                                            Cek Nama Pelanggan PLN Dulu
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+
                             <div className="space-y-2.5 rounded-xl border bg-muted/40 p-4 text-sm">
                                 <div className="flex justify-between gap-4">
                                     <span className="text-muted-foreground">Produk</span>
@@ -2605,25 +2696,6 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                         {selectedProduct.product_name}
                                     </span>
                                 </div>
-                                <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground">
-                                        {activeCategory?.inputLabel ?? 'Nomor Tujuan'}
-                                    </span>
-                                    <span className="font-mono font-semibold">
-                                        {resolvedTargetNo}
-                                    </span>
-                                </div>
-                                {(activeBill?.customer_name || plnInfo?.name) && (
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-muted-foreground">Pelanggan</span>
-                                        <span className="font-semibold">
-                                            {activeBill?.customer_name ?? plnInfo?.name}
-                                            {!activeBill && plnInfo?.segment_power
-                                                ? ` (${plnInfo.segment_power})`
-                                                : ''}
-                                        </span>
-                                    </div>
-                                )}
                                 {activeBill?.period && (
                                     <div className="flex justify-between gap-4">
                                         <span className="text-muted-foreground">Periode</span>
@@ -2677,6 +2749,26 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                 </div>
                             </div>
 
+                            {/* Checkbox Konfirmasi Anti Salah Nomor */}
+                            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs text-amber-950 transition hover:bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                                <input
+                                    type="checkbox"
+                                    checked={targetConfirmed}
+                                    onChange={(e) => setTargetConfirmed(e.target.checked)}
+                                    className="mt-0.5 h-4 w-4 rounded border-amber-400 accent-primary"
+                                />
+                                <span>
+                                    Saya sudah memastikan nomor tujuan{' '}
+                                    <strong className="font-mono">
+                                        {formatTargetPreview(
+                                            customerNo,
+                                            activeCategory?.numericOnly ?? true,
+                                        )}
+                                    </strong>{' '}
+                                    sudah benar. Transaksi PPOB yang sukses tidak dapat dibatalkan.
+                                </span>
+                            </label>
+
                             {wallet.wallet_balance < modalCost && (
                                 <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
                                     <span>
@@ -2712,6 +2804,8 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                             disabled={
                                 purchasing ||
                                 !selectedProduct ||
+                                !targetConfirmed ||
+                                !targetValidation.valid ||
                                 wallet.wallet_balance <
                                     (billInquiry &&
                                     billInquiry.buyer_sku_code === selectedProduct.buyer_sku_code

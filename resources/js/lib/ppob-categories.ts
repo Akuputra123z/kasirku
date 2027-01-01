@@ -397,10 +397,349 @@ export function isPostpaidProduct(product: {
 
 /**
  * Sanitasi input tujuan secara aman sesuai aturan kategori.
+ * Otomatis menormalkan nomor HP Indonesia berawalan +628 / 628 -> 08
+ * saat kasir menyalin nomor dari WhatsApp.
  */
-export function sanitizeTargetInput(value: string, numericOnly: boolean, maxLength: number): string {
-    const cleaned = numericOnly
+export function sanitizeTargetInput(
+    value: string,
+    numericOnly: boolean,
+    maxLength: number,
+    normalizeIndoPhone = false,
+): string {
+    let cleaned = numericOnly
         ? value.replace(/\D+/g, '')
         : value.replace(/[^a-zA-Z0-9._@-]/g, '');
+
+    if (normalizeIndoPhone && cleaned.startsWith('628')) {
+        cleaned = `0${cleaned.slice(2)}`;
+    }
+
     return cleaned.slice(0, maxLength);
+}
+
+const ID_OPERATOR_PREFIXES: Array<{ operator: string; prefixes: string[] }> = [
+    {
+        operator: 'Telkomsel',
+        prefixes: ['0811', '0812', '0813', '0821', '0822', '0823', '0851', '0852', '0853'],
+    },
+    {
+        operator: 'Indosat',
+        prefixes: ['0814', '0815', '0816', '0855', '0856', '0857', '0858'],
+    },
+    {
+        operator: 'XL',
+        prefixes: ['0817', '0818', '0819', '0859', '0877', '0878'],
+    },
+    {
+        operator: 'Axis',
+        prefixes: ['0831', '0832', '0833', '0838'],
+    },
+    {
+        operator: 'Tri',
+        prefixes: ['0895', '0896', '0897', '0898', '0899'],
+    },
+    {
+        operator: 'Smartfren',
+        prefixes: ['0881', '0882', '0883', '0884', '0885', '0886', '0887', '0888', '0889'],
+    },
+];
+
+export function detectIndonesianOperator(raw: string): string | null {
+    const digits = raw.replace(/\D+/g, '');
+    if (digits.length < 4) return null;
+    const prefix = digits.slice(0, 4);
+    for (const item of ID_OPERATOR_PREFIXES) {
+        if (item.prefixes.includes(prefix)) {
+            return item.operator;
+        }
+    }
+    return null;
+}
+
+function passesLuhnCheck(digits: string): boolean {
+    let sum = 0;
+    let shouldDouble = false;
+    for (let i = digits.length - 1; i >= 0; i--) {
+        let d = parseInt(digits[i], 10);
+        if (Number.isNaN(d)) return false;
+        if (shouldDouble) {
+            d *= 2;
+            if (d > 9) d -= 9;
+        }
+        sum += d;
+        shouldDouble = !shouldDouble;
+    }
+    return sum % 10 === 0;
+}
+
+export interface PpobTargetValidation {
+    valid: boolean;
+    status: 'empty' | 'incomplete' | 'invalid' | 'valid';
+    message: string;
+    detectedOperator?: string | null;
+}
+
+/**
+ * Validasi ketat format nomor tujuan per kategori PPOB untuk meminimalkan
+ * kesalahan input sebelum daftar nominal muncul atau pembelian diproses.
+ */
+export function validatePpobTarget(
+    category: PpobCategoryMeta | null,
+    rawValue: string,
+    options?: { bpjsType?: 'kesehatan' | 'ketenagakerjaan' },
+): PpobTargetValidation {
+    const value = rawValue.trim();
+    if (!category || value.length === 0) {
+        return {
+            valid: false,
+            status: 'empty',
+            message: '',
+        };
+    }
+
+    if (category.inputKind === 'phone') {
+        if (!value.startsWith('08')) {
+            return {
+                valid: false,
+                status: 'invalid',
+                message: 'Nomor HP Indonesia harus diawali 08 (contoh: 081234567890).',
+            };
+        }
+        const operator = detectIndonesianOperator(value);
+        if (value.length >= 4 && !operator) {
+            return {
+                valid: false,
+                status: 'invalid',
+                message: `Prefix "${value.slice(0, 4)}" tidak dikenali sebagai operator Indonesia. Periksa kembali nomor HP.`,
+            };
+        }
+        if (value.length < 10) {
+            return {
+                valid: false,
+                status: 'incomplete',
+                message: `Nomor HP minimal 10 digit (${value.length}/10)${operator ? ` · Operator: ${operator}` : ''}.`,
+                detectedOperator: operator,
+            };
+        }
+        if (value.length > 13) {
+            return {
+                valid: false,
+                status: 'invalid',
+                message: 'Nomor HP maksimal 13 digit. Periksa kelebihan angka.',
+                detectedOperator: operator,
+            };
+        }
+        return {
+            valid: true,
+            status: 'valid',
+            message: `Nomor ${operator ?? 'HP'} valid (${value.length} digit).`,
+            detectedOperator: operator,
+        };
+    }
+
+    if (category.inputKind === 'pln') {
+        if (value.length < 11) {
+            return {
+                valid: false,
+                status: 'incomplete',
+                message: `Nomor Meter / ID Pelanggan PLN harus 11–12 digit (${value.length}/11).`,
+            };
+        }
+        if (value.length > 12) {
+            return {
+                valid: false,
+                status: 'invalid',
+                message: 'Nomor Meter / ID Pelanggan PLN maksimal 12 digit. Periksa kembali.',
+            };
+        }
+        return {
+            valid: true,
+            status: 'valid',
+            message: `Format ${value.length === 11 ? 'Nomor Meter' : 'ID Pelanggan'} PLN valid (${value.length} digit). Klik "Cek PLN" untuk verifikasi nama.`,
+        };
+    }
+
+    if (category.inputKind === 'emoney') {
+        const isIndoPhone = value.startsWith('08');
+        if (isIndoPhone) {
+            const operator = detectIndonesianOperator(value);
+            if (value.length >= 4 && !operator) {
+                return {
+                    valid: false,
+                    status: 'invalid',
+                    message: `Prefix nomor HP "${value.slice(0, 4)}" tidak valid. Pastikan nomor tujuan benar.`,
+                };
+            }
+            if (value.length < 10) {
+                return {
+                    valid: false,
+                    status: 'incomplete',
+                    message: `Nomor HP e-wallet minimal 10 digit (${value.length}/10).`,
+                };
+            }
+            if (value.length <= 13) {
+                return {
+                    valid: true,
+                    status: 'valid',
+                    message: `Nomor HP e-wallet valid (${value.length} digit).`,
+                    detectedOperator: operator,
+                };
+            }
+            return {
+                valid: false,
+                status: 'invalid',
+                message: 'Nomor HP e-wallet maksimal 13 digit (atau 16 digit untuk kartu e-money).',
+            };
+        }
+
+        if (value.length === 16) {
+            return {
+                valid: true,
+                status: 'valid',
+                message: 'Nomor kartu e-money valid (16 digit).',
+            };
+        }
+        if (value.length < 16) {
+            return {
+                valid: false,
+                status: 'incomplete',
+                message: `Masukkan nomor HP awalan 08 (10–13 digit) atau 16 digit kartu e-money (${value.length}/16).`,
+            };
+        }
+        return {
+            valid: false,
+            status: 'invalid',
+            message: 'Nomor kartu e-money harus tepat 16 digit.',
+        };
+    }
+
+    if (category.inputKind === 'bpjs') {
+        const isTk = options?.bpjsType === 'ketenagakerjaan';
+        if (isTk) {
+            if (value.length < 11) {
+                return {
+                    valid: false,
+                    status: 'incomplete',
+                    message: `NIK / No. KPJ minimal 11–16 digit (${value.length}/16).`,
+                };
+            }
+            if (value.length > 16) {
+                return {
+                    valid: false,
+                    status: 'invalid',
+                    message: 'NIK / No. KPJ maksimal 16 digit.',
+                };
+            }
+            return {
+                valid: true,
+                status: 'valid',
+                message: `Format ${value.length === 16 ? 'NIK' : 'No. KPJ'} valid (${value.length} digit). Klik "Cek Tagihan".`,
+            };
+        }
+
+        if (value.length < 11) {
+            return {
+                valid: false,
+                status: 'incomplete',
+                message: `Nomor kartu BPJS Kesehatan harus 11–16 digit (${value.length}/13).`,
+            };
+        }
+        if (value.length > 16) {
+            return {
+                valid: false,
+                status: 'invalid',
+                message: 'Nomor kartu BPJS Kesehatan maksimal 16 digit.',
+            };
+        }
+        return {
+            valid: true,
+            status: 'valid',
+            message: `Format nomor BPJS Kesehatan valid (${value.length} digit). Klik "Cek Tagihan".`,
+        };
+    }
+
+    if (category.key === 'kartu-kredit') {
+        if (value.length < 16) {
+            return {
+                valid: false,
+                status: 'incomplete',
+                message: `Nomor kartu kredit harus 16 digit (${value.length}/16).`,
+            };
+        }
+        if (value.length > 16 || !passesLuhnCheck(value)) {
+            return {
+                valid: false,
+                status: 'invalid',
+                message: 'Nomor kartu kredit tidak valid (gagal cek checksum). Periksa salah ketik.',
+            };
+        }
+        return {
+            valid: true,
+            status: 'valid',
+            message: 'Format 16 digit kartu kredit valid.',
+        };
+    }
+
+    if (category.key === 'pajak-pbb') {
+        if (value.length < 10) {
+            return {
+                valid: false,
+                status: 'incomplete',
+                message: `NOP PBB minimal 10–18 digit (${value.length}/18).`,
+            };
+        }
+        return {
+            valid: true,
+            status: 'valid',
+            message: `Format NOP PBB valid (${value.length} digit). Klik "Cek Tagihan".`,
+        };
+    }
+
+    if (category.inputKind === 'game') {
+        if (value.length < 4) {
+            return {
+                valid: false,
+                status: 'incomplete',
+                message: `User ID game minimal 4 karakter (${value.length}/4).`,
+            };
+        }
+        return {
+            valid: true,
+            status: 'valid',
+            message: `User ID game valid (${value.length} karakter). Pastikan sama persis dengan di aplikasi game.`,
+        };
+    }
+
+    if (value.length < category.minLength) {
+        return {
+            valid: false,
+            status: 'incomplete',
+            message: `Minimal ${category.minLength} ${category.numericOnly ? 'digit' : 'karakter'} (${value.length}/${category.minLength}).`,
+        };
+    }
+
+    if (value.length > category.maxLength) {
+        return {
+            valid: false,
+            status: 'invalid',
+            message: `Maksimal ${category.maxLength} ${category.numericOnly ? 'digit' : 'karakter'}.`,
+        };
+    }
+
+    return {
+        valid: true,
+        status: 'valid',
+        message: `Format nomor valid (${value.length} ${category.numericOnly ? 'digit' : 'karakter'}).`,
+    };
+}
+
+/**
+ * Memformat nomor tujuan menjadi kelompok 4 digit (mis. 0812-3456-7890)
+ * agar kasir mudah mendeteksi salah ketik 1 angka sebelum konfirmasi bayar.
+ */
+export function formatTargetPreview(value: string, numericOnly: boolean): string {
+    const trimmed = value.trim();
+    if (!trimmed) return '-';
+    if (!numericOnly || !/^\d+$/.test(trimmed)) return trimmed;
+    return trimmed.replace(/(\d{4})(?=\d)/g, '$1-');
 }

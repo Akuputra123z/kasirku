@@ -145,9 +145,11 @@ Route::post('register/store', RegisterStoreController::class)
     ->name('stores.register');
 
 Route::name('admin.')->group(function () {
-    Route::middleware(['guest', 'central.context'])->group(function () {
-        Route::get('admin/login', [LoginController::class, 'create'])->name('login');
-        Route::post('admin/login', [LoginController::class, 'store'])->middleware('throttle:login');
+    $adminLoginPath = trim((string) config('admin.login_path', 'admin/login'), '/') ?: 'admin/login';
+
+    Route::middleware(['guest', 'central.context'])->group(function () use ($adminLoginPath) {
+        Route::get($adminLoginPath, [LoginController::class, 'create'])->name('login');
+        Route::post($adminLoginPath, [LoginController::class, 'store'])->middleware('throttle:login');
     });
 
     Route::middleware([

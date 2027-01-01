@@ -22,8 +22,11 @@ class LoginController extends Controller
 
     public function create(): Response
     {
+        $loginPath = trim((string) config('admin.login_path', 'admin/login'), '/') ?: 'admin/login';
+
         return Inertia::render('admin/login', [
             'turnstileSiteKey' => $this->turnstile->siteKey(),
+            'loginUrl' => '/'.$loginPath,
         ]);
     }
 

@@ -34,7 +34,7 @@ class EnsureAdminSessionFresh
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect('/admin/login')->withErrors([
+            return redirect()->route('admin.login')->withErrors([
                 'email' => 'Sesi admin berakhir karena tidak aktif. Silakan masuk kembali.',
             ]);
         }

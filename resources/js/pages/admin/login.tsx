@@ -39,9 +39,13 @@ declare global {
 
 interface AdminLoginProps {
     turnstileSiteKey?: string | null;
+    loginUrl?: string;
 }
 
-export default function AdminLogin({ turnstileSiteKey }: AdminLoginProps) {
+export default function AdminLogin({
+    turnstileSiteKey,
+    loginUrl = '/admin/login',
+}: AdminLoginProps) {
     const widgetContainerRef = useRef<HTMLDivElement | null>(null);
     const widgetIdRef = useRef<string | null>(null);
 
@@ -114,7 +118,7 @@ export default function AdminLogin({ turnstileSiteKey }: AdminLoginProps) {
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        post('/admin/login', {
+        post(loginUrl, {
             onError: () => {
                 setData('cf_turnstile_response', '');
                 if (widgetIdRef.current && window.turnstile) {

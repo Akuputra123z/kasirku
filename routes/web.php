@@ -132,11 +132,15 @@ Route::middleware('marketplace.context')->group(function () {
     });
 });
 
-// ─── Midtrans Webhook ──────────────────────────────────────────────────────
+// ─── Midtrans & Digiflazz Webhooks ─────────────────────────────────────────
 
 Route::post('/webhook/midtrans', [MidtransController::class, 'notification'])
     ->middleware('throttle:60,1')
     ->name('webhook.midtrans');
+
+Route::post('/webhook/digiflazz', [\App\Http\Controllers\Webhook\DigiflazzWebhookController::class, 'handle'])
+    ->middleware('throttle:120,1')
+    ->name('webhook.digiflazz');
 
 // ─── Old landing / auth routes ─────────────────────────────────────────────
 

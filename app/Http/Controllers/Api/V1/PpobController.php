@@ -694,38 +694,11 @@ class PpobController extends Controller
             return response()->json(['message' => 'Ref ID transaksi tidak ditemukan.'], 422);
         }
 
-        $service = new DigiflazzService;
-        $df = $service->checkStatus($order->digiflazz_ref_id);
-
-        if (is_array($df) && isset($df['status'])) {
-            $dfStatus = (string) $df['status'];
-            $orderStatus = match (strtolower($dfStatus)) {
-                'sukses' => 'completed',
-                'gagal' => 'cancelled',
-                default => 'processing',
-            };
-
-            $order->update([
-                'status' => $orderStatus,
-                'digiflazz_status' => $dfStatus,
-                'digiflazz_message' => $df['message'] ?? $order->digiflazz_message,
-                'digiflazz_sn' => $df['sn'] ?? $order->digiflazz_sn,
-            ]);
-
-            if (strtolower($dfStatus) === 'gagal') {
-                $storeCost = (float) ($order->ppob_seller_price ?? 0) + (float) ($order->ppob_platform_margin ?? 0);
-                if ($storeCost > 0) {
-                    $this->wallet->refund(
-                        tenant: $tenant,
-                        amount: $storeCost,
-                        referenceCode: 'refund:'.$order->digiflazz_ref_id,
-                        userId: $request->user()->id,
-                        orderId: $order->id,
-                        notes: "Auto-refund gagal {$order->order_number}",
-                    );
-                }
-            }
-        }
+        app(\App\Services\PpobReconciliationService::class)->reconcileOrder(
+            order: $order,
+            source: 'manual',
+            actorUserId: $request->user()?->id,
+        );
 
         $order->refresh()->load('items');
 

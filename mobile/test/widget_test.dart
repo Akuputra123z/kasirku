@@ -461,10 +461,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Buat Akun Toko'), findsOneWidget);
-    expect(find.text('Daftar Cepat dengan Google'), findsOneWidget);
+    expect(find.text('Buat Akun\nMejaKas Baru'), findsOneWidget);
     expect(find.text('Daftar Sekarang'), findsOneWidget);
-    expect(find.text('Langkah 1/2'), findsOneWidget);
+    expect(find.text('Daftar dengan Google'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
   });
 
   testWidgets('HomeMenuScreen renders cleanly across 320px, 390px, and 834px devices',

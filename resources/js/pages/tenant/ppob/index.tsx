@@ -7,6 +7,7 @@ import {
     ArrowLeft,
     ArrowUpRight,
     CheckCircle2,
+    ChevronDown,
     Clock,
     Copy,
     FileSearch,
@@ -22,6 +23,7 @@ import {
     Smartphone,
     Sparkles,
     Wallet,
+    X,
     XCircle,
     Zap,
 } from 'lucide-react';
@@ -270,6 +272,8 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     const [zoneId, setZoneId] = useState<string>('');
     const [bpjsType, setBpjsType] = useState<'kesehatan' | 'ketenagakerjaan'>('kesehatan');
     const [selectedPostpaidSku, setSelectedPostpaidSku] = useState<string>('');
+    const [postpaidSearch, setPostpaidSearch] = useState<string>('');
+    const [postpaidPickerOpen, setPostpaidPickerOpen] = useState<boolean>(false);
     const [plnInfo, setPlnInfo] = useState<{
         name: string;
         segment_power?: string | null;
@@ -410,6 +414,8 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         setPlnInfo(null);
         setBillInquiry(null);
         setSelectedPostpaidSku('');
+        setPostpaidSearch('');
+        setPostpaidPickerOpen(false);
         if (cat?.isBpjs) {
             setBpjsType('kesehatan');
         }
@@ -527,6 +533,29 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     const isBpjsUnavailable = Boolean(
         activeCategory?.isBpjs && postpaidProducts.length === 0,
     );
+
+    const selectedPostpaidProduct = useMemo(
+        () => postpaidProducts.find((p) => p.buyer_sku_code === selectedPostpaidSku) ?? null,
+        [postpaidProducts, selectedPostpaidSku],
+    );
+
+    const filteredPostpaidOptions = useMemo(() => {
+        const q = postpaidSearch.trim().toLowerCase();
+        if (!q) return postpaidProducts;
+        // Jika teks sama persis dengan nama layanan yang sedang dipilih, tampilkan semua agar mudah ganti wilayah
+        if (
+            selectedPostpaidProduct &&
+            q === selectedPostpaidProduct.product_name.trim().toLowerCase()
+        ) {
+            return postpaidProducts;
+        }
+        return postpaidProducts.filter(
+            (p) =>
+                p.product_name.toLowerCase().includes(q) ||
+                p.brand.toLowerCase().includes(q) ||
+                p.buyer_sku_code.toLowerCase().includes(q),
+        );
+    }, [postpaidProducts, postpaidSearch, selectedPostpaidProduct]);
 
     const dynamicInputConfig = useMemo(() => {
         if (!activeCategory) {
@@ -1254,90 +1283,168 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                         </div>
                                     )}
 
-                                    {/* Pemilih Wilayah / Provider Pascabayar (KHUSUS non-BPJS seperti PDAM / Internet) */}
+                                    {/* Combobox Tunggal: Cari & Pilih Wilayah PDAM / Layanan Pascabayar (non-BPJS) */}
                                     {!activeCategory.isBpjs &&
                                         isPostpaidOnlyCategory &&
                                         postpaidProducts.length > 1 && (
-                                            <div className="space-y-2.5">
-                                                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                                                    <Label htmlFor="ppob-postpaid-sku">
-                                                        {activeCategory.key === 'air-pdam'
-                                                            ? 'Pilih Wilayah PDAM'
-                                                            : activeCategory.key === 'internet-tv'
-                                                              ? 'Pilih Provider Internet / TV'
-                                                              : `Pilih Layanan ${activeCategory.label}`}
-                                                    </Label>
-                                                    {postpaidProducts.length > 4 && (
-                                                        <div className="relative sm:w-64">
-                                                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                                                            <Input
-                                                                id="ppob-region-search"
-                                                                value={searchQuery}
-                                                                onChange={(e) =>
-                                                                    setSearchQuery(e.target.value)
-                                                                }
-                                                                placeholder={
-                                                                    activeCategory.key === 'air-pdam'
-                                                                        ? 'Filter kota/kabupaten...'
-                                                                        : 'Filter layanan...'
-                                                                }
-                                                                className="h-8 pl-8 text-xs"
+                                            <div className="relative space-y-1.5">
+                                                <Label htmlFor="ppob-postpaid-combobox">
+                                                    {activeCategory.key === 'air-pdam'
+                                                        ? 'Cari & Pilih Wilayah Air PDAM'
+                                                        : activeCategory.key === 'internet-tv'
+                                                          ? 'Cari & Pilih Provider Internet / TV'
+                                                          : `Cari & Pilih Layanan ${activeCategory.label}`}
+                                                </Label>
+                                                <div className="relative">
+                                                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                                    <Input
+                                                        id="ppob-postpaid-combobox"
+                                                        role="combobox"
+                                                        aria-expanded={postpaidPickerOpen}
+                                                        aria-autocomplete="list"
+                                                        autoComplete="off"
+                                                        value={
+                                                            postpaidPickerOpen
+                                                                ? postpaidSearch
+                                                                : (selectedPostpaidProduct?.product_name ??
+                                                                  postpaidSearch)
+                                                        }
+                                                        onFocus={() => {
+                                                            setPostpaidPickerOpen(true);
+                                                            if (selectedPostpaidProduct && !postpaidSearch) {
+                                                                setPostpaidSearch('');
+                                                            }
+                                                        }}
+                                                        onBlur={() => {
+                                                            setPostpaidPickerOpen(false);
+                                                            if (selectedPostpaidProduct) {
+                                                                setPostpaidSearch(
+                                                                    selectedPostpaidProduct.product_name,
+                                                                );
+                                                            }
+                                                        }}
+                                                        onChange={(e) => {
+                                                            setPostpaidSearch(e.target.value);
+                                                            setPostpaidPickerOpen(true);
+                                                            if (selectedPostpaidSku) {
+                                                                setSelectedPostpaidSku('');
+                                                                setBillInquiry(null);
+                                                            }
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Escape') {
+                                                                setPostpaidPickerOpen(false);
+                                                            } else if (
+                                                                e.key === 'Enter' &&
+                                                                postpaidPickerOpen &&
+                                                                filteredPostpaidOptions.length > 0
+                                                            ) {
+                                                                e.preventDefault();
+                                                                const first = filteredPostpaidOptions[0];
+                                                                setSelectedPostpaidSku(first.buyer_sku_code);
+                                                                setPostpaidSearch(first.product_name);
+                                                                setBillInquiry(null);
+                                                                setPostpaidPickerOpen(false);
+                                                            }
+                                                        }}
+                                                        placeholder={
+                                                            activeCategory.key === 'air-pdam'
+                                                                ? `Ketik atau pilih wilayah PDAM (${postpaidProducts.length} wilayah tersedia)...`
+                                                                : `Ketik atau pilih ${activeCategory.label.toLowerCase()} (${postpaidProducts.length} tersedia)...`
+                                                        }
+                                                        className="pr-16 pl-9"
+                                                    />
+                                                    <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
+                                                        {(selectedPostpaidSku || postpaidSearch) && (
+                                                            <button
+                                                                type="button"
+                                                                tabIndex={-1}
+                                                                onMouseDown={(e) => e.preventDefault()}
+                                                                onClick={() => {
+                                                                    setSelectedPostpaidSku('');
+                                                                    setPostpaidSearch('');
+                                                                    setBillInquiry(null);
+                                                                    setPostpaidPickerOpen(true);
+                                                                }}
+                                                                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                                aria-label="Hapus pilihan"
+                                                            >
+                                                                <X className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            tabIndex={-1}
+                                                            onMouseDown={(e) => e.preventDefault()}
+                                                            onClick={() =>
+                                                                setPostpaidPickerOpen((prev) => !prev)
+                                                            }
+                                                            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                            aria-label="Buka daftar"
+                                                        >
+                                                            <ChevronDown
+                                                                className={cn(
+                                                                    'h-4 w-4 transition-transform',
+                                                                    postpaidPickerOpen && 'rotate-180',
+                                                                )}
                                                             />
-                                                        </div>
-                                                    )}
+                                                        </button>
+                                                    </div>
                                                 </div>
 
-                                                {postpaidProducts.length <= 12 ? (
-                                                    <div className="flex flex-wrap gap-2">
-                                                        {postpaidProducts.map((p) => {
-                                                            const active =
-                                                                selectedPostpaidSku ===
-                                                                p.buyer_sku_code;
-                                                            return (
-                                                                <button
-                                                                    key={p.buyer_sku_code}
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        setSelectedPostpaidSku(
-                                                                            p.buyer_sku_code,
-                                                                        );
-                                                                        setBillInquiry(null);
-                                                                    }}
-                                                                    className={cn(
-                                                                        'rounded-xl border px-3 py-2 text-xs font-semibold transition',
-                                                                        active
-                                                                            ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                                                            : 'bg-background text-foreground hover:border-primary/40 hover:bg-muted/60',
-                                                                    )}
-                                                                >
-                                                                    {p.product_name}
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                ) : (
-                                                    <select
-                                                        id="ppob-postpaid-sku"
-                                                        value={selectedPostpaidSku}
-                                                        onChange={(e) => {
-                                                            setSelectedPostpaidSku(e.target.value);
-                                                            setBillInquiry(null);
-                                                        }}
-                                                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                                {postpaidPickerOpen && (
+                                                    <div
+                                                        role="listbox"
+                                                        className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border bg-popover p-1.5 shadow-lg"
                                                     >
-                                                        <option value="">
-                                                            -- Pilih {activeCategory.label} (
-                                                            {postpaidProducts.length} tersedia) --
-                                                        </option>
-                                                        {postpaidProducts.map((p) => (
-                                                            <option
-                                                                key={p.buyer_sku_code}
-                                                                value={p.buyer_sku_code}
-                                                            >
-                                                                {p.product_name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                                        {filteredPostpaidOptions.length === 0 ? (
+                                                            <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+                                                                Tidak ada layanan cocok dengan "{postpaidSearch}".
+                                                            </div>
+                                                        ) : (
+                                                            filteredPostpaidOptions.map((p) => {
+                                                                const active =
+                                                                    selectedPostpaidSku ===
+                                                                    p.buyer_sku_code;
+                                                                return (
+                                                                    <button
+                                                                        key={p.buyer_sku_code}
+                                                                        type="button"
+                                                                        role="option"
+                                                                        aria-selected={active}
+                                                                        onMouseDown={(e) =>
+                                                                            e.preventDefault()
+                                                                        }
+                                                                        onClick={() => {
+                                                                            setSelectedPostpaidSku(
+                                                                                p.buyer_sku_code,
+                                                                            );
+                                                                            setPostpaidSearch(
+                                                                                p.product_name,
+                                                                            );
+                                                                            setBillInquiry(null);
+                                                                            setPostpaidPickerOpen(
+                                                                                false,
+                                                                            );
+                                                                        }}
+                                                                        className={cn(
+                                                                            'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition',
+                                                                            active
+                                                                                ? 'bg-primary/10 font-semibold text-primary'
+                                                                                : 'text-foreground hover:bg-muted',
+                                                                        )}
+                                                                    >
+                                                                        <span className="truncate">
+                                                                            {p.product_name}
+                                                                        </span>
+                                                                        {active && (
+                                                                            <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+                                                                        )}
+                                                                    </button>
+                                                                );
+                                                            })
+                                                        )}
+                                                    </div>
                                                 )}
                                             </div>
                                         )}

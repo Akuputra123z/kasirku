@@ -418,7 +418,8 @@ void main() {
     );
 
     await tester.tap(find.text('Bayar'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
 
     expect(find.text('Transaksi Berhasil!'), findsOneWidget);
     expect(find.text('Rp 220.000'), findsOneWidget);
@@ -429,7 +430,8 @@ void main() {
     expect(find.text('Kirim WA'), findsNothing);
 
     await tester.tap(find.text('Cetak Struk & Selesai'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(selected, PaymentSuccessAction.print);
   });
 

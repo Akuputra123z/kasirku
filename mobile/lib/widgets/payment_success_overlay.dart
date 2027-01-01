@@ -106,7 +106,7 @@ class _PaymentSuccessCeremonyPage extends StatefulWidget {
 
 class _PaymentSuccessCeremonyPageState
     extends State<_PaymentSuccessCeremonyPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const Color _canvasBg = Color(0xFFF3F4F6);
   static const Color _navy = Color(0xFF131A38);
   static const Color _ink = Color(0xFF0F172A);
@@ -119,6 +119,7 @@ class _PaymentSuccessCeremonyPageState
   static const List<FontFeature> _tabular = [FontFeature.tabularFigures()];
 
   late final AnimationController _controller;
+  late final AnimationController _loopController;
   late final Animation<double> _sealScale;
   late final Animation<double> _checkDraw;
   late final Animation<double> _amountProgress;
@@ -137,6 +138,10 @@ class _PaymentSuccessCeremonyPageState
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
+    );
+    _loopController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
     );
 
     _sealScale = CurvedAnimation(
@@ -183,6 +188,7 @@ class _PaymentSuccessCeremonyPageState
         _controller.value = 1.0;
       } else {
         _controller.forward();
+        _loopController.repeat();
       }
     }
   }
@@ -191,6 +197,7 @@ class _PaymentSuccessCeremonyPageState
   void dispose() {
     _controller.removeListener(_onTick);
     _controller.dispose();
+    _loopController.dispose();
     super.dispose();
   }
 
@@ -320,28 +327,93 @@ class _PaymentSuccessCeremonyPageState
                                     const EdgeInsets.fromLTRB(24, 28, 24, 22),
                                 child: Column(
                                   children: [
-                                    // Segel verifikasi solid minimalis (tanpa pulse/confetti)
+                                    // Segel verifikasi emerald dengan animasi loop halus (breathing halo + sheen)
                                     ScaleTransition(
                                       scale: _sealScale,
-                                      child: Container(
-                                        width: 60,
-                                        height: 60,
-                                        decoration: const BoxDecoration(
-                                          color: _emerald,
-                                          shape: BoxShape.circle,
-                                        ),
+                                      child: SizedBox(
+                                        width: 108,
+                                        height: 108,
                                         child: AnimatedBuilder(
-                                          animation: _checkDraw,
-                                          builder: (_, __) => CustomPaint(
-                                            painter: _PrecisionCheckPainter(
-                                              progress: _checkDraw.value,
-                                              color: Colors.white,
-                                            ),
-                                          ),
+                                          animation: Listenable.merge([
+                                            _checkDraw,
+                                            _loopController,
+                                          ]),
+                                          builder: (_, __) {
+                                            final t = _loopController.value;
+                                            // Breathe lembut 1.0 -> 1.045 -> 1.0
+                                            final wave = t < 0.5
+                                                ? Curves.easeInOut
+                                                    .transform(t * 2)
+                                                : Curves.easeInOut
+                                                    .transform((1 - t) * 2);
+                                            final breatheScale =
+                                                1.0 + (0.045 * wave);
+
+                                            return Stack(
+                                              alignment: Alignment.center,
+                                              children: [
+                                                CustomPaint(
+                                                  size: const Size(108, 108),
+                                                  painter: _BreathingHaloPainter(
+                                                    progress: t,
+                                                    color: _emerald,
+                                                  ),
+                                                ),
+                                                Transform.scale(
+                                                  scale: breatheScale,
+                                                  child: ClipOval(
+                                                    child: Container(
+                                                      width: 68,
+                                                      height: 68,
+                                                      decoration: BoxDecoration(
+                                                        color: _emerald,
+                                                        shape: BoxShape.circle,
+                                                        boxShadow: [
+                                                          BoxShadow(
+                                                            color: _emerald
+                                                                .withValues(
+                                                              alpha: 0.28,
+                                                            ),
+                                                            blurRadius: 16,
+                                                            offset:
+                                                                const Offset(
+                                                              0,
+                                                              6,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      child: Stack(
+                                                        fit: StackFit.expand,
+                                                        children: [
+                                                          CustomPaint(
+                                                            painter:
+                                                                _SealSheenPainter(
+                                                              progress: t,
+                                                            ),
+                                                          ),
+                                                          CustomPaint(
+                                                            painter:
+                                                                _PrecisionCheckPainter(
+                                                              progress:
+                                                                  _checkDraw
+                                                                      .value,
+                                                              color:
+                                                                  Colors.white,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            );
+                                          },
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(height: 16),
+                                    const SizedBox(height: 12),
 
                                     Text(
                                       widget.title,
@@ -749,4 +821,82 @@ class _PrecisionCheckPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PrecisionCheckPainter oldDelegate) =>
       oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+/// Halo melingkar halus yang mengembang & memudar terus-menerus (loop elegan).
+class _BreathingHaloPainter extends CustomPainter {
+  const _BreathingHaloPainter({
+    required this.progress,
+    required this.color,
+  });
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final baseR = size.width * 0.31;
+    final maxR = size.width * 0.49;
+
+    // Dua gelombang halus dengan jeda fase 0.5 agar loop terasa mulus tanpa putus
+    for (final offset in const [0.0, 0.5]) {
+      final t = (progress + offset) % 1.0;
+      final eased = Curves.easeOutCubic.transform(t);
+      final radius = baseR + (maxR - baseR) * eased;
+      final alpha = (1.0 - eased) * 0.24;
+
+      final fillPaint = Paint()
+        ..color = color.withValues(alpha: alpha * 0.55)
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(center, radius, fillPaint);
+
+      final ringPaint = Paint()
+        ..color = color.withValues(alpha: alpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawCircle(center, radius, ringPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BreathingHaloPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+/// Kilau cahaya diagonal tipis yang menyapu segel verifikasi secara berkala.
+class _SealSheenPainter extends CustomPainter {
+  const _SealSheenPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Kilau melintas di rentang 0.15..0.55 dari setiap siklus loop
+    if (progress < 0.15 || progress > 0.55) return;
+    final localT = ((progress - 0.15) / 0.40).clamp(0.0, 1.0);
+    final eased = Curves.easeInOut.transform(localT);
+
+    final dx = -size.width * 0.6 + (size.width * 2.2 * eased);
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.0),
+          Colors.white.withValues(alpha: 0.24),
+          Colors.white.withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromLTWH(dx - 16, 0, 32, size.height));
+
+    canvas.save();
+    canvas.translate(dx, 0);
+    canvas.rotate(0.35);
+    canvas.drawRect(Rect.fromLTWH(-12, -20, 24, size.height + 40), paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SealSheenPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

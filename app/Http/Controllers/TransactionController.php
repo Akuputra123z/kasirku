@@ -244,6 +244,7 @@ class TransactionController extends Controller
                         'extras_selected' => isset($item['extras']) ? json_encode($item['extras']) : null,
                         'quantity' => $item['quantity'],
                         'price' => $item['price'],
+                        'cost_price' => round((float) ($product->cost_price ?? 0), 2),
                         'subtotal' => $item['price'] * $item['quantity'],
                         'notes' => $item['notes'] ?? null,
                     ]);

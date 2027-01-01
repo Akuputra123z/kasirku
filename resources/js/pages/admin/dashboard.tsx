@@ -36,6 +36,19 @@ type CategorySlice = {
     color: string;
 };
 
+type BusinessCategoryStat = {
+    key: string;
+    label: string;
+    shortLabel: string;
+    stores: number;
+    activeStores: number;
+    premiumStores: number;
+    gmv: number;
+    transactions: number;
+    sharePct: number;
+    color: string;
+};
+
 type TenantItem = {
     id: number;
     name: string;
@@ -75,6 +88,7 @@ interface AdminDashboardProps {
         items: RankItem[];
     };
     categoryDistribution: CategorySlice[];
+    businessCategoryStats?: BusinessCategoryStat[];
     latestTenants: TenantItem[];
     subscriptionEnabled: boolean;
 }
@@ -164,6 +178,7 @@ export default function AdminDashboard({
     topStores,
     topPpob,
     categoryDistribution,
+    businessCategoryStats = [],
     latestTenants,
     subscriptionEnabled,
 }: AdminDashboardProps) {
@@ -940,6 +955,103 @@ export default function AdminDashboard({
                             </div>
                         </div>
                     </div>
+
+                    {/* Baris 4: Analitik Distribusi Toko & Omzet per 6 Kategori Usaha */}
+                    {businessCategoryStats.length > 0 && (
+                        <div
+                            className="mt-3 min-w-0 rounded-[10px] border bg-white p-4"
+                            style={{ borderColor: MEJAKAS.line }}
+                        >
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="text-[14px] font-semibold">
+                                        Distribusi Toko &amp; Omzet per Kategori Usaha
+                                    </h2>
+                                    <p
+                                        className="text-[11px]"
+                                        style={{ color: MEJAKAS.mute }}
+                                    >
+                                        Segmen usaha paling aktif &amp; berkontribusi tinggi pada periode {range} hari terakhir
+                                    </p>
+                                </div>
+                                <span
+                                    className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                                    style={{
+                                        backgroundColor: '#EFF6FF',
+                                        color: MEJAKAS.blue,
+                                    }}
+                                >
+                                    {stats.total} Toko Terdaftar
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                                {businessCategoryStats.map((cat) => {
+                                    const maxGmv = Math.max(
+                                        ...businessCategoryStats.map((c) => c.gmv),
+                                        1,
+                                    );
+                                    const barWidth =
+                                        cat.gmv > 0
+                                            ? Math.max(8, Math.round((cat.gmv / maxGmv) * 100))
+                                            : Math.max(4, Math.round(cat.sharePct));
+                                    return (
+                                        <div
+                                            key={cat.key}
+                                            className="rounded-lg border p-3 transition hover:shadow-xs"
+                                            style={{ borderColor: MEJAKAS.line }}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span
+                                                            className="inline-block size-2.5 shrink-0 rounded-full"
+                                                            style={{ backgroundColor: cat.color }}
+                                                        />
+                                                        <span className="truncate text-[13px] font-semibold">
+                                                            {cat.shortLabel}
+                                                        </span>
+                                                    </div>
+                                                    <div
+                                                        className="mt-1 flex flex-wrap items-center gap-2 text-[11px]"
+                                                        style={{ color: MEJAKAS.mute }}
+                                                    >
+                                                        <span>
+                                                            <b style={{ color: MEJAKAS.text }}>
+                                                                {cat.stores}
+                                                            </b>{' '}
+                                                            toko ({cat.sharePct}%)
+                                                        </span>
+                                                        <span>•</span>
+                                                        <span>{cat.premiumStores} Pro</span>
+                                                        <span>•</span>
+                                                        <span>
+                                                            {cat.transactions.toLocaleString('id-ID')} trx
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <span
+                                                    className="shrink-0 text-[13px] font-bold tabular-nums"
+                                                    style={{ color: cat.color }}
+                                                >
+                                                    {formatCompactRp(cat.gmv)}
+                                                </span>
+                                            </div>
+                                            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EEF2F6]">
+                                                <div
+                                                    className="h-full rounded-full transition-all"
+                                                    style={{
+                                                        width: `${barWidth}%`,
+                                                        backgroundColor: cat.color,
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </>

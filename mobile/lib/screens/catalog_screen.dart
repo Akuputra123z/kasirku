@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../models/business_category.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
 import '../theme/app_theme.dart';
@@ -211,6 +212,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Future<void> _openProductForm({_CatalogProduct? editing}) async {
+    final store =
+        context.read<PosProvider>().store ?? context.read<AuthProvider>().store;
+    final bizCat = BusinessCategories.byKey(store?.businessCategory);
+
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController(text: editing?.name ?? '');
     final priceCtrl = TextEditingController(
@@ -222,7 +227,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
           : '',
     );
     final stockCtrl = TextEditingController(
-      text: editing != null ? '${editing.stock}' : '0',
+      text: editing != null
+          ? '${editing.stock}'
+          : (bizCat.isServiceBased ? '999' : '0'),
     );
     final skuCtrl = TextEditingController(text: editing?.sku ?? '');
     final barcodeCtrl = TextEditingController(text: editing?.barcode ?? '');
@@ -478,7 +485,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              editing == null ? 'Tambah Produk' : 'Edit Produk',
+                              editing == null
+                                  ? 'Tambah ${bizCat.productNoun}'
+                                  : 'Edit ${bizCat.productNoun}',
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
@@ -663,16 +672,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                 ),
                               ),
                               const SizedBox(height: 14),
-                              _FieldLabel('Nama Produk *'),
+                              _FieldLabel('Nama ${bizCat.productNoun} *'),
                               TextFormField(
                                 controller: nameCtrl,
                                 textCapitalization: TextCapitalization.words,
-                                decoration: _inputDec(
-                                  'Contoh: Kopi Susu Gula Aren',
-                                ),
+                                decoration: _inputDec(bizCat.productNameHint),
                                 validator: (v) {
                                   if (v == null || v.trim().length < 2) {
-                                    return 'Nama produk minimal 2 karakter';
+                                    return 'Nama ${bizCat.productNoun.toLowerCase()} minimal 2 karakter';
                                   }
                                   return null;
                                 },
@@ -693,6 +700,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                             FilteringTextInputFormatter
                                                 .digitsOnly,
                                           ],
+                                          onChanged: (_) => setSheetState(() {}),
                                           decoration: _inputDec('15000'),
                                           validator: (v) {
                                             final n =
@@ -712,7 +720,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        _FieldLabel('Stok Awal *'),
+                                        _FieldLabel(bizCat.stockLabel),
                                         TextFormField(
                                           controller: stockCtrl,
                                           keyboardType: TextInputType.number,
@@ -926,7 +934,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        _FieldLabel('Harga Modal (Opsional)'),
+                                        _FieldLabel('Harga Modal / HPP (Opsional)'),
                                         TextFormField(
                                           controller: costCtrl,
                                           keyboardType: TextInputType.number,
@@ -934,6 +942,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                             FilteringTextInputFormatter
                                                 .digitsOnly,
                                           ],
+                                          onChanged: (_) => setSheetState(() {}),
                                           decoration: _inputDec('0'),
                                         ),
                                       ],
@@ -945,7 +954,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        _FieldLabel('SKU (Opsional)'),
+                                        _FieldLabel(bizCat.skuLabel),
                                         TextFormField(
                                           controller: skuCtrl,
                                           textCapitalization:
@@ -957,8 +966,71 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                   ),
                                 ],
                               ),
+                              Builder(
+                                builder: (_) {
+                                  final sell =
+                                      double.tryParse(priceCtrl.text.trim()) ??
+                                          0;
+                                  final cost =
+                                      double.tryParse(costCtrl.text.trim()) ??
+                                          0;
+                                  if (sell <= 0 || cost <= 0) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final profit = sell - cost;
+                                  final marginPct = (profit / sell) * 100;
+                                  final isLoss = profit < 0;
+                                  return Container(
+                                    margin: const EdgeInsets.only(top: 10),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isLoss
+                                          ? const Color(0xFFFEF2F2)
+                                          : AppColors.greenSoft,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: isLoss
+                                            ? const Color(0xFFFECACA)
+                                            : AppColors.green
+                                                .withValues(alpha: 0.25),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          isLoss
+                                              ? Icons.trending_down_rounded
+                                              : Icons.trending_up_rounded,
+                                          size: 16,
+                                          color: isLoss
+                                              ? AppColors.danger
+                                              : AppColors.green,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            isLoss
+                                                ? 'Rugi ${formatRupiah(profit.abs())} (${marginPct.toStringAsFixed(1)}%)'
+                                                : 'Estimasi Laba: ${formatRupiah(profit)} (${marginPct.toStringAsFixed(1)}%)',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: isLoss
+                                                  ? AppColors.danger
+                                                  : AppColors.green,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
                               const SizedBox(height: 14),
-                              _FieldLabel('Barcode (Opsional)'),
+                              _FieldLabel(bizCat.barcodeLabel),
                               TextFormField(
                                 controller: barcodeCtrl,
                                 decoration: _inputDec(
@@ -980,9 +1052,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               TextFormField(
                                 controller: descCtrl,
                                 maxLines: 2,
-                                decoration: _inputDec(
-                                  'Keterangan singkat produk (opsional)',
-                                ),
+                                decoration: _inputDec(bizCat.descriptionHint),
                               ),
                               const SizedBox(height: 12),
                               Container(

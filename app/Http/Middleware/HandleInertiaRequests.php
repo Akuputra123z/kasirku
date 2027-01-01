@@ -76,6 +76,7 @@ class HandleInertiaRequests extends Middleware
                 'id' => $currentTenant->id,
                 'name' => $currentTenant->name,
                 'slug' => $currentTenant->slug,
+                'business_category' => \App\Support\BusinessCategories::normalize($currentTenant->business_category),
                 'address' => $currentTenant->address ?? '',
                 'phone' => $currentTenant->phone ?? '',
                 'logo' => $currentTenant->logo ?? null,

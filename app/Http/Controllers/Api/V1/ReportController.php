@@ -87,15 +87,26 @@ class ReportController extends Controller
 
         $chartSeries = $this->buildChartSeries($period, $start, $end, $daily);
 
-        // HPP (Cost of Goods Sold) dari item transaksi selesai
-        $totalCogs = (float) DB::table('transaction_details')
-            ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
-            ->leftJoin('products', 'transaction_details.product_id', '=', 'products.id')
-            ->where('transactions.tenant_id', tenant_id())
-            ->where('transactions.status', 'completed')
-            ->whereBetween('transactions.created_at', [$start, $end])
-            ->selectRaw('COALESCE(SUM(transaction_details.quantity * COALESCE(products.cost_price, 0)), 0) as total_cogs')
-            ->value('total_cogs');
+        $canViewHpp = \App\Services\HppService::canViewHpp($request->user());
+
+        // HPP (Cost of Goods Sold) memakai snapshot cost_price per item transaksi (immutable),
+        // dengan fallback otomatis ke products.cost_price untuk transaksi lama sebelum migrasi.
+        $hppRow = $canViewHpp
+            ? DB::table('transaction_details')
+                ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
+                ->leftJoin('products', 'transaction_details.product_id', '=', 'products.id')
+                ->where('transactions.tenant_id', tenant_id())
+                ->where('transactions.status', 'completed')
+                ->whereNull('transactions.voided_at')
+                ->whereBetween('transactions.created_at', [$start, $end])
+                ->selectRaw('
+                    COALESCE(SUM(transaction_details.quantity * COALESCE(transaction_details.cost_price, products.cost_price, 0)), 0) as total_cogs,
+                    COUNT(DISTINCT CASE WHEN COALESCE(transaction_details.cost_price, products.cost_price, 0) <= 0 THEN transaction_details.product_id END) as missing_hpp_products
+                ')
+                ->first()
+            : null;
+        $totalCogs = $canViewHpp ? (float) ($hppRow->total_cogs ?? 0) : 0.0;
+        $missingHppProducts = $canViewHpp ? (int) ($hppRow->missing_hpp_products ?? 0) : 0;
 
         // Pengeluaran Operasional & Kas Keluar pada rentang tanggal
         $expenseBreakdown = CashExpense::whereBetween('expense_date', [$start, $end])
@@ -136,13 +147,17 @@ class ReportController extends Controller
 
         $totalRevenue = round((float) ($summaryRow->total_revenue ?? 0), 2);
         $totalCogs = round($totalCogs, 2);
-        $grossProfit = round($totalRevenue - $totalCogs, 2);
-        $netProfit = round($grossProfit - $totalExpenses, 2);
+        $grossProfit = $canViewHpp ? round($totalRevenue - $totalCogs, 2) : null;
+        $netProfit = $canViewHpp ? round(($grossProfit ?? 0) - $totalExpenses, 2) : null;
+        $grossMarginPct = ($canViewHpp && $totalRevenue > 0)
+            ? round((($grossProfit ?? 0) / $totalRevenue) * 100, 1)
+            : null;
 
         return response()->json([
             'period' => $period,
             'start_date' => $start->toDateString(),
             'end_date' => $end->toDateString(),
+            'can_view_hpp' => $canViewHpp,
             'summary' => [
                 'total_transactions' => (int) ($summaryRow->total_transactions ?? 0),
                 'total_subtotal' => round((float) ($summaryRow->total_subtotal ?? 0), 2),
@@ -150,8 +165,10 @@ class ReportController extends Controller
                 'total_discount' => round((float) ($summaryRow->total_discount ?? 0), 2),
                 'total_revenue' => $totalRevenue,
                 'avg_transaction' => round((float) ($summaryRow->avg_transaction ?? 0), 2),
-                'total_cogs' => $totalCogs,
+                'total_cogs' => $canViewHpp ? $totalCogs : null,
                 'gross_profit' => $grossProfit,
+                'gross_margin_pct' => $grossMarginPct,
+                'missing_hpp_products' => $missingHppProducts,
                 'total_expenses' => $totalExpenses,
                 'net_profit' => $netProfit,
                 'voided_count' => (int) ($voidSummary->voided_count ?? 0),

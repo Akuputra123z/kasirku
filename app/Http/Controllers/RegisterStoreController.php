@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Services\BillingService;
+use App\Support\BusinessCategories;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -29,17 +31,21 @@ class RegisterStoreController extends Controller
         try {
             $validated = Validator::make($request->all(), [
                 ...$this->profileRules(),
+                'store_name' => ['nullable', 'string', 'min:2', 'max:120'],
+                'business_category' => ['nullable', 'string', Rule::in(BusinessCategories::keys())],
                 'password' => $this->passwordRules(),
                 'google_registered' => ['nullable', 'boolean'],
             ])->validate();
 
             $isGoogleRegistered = (bool) ($validated['google_registered'] ?? false);
+            $businessCategory = BusinessCategories::normalize($validated['business_category'] ?? null);
 
             $user = null;
             $createdTenant = null;
 
-            DB::transaction(function () use ($validated, $isGoogleRegistered, &$user, &$createdTenant) {
-                $storeName = trim($validated['name']);
+            DB::transaction(function () use ($validated, $isGoogleRegistered, $businessCategory, &$user, &$createdTenant) {
+                $ownerName = trim($validated['name']);
+                $storeName = trim((string) ($validated['store_name'] ?? '')) ?: $ownerName;
                 $slug = Str::slug($storeName) ?: 'toko';
                 $original = $slug;
                 $i = 1;
@@ -50,6 +56,7 @@ class RegisterStoreController extends Controller
                 $tenant = Tenant::create([
                     'name' => $storeName,
                     'slug' => $slug,
+                    'business_category' => $businessCategory,
                 ]);
                 $createdTenant = $tenant;
 
@@ -68,7 +75,7 @@ class RegisterStoreController extends Controller
                     ]);
                 } else {
                     $user = User::create([
-                        'name' => $storeName,
+                        'name' => $ownerName,
                         'email' => $email,
                         'password' => Hash::make($validated['password']),
                         'email_verified_at' => $isGoogleRegistered ? now() : null,
@@ -100,6 +107,8 @@ class RegisterStoreController extends Controller
                 if ($ownerRole) {
                     $user->assignRole($ownerRole);
                 }
+
+                BusinessCategories::seedDefaultCategories($tenant);
 
                 app(BillingService::class)->applyTrial($tenant);
 

@@ -2,6 +2,7 @@ export type Tenant = {
     id: string;
     name: string;
     slug: string;
+    business_category?: string;
     address: string;
     phone: string;
     logo: string | null;

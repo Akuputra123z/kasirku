@@ -21,6 +21,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useBarcodeScanner } from '@/hooks/use-barcode-scanner';
 import { useBeep } from '@/hooks/use-beep';
+import { getBusinessCategory } from '@/lib/business-categories';
 import { VariantManager } from './VariantManager';
 import billing from '@/routes/billing';
 
@@ -51,6 +52,9 @@ interface Props {
 export default function Create({ categories, brands }: Props) {
     const { tenant } = usePage().props;
     const isPremium = (tenant as { subscription_tier?: string } | null)?.subscription_tier === 'premium';
+    const bizCategory = getBusinessCategory(
+        (tenant as { business_category?: string } | null)?.business_category,
+    );
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     const [categorySearch, setCategorySearch] = useState('');
@@ -77,7 +81,7 @@ export default function Create({ categories, brands }: Props) {
             price: '',
             cost_price: '',
             barcode: '',
-            stock: '',
+            stock: bizCategory.isServiceBased ? '999' : '',
             category_id: '',
             brand_id: '',
             status: 'active' as 'active' | 'inactive',
@@ -208,10 +212,10 @@ export default function Create({ categories, brands }: Props) {
                             </div>
                             <div>
                                 <h1 className="text-2xl font-bold tracking-tight">
-                                    Tambah Produk Baru
+                                    Tambah {bizCategory.productNoun} Baru
                                 </h1>
                                 <p className="mt-0.5 text-[13px] font-medium text-neutral-500">
-                                    Lengkapi informasi di bawah untuk membuat produk baru.
+                                    Lengkapi informasi di bawah untuk menambahkan {bizCategory.productNoun.toLowerCase()} ({bizCategory.shortLabel}).
                                 </p>
                             </div>
                         </div>
@@ -348,7 +352,7 @@ export default function Create({ categories, brands }: Props) {
                                                 htmlFor="name"
                                                 className="text-[12px] font-bold tracking-widest text-neutral-500 uppercase"
                                             >
-                                                Product Name{' '}
+                                                Nama {bizCategory.productNoun}{' '}
                                                 <span className="text-red-500">*</span>
                                             </Label>
                                         </div>
@@ -359,7 +363,7 @@ export default function Create({ categories, brands }: Props) {
                                             onChange={(e) =>
                                                 setData('name', e.target.value)
                                             }
-                                            placeholder="Enter product title..."
+                                            placeholder={bizCategory.productNamePlaceholder}
                                             className={`h-12 rounded-2xl border-neutral-200 px-5 text-[14px] font-medium transition-all focus:border-black focus:ring-0 dark:border-neutral-800 dark:focus:border-white ${errors.name ? 'border-red-500' : ''}`}
                                         />
                                         {errors.name && (

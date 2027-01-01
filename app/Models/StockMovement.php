@@ -18,6 +18,7 @@ class StockMovement extends Model
         'user_id',
         'type',
         'quantity',
+        'unit_cost',
         'stock_before',
         'stock_after',
         'reference_type',
@@ -28,6 +29,7 @@ class StockMovement extends Model
 
     protected $casts = [
         'quantity' => 'integer',
+        'unit_cost' => 'float',
         'stock_before' => 'integer',
         'stock_after' => 'integer',
     ];

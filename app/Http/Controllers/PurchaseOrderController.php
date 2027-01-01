@@ -111,26 +111,38 @@ class PurchaseOrderController extends Controller
 
             foreach ($lockedPo->details as $detail) {
                 $product = Product::lockForUpdate()->findOrFail($detail->product_id);
-                $stockBefore = $product->stock;
+                $stockBefore = (int) $product->stock;
+                $costBefore = (float) ($product->cost_price ?? 0);
+                $incomingQty = (int) $detail->quantity;
+                $incomingUnitCost = (float) $detail->unit_cost;
 
                 $detail->update([
-                    'received_quantity' => $detail->quantity,
+                    'received_quantity' => $incomingQty,
                 ]);
 
-                $product->increment('stock', $detail->quantity);
+                $nextCost = $incomingUnitCost > 0
+                    ? \App\Services\HppService::calculateMovingAverage(
+                        $stockBefore,
+                        $costBefore,
+                        $incomingQty,
+                        $incomingUnitCost,
+                    )
+                    : $costBefore;
 
-                if ($detail->unit_cost > 0) {
-                    $product->update(['cost_price' => $detail->unit_cost]);
-                }
+                $product->update([
+                    'stock' => $stockBefore + $incomingQty,
+                    'cost_price' => $nextCost,
+                ]);
 
                 StockMovement::create([
                     'tenant_id' => tenant_id(),
                     'product_id' => $detail->product_id,
                     'user_id' => $user->id,
                     'type' => 'in',
-                    'quantity' => $detail->quantity,
+                    'quantity' => $incomingQty,
+                    'unit_cost' => $incomingUnitCost > 0 ? $incomingUnitCost : null,
                     'stock_before' => $stockBefore,
-                    'stock_after' => $product->fresh()->stock,
+                    'stock_after' => $stockBefore + $incomingQty,
                     'reference_type' => PurchaseOrder::class,
                     'reference_id' => $lockedPo->id,
                     'reason' => 'purchase_receive',

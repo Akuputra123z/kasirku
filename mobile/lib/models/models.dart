@@ -2,6 +2,7 @@ class StoreInfo {
   final int id;
   final String slug;
   final String name;
+  final String businessCategory;
   final String address;
   final String phone;
   final String? logoUrl;
@@ -15,6 +16,7 @@ class StoreInfo {
     required this.id,
     required this.slug,
     required this.name,
+    this.businessCategory = 'retail',
     required this.address,
     required this.phone,
     this.logoUrl,
@@ -29,6 +31,7 @@ class StoreInfo {
         id: (json['id'] as num).toInt(),
         slug: (json['slug'] ?? '') as String,
         name: (json['name'] ?? '') as String,
+        businessCategory: (json['business_category'] ?? 'retail') as String,
         address: (json['address'] ?? '') as String,
         phone: (json['phone'] ?? '') as String,
         logoUrl: json['logo_url'] as String?,
@@ -40,6 +43,7 @@ class StoreInfo {
       );
 
   StoreInfo copyWith({
+    String? businessCategory,
     bool? qrisConfigured,
     String? qrisMerchantName,
     String? qrisMerchantCity,
@@ -48,6 +52,7 @@ class StoreInfo {
         id: id,
         slug: slug,
         name: name,
+        businessCategory: businessCategory ?? this.businessCategory,
         address: address,
         phone: phone,
         logoUrl: logoUrl,

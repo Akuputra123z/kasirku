@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/business_category.dart';
 import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
@@ -543,6 +546,7 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _addressCtrl;
   late final TextEditingController _phoneCtrl;
+  late String _businessCategory;
 
   Uint8List? _pickedLogoBytes;
   String? _pickedLogoName;
@@ -559,6 +563,8 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
     _nameCtrl = TextEditingController(text: store?.name ?? '');
     _addressCtrl = TextEditingController(text: store?.address ?? '');
     _phoneCtrl = TextEditingController(text: store?.phone ?? '');
+    _businessCategory =
+        BusinessCategories.byKey(store?.businessCategory).key;
   }
 
   @override
@@ -611,6 +617,7 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
           '/store/profile',
           fields: {
             'name': _nameCtrl.text.trim(),
+            'business_category': _businessCategory,
             'address': _addressCtrl.text.trim(),
             'phone': _phoneCtrl.text.trim(),
             if (_removeLogo && _pickedLogoBytes == null) 'remove_logo': '1',
@@ -624,6 +631,7 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
           '/store/profile',
           data: {
             'name': _nameCtrl.text.trim(),
+            'business_category': _businessCategory,
             'address': _addressCtrl.text.trim(),
             'phone': _phoneCtrl.text.trim(),
           },
@@ -857,6 +865,51 @@ class _StoreProfileSettingsPageState extends State<StoreProfileSettingsPage> {
                     validator: (v) => (v == null || v.trim().length < 2)
                         ? 'Nama toko minimal 2 karakter'
                         : null,
+                  ),
+                  const SizedBox(height: 14),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: _saving
+                        ? null
+                        : () async {
+                            final picked = await showBusinessCategoryPicker(
+                              context,
+                              selectedKey: _businessCategory,
+                            );
+                            if (picked != null && mounted) {
+                              setState(() => _businessCategory = picked.key);
+                            }
+                          },
+                    child: InputDecorator(
+                      decoration: _pageInputDecoration('Kategori Usaha'),
+                      child: Row(
+                        children: [
+                          Icon(
+                            BusinessCategories.byKey(_businessCategory).icon,
+                            size: 18,
+                            color: AppColors.navy,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              BusinessCategories.byKey(_businessCategory).label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 20,
+                            color: AppColors.slate500,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 14),
                   TextFormField(
@@ -2042,24 +2095,149 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
   final _formKey = GlobalKey<FormState>();
   final _confirmCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
+  final List<TextEditingController> _otpCtrls =
+      List.generate(6, (_) => TextEditingController());
+  final List<FocusNode> _otpFocusNodes =
+      List.generate(6, (_) => FocusNode());
+
+  bool _otpSent = false;
+  bool _sendingOtp = false;
   bool _deleting = false;
+  int _resendCooldown = 0;
+  Timer? _cooldownTimer;
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     _confirmCtrl.dispose();
     _reasonCtrl.dispose();
+    for (final c in _otpCtrls) {
+      c.dispose();
+    }
+    for (final n in _otpFocusNodes) {
+      n.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _submitDelete() async {
-    if (_deleting) return;
-    if (!(_formKey.currentState?.validate() ?? false)) {
+  String get _otpCode => _otpCtrls.map((c) => c.text.trim()).join();
+
+  void _clearOtpBoxes() {
+    for (final c in _otpCtrls) {
+      c.clear();
+    }
+  }
+
+  String _maskEmail(String email) {
+    final parts = email.split('@');
+    if (parts.length != 2 || parts[0].isEmpty) return email;
+    final name = parts[0];
+    final visible =
+        name.length <= 3 ? name.substring(0, 1) : name.substring(0, 3);
+    return '$visible***@${parts[1]}';
+  }
+
+  String _formatCountdown(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  void _startCooldown([int seconds = 60]) {
+    _cooldownTimer?.cancel();
+    setState(() => _resendCooldown = seconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown--);
+      }
+    });
+  }
+
+  void _handleOtpBoxChanged(int index, String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 1) {
+      for (var i = 0; i < 6; i++) {
+        _otpCtrls[i].text = i < digits.length ? digits[i] : '';
+      }
+      final nextFocus = digits.length >= 6 ? 5 : digits.length;
+      _otpFocusNodes[nextFocus].requestFocus();
+      setState(() {});
+      return;
+    }
+
+    if (digits != value) {
+      _otpCtrls[index].text = digits;
+      _otpCtrls[index].selection =
+          TextSelection.collapsed(offset: digits.length);
+    }
+
+    if (digits.isNotEmpty && index < 5) {
+      _otpFocusNodes[index + 1].requestFocus();
+    } else if (digits.isEmpty && index > 0) {
+      _otpFocusNodes[index - 1].requestFocus();
+    }
+    setState(() {});
+  }
+
+  Future<void> _requestOtp({bool isResend = false}) async {
+    FocusScope.of(context).unfocus();
+    if (_sendingOtp || _deleting) return;
+    if (!isResend && !(_formKey.currentState?.validate() ?? false)) {
       showFormValidationAlert(
         context,
-        'Lengkapi konfirmasi dan kata sandi sebelum menghapus akun.',
+        'Ketik "HAPUS" terlebih dahulu sebelum meminta kode OTP.',
       );
       return;
     }
+    if (isResend && _resendCooldown > 0) return;
+
+    setState(() => _sendingOtp = true);
+    try {
+      final auth = context.read<AuthProvider>();
+      final res = await auth.api.post('/account/delete/send-otp');
+      if (!mounted) return;
+      final cooldown = (res['cooldown_seconds'] as num?)?.toInt() ?? 60;
+      setState(() {
+        _otpSent = true;
+        _sendingOtp = false;
+        _clearOtpBoxes();
+      });
+      _startCooldown(cooldown);
+      _showSettingsToast(
+        context,
+        res['message'] as String? ??
+            'Kode OTP 6 digit telah dikirim ke email Anda.',
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _otpFocusNodes.first.requestFocus();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _sendingOtp = false);
+      _showSettingsToast(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _submitDelete() async {
+    FocusScope.of(context).unfocus();
+    if (_deleting || _sendingOtp) return;
+
+    final code = _otpCode;
+    if (code.length != 6) {
+      showFormValidationAlert(
+        context,
+        'Lengkapi 6 digit kode OTP yang dikirim ke email Anda.',
+      );
+      return;
+    }
+
     setState(() => _deleting = true);
     try {
       final auth = context.read<AuthProvider>();
@@ -2067,6 +2245,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
         '/account/delete',
         data: {
           'confirmation': _confirmCtrl.text.trim().toUpperCase(),
+          'otp_code': code,
           'reason': _reasonCtrl.text.trim(),
         },
       );
@@ -2088,6 +2267,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
+    final busy = _sendingOtp || _deleting;
 
     return _SettingsPageScaffold(
       title: 'Hapus Akun',
@@ -2126,7 +2306,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'Menghapus akun akan mencabut seluruh sesi login, menghapus profil akun, dan menghapus akses Anda ke toko Mejakas secara permanen. Tindakan ini tidak dapat dibatalkan.',
+                    'Menghapus akun akan mencabut seluruh sesi login, menghapus profil akun, dan menghapus akses Anda ke toko MejaKas secara permanen. Verifikasi kode OTP email diperlukan demi keamanan.',
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.5,
@@ -2138,69 +2318,250 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
             ),
             const SizedBox(height: 16),
             _SettingsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _FieldSectionTitle(
-                    title: 'Konfirmasi Penghapusan',
-                    subtitle: user != null
-                        ? 'Akun: ${user.email}'
-                        : 'Masukkan konfirmasi untuk melanjutkan',
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _reasonCtrl,
-                    maxLines: 2,
-                    decoration: _pageInputDecoration(
-                      'Alasan (Opsional)',
-                      hint: 'Masukan Anda membantu kami berkembang',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _confirmCtrl,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: _pageInputDecoration(
-                      'Ketik "HAPUS" untuk konfirmasi',
-                      hint: 'HAPUS',
-                    ),
-                    validator: (v) =>
-                        (v?.trim().toUpperCase() != 'HAPUS')
-                            ? 'Ketik HAPUS dengan benar untuk melanjutkan'
-                            : null,
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.danger,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: _deleting ? null : _submitDelete,
-                      child: _deleting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Hapus Akun Permanen',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                    ),
-                  ),
-                ],
-              ),
+              child: _otpSent
+                  ? _buildOtpVerificationStep(user?.email ?? '', busy)
+                  : _buildConfirmationStep(user?.email, busy),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildConfirmationStep(String? email, bool busy) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FieldSectionTitle(
+          title: 'Langkah 1 dari 2 · Konfirmasi',
+          subtitle: email != null && email.isNotEmpty
+              ? 'Kode OTP akan dikirim ke ${_maskEmail(email)}'
+              : 'Masukkan konfirmasi untuk menerima kode OTP',
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _reasonCtrl,
+          enabled: !busy,
+          maxLines: 2,
+          decoration: _pageInputDecoration(
+            'Alasan (Opsional)',
+            hint: 'Masukan Anda membantu kami berkembang',
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextFormField(
+          controller: _confirmCtrl,
+          enabled: !busy,
+          textCapitalization: TextCapitalization.characters,
+          decoration: _pageInputDecoration(
+            'Ketik "HAPUS" untuk konfirmasi',
+            hint: 'HAPUS',
+          ),
+          validator: (v) => (v?.trim().toUpperCase() != 'HAPUS')
+              ? 'Ketik HAPUS dengan benar untuk melanjutkan'
+              : null,
+        ),
+        const SizedBox(height: 20),
+        SizedBox(
+          height: 48,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: busy ? null : () => _requestOtp(),
+            child: _sendingOtp
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Kirim Kode OTP ke Email',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Icon(Icons.arrow_forward_rounded, size: 18),
+                    ],
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOtpVerificationStep(String email, bool busy) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FieldSectionTitle(
+          title: 'Langkah 2 dari 2 · Verifikasi OTP',
+          subtitle: email.isNotEmpty
+              ? 'Masukkan 6 digit kode OTP yang dikirim ke ${_maskEmail(email)}'
+              : 'Masukkan 6 digit kode OTP dari email Anda',
+        ),
+        const SizedBox(height: 18),
+        LayoutBuilder(
+          builder: (ctx, constraints) {
+            final gap = constraints.maxWidth < 300 ? 5.0 : 8.0;
+            final fontSize = constraints.maxWidth < 300 ? 18.0 : 21.0;
+            return Row(
+              children: List.generate(6, (idx) {
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: idx == 5 ? 0 : gap),
+                    child: SizedBox(
+                      height: 52,
+                      child: TextField(
+                        controller: _otpCtrls[idx],
+                        focusNode: _otpFocusNodes[idx],
+                        enabled: !busy,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        textInputAction: idx == 5
+                            ? TextInputAction.done
+                            : TextInputAction.next,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: TextStyle(
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                        decoration: InputDecoration(
+                          hintText: '•',
+                          filled: true,
+                          fillColor: AppColors.slate50,
+                          contentPadding: EdgeInsets.zero,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                const BorderSide(color: AppColors.slate200),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                const BorderSide(color: AppColors.slate200),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: AppColors.danger,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                        onChanged: (v) => _handleOtpBoxChanged(idx, v),
+                        onSubmitted: (_) {
+                          if (idx == 5) _submitDelete();
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Expanded(
+              child: Text(
+                'Belum menerima kode?',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: AppColors.slate500),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: (_resendCooldown > 0 || busy)
+                  ? null
+                  : () => _requestOtp(isResend: true),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                _resendCooldown > 0
+                    ? 'Kirim Ulang (${_formatCountdown(_resendCooldown)})'
+                    : 'Kirim Ulang Sekarang',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.navy,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 48,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: busy ? null : _submitDelete,
+            child: _deleting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'Verifikasi & Hapus Akun Permanen',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                    _otpSent = false;
+                    _clearOtpBoxes();
+                  }),
+          child: const Text(
+            'Kembali ke Konfirmasi',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.slate600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

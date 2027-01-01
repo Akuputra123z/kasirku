@@ -143,6 +143,7 @@ class PosController extends Controller
                 'id' => $tenant->id,
                 'slug' => $tenant->slug,
                 'name' => $tenant->name,
+                'business_category' => \App\Support\BusinessCategories::normalize($tenant->business_category),
                 'address' => $tenant->address ?? '',
                 'phone' => $tenant->phone ?? '',
                 'logo_url' => $tenant->logo ? Storage::disk('public')->url($tenant->logo) : null,
@@ -514,6 +515,7 @@ class PosController extends Controller
                         'variant_name' => $variant?->name,
                         'quantity' => (int) $item['quantity'],
                         'price' => $item['price'],
+                        'cost_price' => round((float) ($product->cost_price ?? 0), 2),
                         'subtotal' => round($item['price'] * (int) $item['quantity'], 2),
                         'notes' => $item['notes'] ?? null,
                     ]);

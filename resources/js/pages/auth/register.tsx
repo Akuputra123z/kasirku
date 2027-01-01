@@ -8,6 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
+import {
+    BUSINESS_CATEGORIES,
+    DEFAULT_BUSINESS_CATEGORY,
+    getBusinessCategory,
+} from '@/lib/business-categories';
 
 type Props = {
     googleUser?: { name: string; email: string; avatar?: string } | null;
@@ -15,6 +20,8 @@ type Props = {
 
 export default function Register({ googleUser }: Props & { redirect?: string }) {
     const [form, setForm] = useState({
+        store_name: '',
+        business_category: DEFAULT_BUSINESS_CATEGORY as string,
         name: googleUser?.name ?? '',
         email: googleUser?.email ?? '',
         password: '',
@@ -23,7 +30,9 @@ export default function Register({ googleUser }: Props & { redirect?: string }) 
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleChange = (
+        e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+    ) => {
         const { name, value } = e.target;
         setForm((prev) => ({ ...prev, [name]: value }));
         setErrors((prev) => {
@@ -105,8 +114,44 @@ export default function Register({ googleUser }: Props & { redirect?: string }) 
 
                 <Separator className="my-2" />
 
-                {/* Informasi Admin */}
+                {/* Informasi Toko & Pemilik */}
                 <div className="grid gap-4">
+                    <div className="grid gap-2">
+                        <Label htmlFor="store_name">Nama Toko / Usaha</Label>
+                        <Input
+                            id="store_name"
+                            name="store_name"
+                            value={form.store_name}
+                            onChange={handleChange}
+                            required
+                            autoFocus
+                            autoComplete="organization"
+                            placeholder="Contoh: Kopi Senja / Warung Berkah"
+                        />
+                        <InputError message={errors.store_name} />
+                    </div>
+
+                    <div className="grid gap-2">
+                        <Label htmlFor="business_category">Kategori Usaha</Label>
+                        <select
+                            id="business_category"
+                            name="business_category"
+                            value={form.business_category}
+                            onChange={handleChange}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                        >
+                            {BUSINESS_CATEGORIES.map((cat) => (
+                                <option key={cat.key} value={cat.key}>
+                                    {cat.label}
+                                </option>
+                            ))}
+                        </select>
+                        <p className="text-[11px] text-muted-foreground">
+                            {getBusinessCategory(form.business_category).description}
+                        </p>
+                        <InputError message={errors.business_category} />
+                    </div>
+
                     <div className="grid gap-2">
                         <Label htmlFor="name">Nama Lengkap</Label>
                         <Input
@@ -115,7 +160,6 @@ export default function Register({ googleUser }: Props & { redirect?: string }) 
                             value={form.name}
                             onChange={handleChange}
                             required
-                            autoFocus
                             autoComplete="name"
                             placeholder="Nama lengkap"
                         />

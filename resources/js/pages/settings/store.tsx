@@ -10,6 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import {
+    BUSINESS_CATEGORIES,
+    DEFAULT_BUSINESS_CATEGORY,
+    getBusinessCategory,
+} from '@/lib/business-categories';
 import { parseQrisPayload } from '@/lib/qris';
 import type { Tenant } from '@/types/tenant';
 import type { ColorTheme, ThemePreset } from '@/types/theme';
@@ -44,6 +49,7 @@ export default function StoreSettings({ qrisConfig }: { qrisConfig?: QrisConfigP
 
     const { data, setData, post, processing, errors } = useForm<{
         name: string;
+        business_category: string;
         address: string;
         phone: string;
         logo: File | null;
@@ -66,6 +72,8 @@ export default function StoreSettings({ qrisConfig }: { qrisConfig?: QrisConfigP
         _method: 'PATCH';
     }>({
         name: tenant?.name ?? '',
+        business_category:
+            tenant?.business_category ?? DEFAULT_BUSINESS_CATEGORY,
         address: tenant?.address ?? '',
         phone: tenant?.phone ?? '',
         logo: null,
@@ -282,6 +290,27 @@ export default function StoreSettings({ qrisConfig }: { qrisConfig?: QrisConfigP
                             placeholder="Store name"
                         />
                         <InputError message={errors.name} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label htmlFor="business_category">Kategori Usaha</Label>
+                        <select
+                            id="business_category"
+                            value={data.business_category}
+                            onChange={(e) =>
+                                setData('business_category', e.target.value)
+                            }
+                            className="flex h-10 w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-800 dark:bg-neutral-950 dark:ring-offset-neutral-950 dark:focus-visible:ring-neutral-300"
+                        >
+                            {BUSINESS_CATEGORIES.map((cat) => (
+                                <option key={cat.key} value={cat.key}>
+                                    {cat.label}
+                                </option>
+                            ))}
+                        </select>
+                        <p className="text-[11px] font-medium text-neutral-400">
+                            {getBusinessCategory(data.business_category).description}
+                        </p>
+                        <InputError message={errors.business_category} />
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="address">Address</Label>

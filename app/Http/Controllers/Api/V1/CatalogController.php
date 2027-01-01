@@ -16,10 +16,11 @@ class CatalogController extends Controller
 {
     public function index(): JsonResponse
     {
+        $canViewHpp = \App\Services\HppService::canViewHpp(request()->user());
         $products = Product::with(['category:id,name', 'brand:id,name'])
             ->orderByDesc('updated_at')
             ->get()
-            ->map(fn (Product $p) => $this->formatProduct($p))
+            ->map(fn (Product $p) => $this->formatProduct($p, $canViewHpp))
             ->values();
 
         $categories = Category::withCount('products')
@@ -343,7 +344,7 @@ class CatalogController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function formatProduct(Product $p): array
+    private function formatProduct(Product $p, bool $canViewHpp = true): array
     {
         return [
             'id' => $p->id,
@@ -352,7 +353,7 @@ class CatalogController extends Controller
             'name' => $p->name,
             'description' => $p->description ?? '',
             'price' => (float) $p->price,
-            'cost_price' => (float) ($p->cost_price ?? 0),
+            'cost_price' => $canViewHpp ? (float) ($p->cost_price ?? 0) : 0.0,
             'stock' => (int) $p->stock,
             'category_id' => $p->category_id,
             'category_name' => $p->category?->name ?? 'Tanpa Kategori',

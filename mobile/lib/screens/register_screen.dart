@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../models/business_category.dart';
 import '../providers/auth_provider.dart';
 import '../utils/form_feedback.dart';
 import '../widgets/auth_theme_tokens.dart';
@@ -36,6 +37,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   bool _hidePass = true;
   bool _busy = false;
+  String _businessCategory = BusinessCategories.defaultKey;
 
   // Step 2: Verifikasi OTP Email (bila diaktifkan backend)
   bool _awaitingOtp = false;
@@ -150,6 +152,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final requiresOtp = await auth.register(
         serverUrl: _resolvedServerUrl(),
         storeName: _storeName.text.trim(),
+        businessCategory: _businessCategory,
         ownerName: _ownerName.text.trim(),
         email: _email.text.trim(),
         password: _password.text,
@@ -342,6 +345,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final ok = await context.read<AuthProvider>().registerWithGoogle(
             serverUrl: _resolvedServerUrl(),
             storeName: storeName,
+            businessCategory: _businessCategory,
             rememberMe: true,
           );
       if (ok && mounted && Navigator.of(context).canPop()) {
@@ -677,6 +681,68 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 validator: (val) => (val?.trim().length ?? 0) < 2
                     ? 'Nama toko minimal 2 karakter'
                     : null,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Business Category Pill Selector (6 Kategori Usaha MejaKas)
+            FadeSlideIn(
+              delay: const Duration(milliseconds: 105),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: isBusy
+                    ? null
+                    : () async {
+                        FocusScope.of(context).unfocus();
+                        final picked = await showBusinessCategoryPicker(
+                          context,
+                          selectedKey: _businessCategory,
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _businessCategory = picked.key);
+                        }
+                      },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.inputBg,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: p.border.withValues(alpha: p.isDark ? 0.9 : 0.6),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        BusinessCategories.byKey(_businessCategory).icon,
+                        size: 19,
+                        color: p.primaryText,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          BusinessCategories.byKey(_businessCategory).label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: p.primaryText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: p.mutedText,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 12),

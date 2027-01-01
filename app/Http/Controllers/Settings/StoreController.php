@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Services\QrisDynamicService;
+use App\Support\BusinessCategories;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -88,6 +90,7 @@ class StoreController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'business_category' => ['nullable', 'string', Rule::in(BusinessCategories::keys())],
             'address' => ['nullable', 'string', 'max:500'],
             'phone' => ['nullable', 'string', 'max:50'],
             'logo' => ['nullable', 'image', 'max:2048'],
@@ -130,6 +133,9 @@ class StoreController extends Controller
         }
 
         $tenant->name = $validated['name'];
+        if (array_key_exists('business_category', $validated) && $validated['business_category'] !== null) {
+            $tenant->business_category = BusinessCategories::normalize($validated['business_category']);
+        }
         $tenant->address = $validated['address'] ?? '';
         $tenant->phone = $validated['phone'] ?? '';
         $tenant->city = $validated['city'] ?? '';

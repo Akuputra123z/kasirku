@@ -28,6 +28,7 @@ class Tenant extends Model
         'id',
         'slug',
         'name',
+        'business_category',
         'address',
         'phone',
         'logo',

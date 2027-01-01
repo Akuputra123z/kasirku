@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/business_category.dart';
 import '../models/models.dart';
 import '../utils/currency.dart';
 
@@ -239,12 +240,21 @@ class ReceiptPrinterService {
       );
     }
 
+    final bizCat = BusinessCategories.byKey(store.businessCategory);
     bytes.addAll(generator.hr());
     bytes.addAll(generator.text('No   : ${transaction.transactionCode}'));
     bytes.addAll(
       generator.text('Tgl  : ${formatDateTime(transaction.createdAt)}'),
     );
     bytes.addAll(generator.text('Kasir: ${transaction.cashierName}'));
+    if (transaction.customerName != null &&
+        transaction.customerName!.trim().isNotEmpty) {
+      bytes.addAll(
+        generator.text(
+          '${bizCat.receiptCustomerLabel}: ${transaction.customerName!.trim()}',
+        ),
+      );
+    }
     bytes.addAll(generator.text('Bayar: ${transaction.paymentMethodName}'));
     bytes.addAll(generator.hr());
 
@@ -348,6 +358,14 @@ class ReceiptPrinterService {
         styles: const PosStyles(align: PosAlign.center, bold: true),
       ),
     );
+    if (store.receiptFooter.trim().toUpperCase() == 'TERIMA KASIH') {
+      bytes.addAll(
+        generator.text(
+          bizCat.defaultReceiptNote,
+          styles: const PosStyles(align: PosAlign.center),
+        ),
+      );
+    }
     bytes.addAll(generator.feed(3));
 
     try {

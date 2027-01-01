@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Services\SubscriptionService;
+use App\Support\BusinessCategories;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -55,6 +56,11 @@ class AdminDashboardController extends Controller
             foreach ($data['monthlySeries'] as $row) {
                 fputcsv($out, [$row['month'], $row['offline'], $row['online'], $row['total'], $row['orders']]);
             }
+            fputcsv($out, []);
+            fputcsv($out, ['Kategori Usaha', 'Total Toko', 'Toko Aktif', 'Toko Premium', 'Transaksi POS', 'Omzet POS (Rp)']);
+            foreach ($data['businessCategoryStats'] as $row) {
+                fputcsv($out, [$row['label'], $row['stores'], $row['activeStores'], $row['premiumStores'], $row['transactions'], $row['gmv']]);
+            }
             fclose($out);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -66,7 +72,7 @@ class AdminDashboardController extends Controller
      */
     private function buildDashboardData(int $days): array
     {
-        return Cache::remember("admin:dashboard:v3:{$days}", 60, function () use ($days): array {
+        return Cache::remember("admin:dashboard:v4:{$days}", 60, function () use ($days): array {
             $now = now();
             $currentStart = $now->copy()->subDays($days)->startOfDay();
             $prevStart = $currentStart->copy()->subDays($days);
@@ -262,6 +268,54 @@ class AdminDashboardController extends Controller
                 ['name' => 'Marketplace', 'value' => round($marketplaceCurrent), 'color' => '#F4B942'],
             ];
 
+            // --- 7B. Distribusi Toko & Omzet per 6 Kategori Usaha (2 query terindeks) ---
+            $tenantByCategory = Tenant::query()
+                ->selectRaw("COALESCE(NULLIF(business_category, ''), 'retail') as cat_key, COUNT(*) as stores, SUM(CASE WHEN subscription_status = 'active' THEN 1 ELSE 0 END) as active_stores, SUM(CASE WHEN subscription_tier = 'premium' THEN 1 ELSE 0 END) as premium_stores")
+                ->groupBy('cat_key')
+                ->get()
+                ->keyBy('cat_key');
+
+            $gmvByCategory = DB::table('transactions')
+                ->join('tenants', 'tenants.id', '=', 'transactions.tenant_id')
+                ->whereNull('transactions.voided_at')
+                ->where('transactions.created_at', '>=', $currentStart)
+                ->selectRaw("COALESCE(NULLIF(tenants.business_category, ''), 'retail') as cat_key, SUM(transactions.total_amount) as gmv, COUNT(*) as trx_count")
+                ->groupBy('cat_key')
+                ->get()
+                ->keyBy('cat_key');
+
+            $categoryPalette = [
+                'fnb' => '#2563EB',
+                'retail' => '#10B981',
+                'ppob_counter' => '#F59E0B',
+                'fashion' => '#EC4899',
+                'service' => '#6366F1',
+                'pharmacy_hardware' => '#0EA5A4',
+            ];
+
+            $businessCategoryStats = collect(BusinessCategories::all())
+                ->map(function (array $meta, string $key) use ($tenantByCategory, $gmvByCategory, $totalTenants, $categoryPalette): array {
+                    $tRow = $tenantByCategory->get($key);
+                    $gRow = $gmvByCategory->get($key);
+                    $stores = (int) ($tRow->stores ?? 0);
+
+                    return [
+                        'key' => $key,
+                        'label' => $meta['label'],
+                        'shortLabel' => $meta['short_label'],
+                        'stores' => $stores,
+                        'activeStores' => (int) ($tRow->active_stores ?? 0),
+                        'premiumStores' => (int) ($tRow->premium_stores ?? 0),
+                        'gmv' => round((float) ($gRow->gmv ?? 0)),
+                        'transactions' => (int) ($gRow->trx_count ?? 0),
+                        'sharePct' => $totalTenants > 0 ? round(($stores / $totalTenants) * 100, 1) : 0.0,
+                        'color' => $categoryPalette[$key] ?? '#131A38',
+                    ];
+                })
+                ->sortByDesc(fn (array $row) => [$row['gmv'], $row['stores']])
+                ->values()
+                ->all();
+
             // --- 8. Legacy props (tetap dikirim agar kompatibel penuh) ---
             $monthlyGrowth = Tenant::selectRaw("{$monthExpr} as month, COUNT(*) as count")
                 ->where('created_at', '>=', $now->copy()->subMonths(12))
@@ -357,6 +411,7 @@ class AdminDashboardController extends Controller
                     'items' => $topPpobServices,
                 ],
                 'categoryDistribution' => $categoryDistribution,
+                'businessCategoryStats' => $businessCategoryStats,
                 'monthlyGrowth' => $monthlyGrowth,
                 'recentActivity' => $recentActivity,
                 'latestTenants' => $latestTenants,

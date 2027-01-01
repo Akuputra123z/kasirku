@@ -79,6 +79,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> register({
     required String serverUrl,
     required String storeName,
+    String businessCategory = 'retail',
     String? ownerName,
     required String email,
     required String password,
@@ -93,6 +94,7 @@ class AuthProvider extends ChangeNotifier {
       final trimmedOwner = ownerName?.trim() ?? '';
       final data = await api.post('/auth/register', data: {
         'store_name': storeName.trim(),
+        'business_category': businessCategory,
         if (trimmedOwner.isNotEmpty) 'name': trimmedOwner,
         'email': normalizedEmail,
         'password': password,
@@ -239,6 +241,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> registerWithGoogle({
     required String serverUrl,
     required String storeName,
+    String businessCategory = 'retail',
     bool rememberMe = true,
   }) async {
     loading = true;
@@ -256,6 +259,7 @@ class AuthProvider extends ChangeNotifier {
 
       final data = await api.post('/auth/google-register', data: {
         'store_name': storeName.trim(),
+        'business_category': businessCategory,
         if (picked.idToken != null && picked.idToken!.isNotEmpty)
           'id_token': picked.idToken,
         if (picked.accessToken != null && picked.accessToken!.isNotEmpty)

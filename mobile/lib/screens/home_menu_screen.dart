@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../models/business_category.dart';
 import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/pos_provider.dart';
@@ -809,16 +810,26 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                            onPressed: _openCatalog,
-                            icon: const Icon(
-                              Icons.add_box_outlined,
+                            onPressed: BusinessCategories.byKey(
+                                        store?.businessCategory)
+                                    .prioritizePpob
+                                ? _openPpob
+                                : _openCatalog,
+                            icon: Icon(
+                              BusinessCategories.byKey(store?.businessCategory)
+                                      .prioritizePpob
+                                  ? Icons.bolt_rounded
+                                  : Icons.add_box_outlined,
                               size: 18,
                             ),
-                            label: const Text(
-                              'Kelola Produk',
+                            label: Text(
+                              BusinessCategories.byKey(store?.businessCategory)
+                                      .prioritizePpob
+                                  ? 'Pulsa & PPOB'
+                                  : 'Kelola Produk',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -829,28 +840,59 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // ── Piutang/Kasbon & Pulsa/PPOB (2 kolom di tablet, 1 kolom di HP) ──
+                    // ── Piutang/Kasbon & Pulsa/PPOB (urutan adaptif sesuai Kategori Usaha) ──
                     if (isTablet)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _ReceivablesSummaryCard(
-                              totalReceivables: _totalReceivables,
-                              customersCount: _receivableCustomersCount,
-                              openCount: _openReceivablesCount,
-                              onTap: () => _openCustomers(
-                                onlyKasbon: _totalReceivables > 0,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _PpobHighlightCard(onTap: _openPpob),
-                          ),
-                        ],
+                        children: BusinessCategories.byKey(
+                                    store?.businessCategory)
+                                .prioritizePpob
+                            ? [
+                                Expanded(
+                                  child: _PpobHighlightCard(onTap: _openPpob),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _ReceivablesSummaryCard(
+                                    totalReceivables: _totalReceivables,
+                                    customersCount: _receivableCustomersCount,
+                                    openCount: _openReceivablesCount,
+                                    onTap: () => _openCustomers(
+                                      onlyKasbon: _totalReceivables > 0,
+                                    ),
+                                  ),
+                                ),
+                              ]
+                            : [
+                                Expanded(
+                                  child: _ReceivablesSummaryCard(
+                                    totalReceivables: _totalReceivables,
+                                    customersCount: _receivableCustomersCount,
+                                    openCount: _openReceivablesCount,
+                                    onTap: () => _openCustomers(
+                                      onlyKasbon: _totalReceivables > 0,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _PpobHighlightCard(onTap: _openPpob),
+                                ),
+                              ],
                       )
-                    else ...[
+                    else if (BusinessCategories.byKey(store?.businessCategory)
+                        .prioritizePpob) ...[
+                      _PpobHighlightCard(onTap: _openPpob),
+                      const SizedBox(height: 14),
+                      _ReceivablesSummaryCard(
+                        totalReceivables: _totalReceivables,
+                        customersCount: _receivableCustomersCount,
+                        openCount: _openReceivablesCount,
+                        onTap: () => _openCustomers(
+                          onlyKasbon: _totalReceivables > 0,
+                        ),
+                      ),
+                    ] else ...[
                       _ReceivablesSummaryCard(
                         totalReceivables: _totalReceivables,
                         customersCount: _receivableCustomersCount,
@@ -864,7 +906,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     ],
                     const SizedBox(height: 22),
 
-                    // ── Operasional Toko (Grid 3×3 Simetris) ─────────────────
+                    // ── Operasional Toko (Grid 3×3 Simetris, Urutan Adaptif Kategori) ──
                     const _SectionHeader('OPERASIONAL TOKO'),
                     const SizedBox(height: 10),
                     LayoutBuilder(
@@ -873,22 +915,25 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                         final cols = isWide
                             ? 4
                             : (constraints.maxWidth < 280 ? 2 : 3);
-                        final tiles = <_QuickTileData>[
-                          _QuickTileData(
+                        final categoryMeta = BusinessCategories.byKey(
+                          store?.businessCategory,
+                        );
+                        final adaptiveMap = <String, _QuickTileData>{
+                          'katalog': _QuickTileData(
                             icon: Icons.inventory_2_outlined,
                             svgAsset: 'assets/images/home/katalog.svg',
                             label: 'Katalog',
                             meta: '$totalProducts item',
                             onTap: _openCatalog,
                           ),
-                          _QuickTileData(
+                          'laporan': _QuickTileData(
                             icon: Icons.bar_chart_rounded,
                             svgAsset: 'assets/images/home/laporan.svg',
                             label: 'Laporan',
                             meta: 'Grafik',
                             onTap: _openReport,
                           ),
-                          _QuickTileData(
+                          'shift': _QuickTileData(
                             icon: Icons.schedule_rounded,
                             svgAsset: 'assets/images/home/shift.svg',
                             label: 'Shift',
@@ -898,27 +943,31 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                                 : AppColors.amber,
                             onTap: widget.onOpenShift,
                           ),
-                          _QuickTileData(
+                          'pelanggan': _QuickTileData(
                             icon: Icons.people_outline_rounded,
                             svgAsset: 'assets/images/home/pelanggan.svg',
                             label: 'Pelanggan',
                             meta: 'Daftar & Trx',
                             onTap: _openCustomers,
                           ),
-                          _QuickTileData(
+                          'promo': _QuickTileData(
                             icon: Icons.local_offer_outlined,
                             svgAsset: 'assets/images/home/promo.svg',
                             label: 'Promo',
                             meta: 'Voucher',
                             onTap: _openPromos,
                           ),
-                          _QuickTileData(
+                          'karyawan': _QuickTileData(
                             icon: Icons.badge_outlined,
                             svgAsset: 'assets/images/home/karyawan.svg',
                             label: 'Karyawan',
                             meta: 'Staf & Akses',
                             onTap: _openStaff,
                           ),
+                        };
+                        final tiles = <_QuickTileData>[
+                          for (final key in categoryMeta.tileOrder)
+                            if (adaptiveMap.containsKey(key)) adaptiveMap[key]!,
                           _QuickTileData(
                             icon: Icons.warning_amber_rounded,
                             svgAsset: 'assets/images/home/stok.svg',

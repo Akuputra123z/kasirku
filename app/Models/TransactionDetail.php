@@ -13,11 +13,14 @@ class TransactionDetail extends Model
 
     protected $fillable = [
         'tenant_id', 'product_name', 'transaction_id', 'product_id', 'variant_name',
-        'extras_selected', 'quantity', 'price', 'subtotal', 'notes',
+        'extras_selected', 'quantity', 'price', 'cost_price', 'subtotal', 'notes',
     ];
 
     protected $casts = [
         'extras_selected' => 'array',
+        'price' => 'float',
+        'cost_price' => 'float',
+        'subtotal' => 'float',
     ];
 
     public function transaction(): BelongsTo

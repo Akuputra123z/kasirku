@@ -10,6 +10,7 @@ use App\Models\TenantUser;
 use App\Models\User;
 use App\Notifications\PasswordResetOtpNotification;
 use App\Services\BillingService;
+use App\Support\BusinessCategories;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
 
 class AuthController extends Controller
@@ -222,6 +224,7 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'store_name' => ['required', 'string', 'min:2', 'max:120'],
+            'business_category' => ['nullable', 'string', Rule::in(BusinessCategories::keys())],
             'name' => ['nullable', 'string', 'min:2', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
@@ -231,6 +234,7 @@ class AuthController extends Controller
         $email = strtolower(trim($validated['email']));
         [$user] = $this->provisionStoreAccount(
             storeName: trim($validated['store_name']),
+            businessCategory: BusinessCategories::normalize($validated['business_category'] ?? null),
             ownerName: trim((string) ($validated['name'] ?? '')) ?: trim($validated['store_name']),
             email: $email,
             password: $validated['password'],
@@ -482,6 +486,7 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'store_name' => ['required', 'string', 'min:2', 'max:120'],
+            'business_category' => ['nullable', 'string', Rule::in(BusinessCategories::keys())],
             'id_token' => ['nullable', 'string', 'required_without:access_token'],
             'access_token' => ['nullable', 'string', 'required_without:id_token'],
             'device_name' => ['nullable', 'string', 'max:100'],
@@ -584,6 +589,7 @@ class AuthController extends Controller
         $storeName = trim($validated['store_name']);
         [$user, $tenant] = $this->provisionStoreAccount(
             storeName: $storeName,
+            businessCategory: BusinessCategories::normalize($validated['business_category'] ?? null),
             ownerName: $name !== '' ? $name : $storeName,
             email: $email,
             password: Str::password(32),
@@ -607,6 +613,7 @@ class AuthController extends Controller
      */
     protected function provisionStoreAccount(
         string $storeName,
+        string $businessCategory,
         string $ownerName,
         string $email,
         string $password,
@@ -616,7 +623,7 @@ class AuthController extends Controller
         $user = null;
         $tenant = null;
 
-        DB::transaction(function () use ($storeName, $ownerName, $email, $password, $verified, $billing, &$user, &$tenant) {
+        DB::transaction(function () use ($storeName, $businessCategory, $ownerName, $email, $password, $verified, $billing, &$user, &$tenant) {
             $slug = Str::slug($storeName) ?: 'toko';
             $original = $slug;
             $i = 1;
@@ -627,6 +634,7 @@ class AuthController extends Controller
             $tenant = Tenant::create([
                 'name' => $storeName,
                 'slug' => $slug,
+                'business_category' => BusinessCategories::normalize($businessCategory),
                 'subscription_status' => 'active',
             ]);
 
@@ -671,6 +679,8 @@ class AuthController extends Controller
             if ($ownerRole) {
                 $user->assignRole($ownerRole);
             }
+
+            BusinessCategories::seedDefaultCategories($tenant);
 
             $billing->applyTrial($tenant);
         });
@@ -733,6 +743,7 @@ class AuthController extends Controller
             'id' => $tenant->id,
             'slug' => $tenant->slug,
             'name' => $tenant->name,
+            'business_category' => BusinessCategories::normalize($tenant->business_category),
             'address' => $tenant->address ?? '',
             'phone' => $tenant->phone ?? '',
             'city' => $tenant->city ?? '',

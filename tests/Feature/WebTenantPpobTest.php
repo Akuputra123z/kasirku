@@ -107,3 +107,96 @@ it('rounds store PPOB selling price upward to Rp 500 or Rp 1000 cleanly', functi
     expect($rExact['selling_price'])->toBe(53750.0)
         ->and($rExact['effective_markup'])->toBe(1500.0);
 });
+
+it('supports web store PPOB postpaid inquiry-bill with auth and validation', function () {
+    config([
+        'digiflazz.username' => 'central-user',
+        'digiflazz.production_key' => 'prod-key',
+        'digiflazz.development' => false,
+        'digiflazz.platform_margin_free' => 400,
+        'digiflazz.platform_margin_pro' => 200,
+    ]);
+
+    // Guest must be rejected
+    $this->postJson('/store-ppob/inquiry-bill', [
+        'buyer_sku_code' => 'bpjs',
+        'customer_no' => '0001234567890',
+    ])->assertUnauthorized();
+
+    $tenant = Tenant::create([
+        'name' => 'Toko Web Pascabayar',
+        'slug' => 'toko-web-pascabayar',
+        'email' => 'webpasca@example.com',
+        'status' => 'active',
+        'ppob_balance' => 250000,
+        'settings' => [
+            'digiflazz' => ['markup_amount' => 2000],
+        ],
+    ]);
+
+    $user = User::factory()->create([
+        'email_verified_at' => now(),
+    ]);
+
+    TenantUser::create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $user->id,
+        'role' => 'owner',
+        'is_primary' => true,
+    ]);
+
+    PpobProduct::create([
+        'buyer_sku_code' => 'bpjs',
+        'product_name' => 'BPJS Kesehatan',
+        'category' => 'Pascabayar',
+        'brand' => 'BPJS KESEHATAN',
+        'type' => 'Pascabayar',
+        'seller_price' => 2500,
+        'buyer_price' => 2500,
+        'is_active' => true,
+    ]);
+
+    // Invalid empty payload must fail validation
+    $this->actingAs($user)
+        ->postJson('/store-ppob/inquiry-bill', [])
+        ->assertUnprocessable();
+
+    Http::fake([
+        'https://api.digiflazz.com/v1/transaction' => Http::response([
+            'data' => [
+                'ref_id' => 'INQ-WEB-BPJS-1',
+                'customer_no' => '0001234567890',
+                'customer_name' => 'BUDI SANTOSO',
+                'buyer_sku_code' => 'bpjs',
+                'admin' => 2500,
+                'selling_price' => 37500,
+                'status' => 'Sukses',
+                'message' => 'Transaksi Sukses',
+                'desc' => [
+                    'lembar_tagihan' => '1',
+                    'detail' => [
+                        ['periode' => '202612', 'nilai_tagihan' => '35000'],
+                    ],
+                ],
+            ],
+        ], 200),
+    ]);
+
+    $this->actingAs($user)
+        ->postJson('/store-ppob/inquiry-bill', [
+            'buyer_sku_code' => 'bpjs',
+            'customer_no' => '0001234567890',
+        ])
+        ->assertOk()
+        ->assertJsonPath('customer_name', 'BUDI SANTOSO')
+        ->assertJsonStructure([
+            'ref_id',
+            'customer_no',
+            'customer_name',
+            'bill_amount',
+            'admin_fee',
+            'store_cost',
+            'selling_price',
+            'markup',
+        ]);
+});

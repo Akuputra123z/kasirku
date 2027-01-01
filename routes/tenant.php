@@ -168,6 +168,7 @@ Route::middleware(['web', 'tenant.from-user'])->group(function () {
             Route::post('/sync', [ApiPpobController::class, 'sync'])->middleware('throttle:3,2')->name('sync');
             Route::get('/products', [ApiPpobController::class, 'products'])->name('products');
             Route::post('/inquiry-pln', [ApiPpobController::class, 'inquiryPln'])->middleware('throttle:30,1')->name('inquiry-pln');
+            Route::post('/inquiry-bill', [ApiPpobController::class, 'inquiryBill'])->middleware('throttle:30,1')->name('inquiry-bill');
             Route::post('/purchase', [ApiPpobController::class, 'purchase'])->middleware('throttle:20,1')->name('purchase');
             Route::get('/transactions', [ApiPpobController::class, 'transactions'])->name('transactions');
             Route::post('/transactions/{order}/refresh', [ApiPpobController::class, 'refreshTransaction'])->middleware('throttle:30,1')->name('transactions.refresh');

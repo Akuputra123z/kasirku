@@ -3,10 +3,12 @@
 import { Head } from '@inertiajs/react';
 import {
     ArrowDownLeft,
+    ArrowLeft,
     ArrowUpRight,
     CheckCircle2,
     Clock,
     Copy,
+    FileSearch,
     Loader2,
     Plus,
     Printer,
@@ -24,6 +26,13 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+
+import {
+    buildPpobCategoryTiles,
+    isPostpaidProduct,
+    sanitizeTargetInput,
+    type PpobCategoryMeta,
+} from '@/lib/ppob-categories';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -113,6 +122,21 @@ interface WalletLedgerItem {
     } | null;
     notes: string | null;
     created_at: string | null;
+}
+
+interface BillInquiryResult {
+    ref_id: string;
+    buyer_sku_code: string;
+    product_name: string;
+    customer_no: string;
+    customer_name: string;
+    bill_amount: number;
+    admin_fee: number;
+    store_cost: number;
+    selling_price: number;
+    markup: number;
+    period: string | null;
+    message?: string;
 }
 
 interface Props {
@@ -233,20 +257,26 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     const [products, setProducts] = useState<PpobProductItem[]>([]);
     const [categories, setCategories] = useState<string[]>([]);
     const [brands, setBrands] = useState<string[]>([]);
-    const [selectedCategory, setSelectedCategory] = useState<string>('');
+    const [activeCategoryKey, setActiveCategoryKey] = useState<string | null>(null);
     const [selectedBrand, setSelectedBrand] = useState<string>('');
     const [searchQuery, setSearchQuery] = useState<string>('');
+    const [visibleLimit, setVisibleLimit] = useState<number>(60);
     const [loadingProducts, setLoadingProducts] = useState<boolean>(true);
     const [syncingCatalog, setSyncingCatalog] = useState<boolean>(false);
 
-    // Customer No & PLN Inquiry
+    // Dynamic Form State per Category
     const [customerNo, setCustomerNo] = useState<string>('');
+    const [zoneId, setZoneId] = useState<string>('');
+    const [bpjsType, setBpjsType] = useState<'kesehatan' | 'ketenagakerjaan'>('kesehatan');
+    const [selectedPostpaidSku, setSelectedPostpaidSku] = useState<string>('');
     const [plnInfo, setPlnInfo] = useState<{
         name: string;
         segment_power?: string | null;
         customer_no: string;
     } | null>(null);
     const [checkingPln, setCheckingPln] = useState<boolean>(false);
+    const [billInquiry, setBillInquiry] = useState<BillInquiryResult | null>(null);
+    const [checkingBill, setCheckingBill] = useState<boolean>(false);
 
     // Purchase Confirmation Modal
     const [selectedProduct, setSelectedProduct] = useState<PpobProductItem | null>(null);
@@ -356,20 +386,53 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         if (activeTab === 'ledger') loadLedgers();
     }, [activeTab, loadOrders, loadLedgers]);
 
-    // Auto-detect mobile operator brand when typing phone number
-    const isPlnCategory = useMemo(
-        () => selectedCategory.toLowerCase().includes('pln'),
-        [selectedCategory],
+    // Deduplicated & prioritized category icon tiles
+    const categoryTiles = useMemo(
+        () => buildPpobCategoryTiles(categories),
+        [categories],
     );
 
+    const activeCategory: PpobCategoryMeta | null = useMemo(
+        () => categoryTiles.find((c) => c.key === activeCategoryKey) ?? null,
+        [categoryTiles, activeCategoryKey],
+    );
+
+    const isPlnCategory = Boolean(activeCategory?.supportsPlnInquiry);
+
+    const handleSelectCategory = (cat: PpobCategoryMeta | null) => {
+        setActiveCategoryKey(cat ? cat.key : null);
+        setSelectedBrand('');
+        setSearchQuery('');
+        setVisibleLimit(60);
+        setCustomerNo('');
+        setZoneId('');
+        setPlnInfo(null);
+        setBillInquiry(null);
+        setSelectedPostpaidSku('');
+        if (cat?.isBpjs) {
+            setBpjsType('kesehatan');
+        }
+    };
+
     const handleCustomerNoChange = (val: string) => {
-        const digits = val.replace(/[^0-9]/g, '').slice(0, 20);
-        setCustomerNo(digits);
-        if (plnInfo && plnInfo.customer_no !== digits) {
+        const numericOnly = activeCategory ? activeCategory.numericOnly : true;
+        const maxLen = activeCategory ? activeCategory.maxLength : 24;
+        const cleaned = sanitizeTargetInput(val, numericOnly, maxLen);
+        setCustomerNo(cleaned);
+
+        if (plnInfo && plnInfo.customer_no !== cleaned) {
             setPlnInfo(null);
         }
-        if (!isPlnCategory && digits.length >= 4) {
-            const detected = detectOperatorBrand(digits);
+        if (billInquiry && billInquiry.customer_no !== cleaned) {
+            setBillInquiry(null);
+        }
+
+        if (
+            activeCategory &&
+            (activeCategory.inputKind === 'phone' || activeCategory.inputKind === 'emoney') &&
+            cleaned.length >= 4
+        ) {
+            const detected = detectOperatorBrand(cleaned);
             if (detected) {
                 const match = brands.find(
                     (b) => b.toLowerCase() === detected.toLowerCase(),
@@ -379,22 +442,30 @@ export default function TenantPpobPage({ initialWallet }: Props) {
         }
     };
 
+    const categoryProducts = useMemo(() => {
+        if (!activeCategory) return products;
+        const allowed = new Set(activeCategory.rawCategories.map((c) => c.toLowerCase()));
+        return products.filter((p) => {
+            if (!allowed.has(p.category.toLowerCase())) return false;
+            if (activeCategory.isBpjs) {
+                const combined = `${p.product_name} ${p.brand} ${p.category}`.toLowerCase();
+                if (bpjsType === 'ketenagakerjaan') {
+                    return combined.includes('ketenagakerjaan') || combined.includes('tk');
+                }
+                return !combined.includes('ketenagakerjaan') && !combined.includes(' bpjs tk');
+            }
+            return true;
+        });
+    }, [products, activeCategory, bpjsType]);
+
     const availableBrands = useMemo(() => {
-        if (!selectedCategory) return brands;
-        const set = new Set(
-            products
-                .filter((p) => p.category.toLowerCase() === selectedCategory.toLowerCase())
-                .map((p) => p.brand),
-        );
+        const set = new Set(categoryProducts.map((p) => p.brand));
         return Array.from(set).sort();
-    }, [products, brands, selectedCategory]);
+    }, [categoryProducts]);
 
     const filteredProducts = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        return products.filter((p) => {
-            if (selectedCategory && p.category.toLowerCase() !== selectedCategory.toLowerCase()) {
-                return false;
-            }
+        return categoryProducts.filter((p) => {
             if (selectedBrand && p.brand.toLowerCase() !== selectedBrand.toLowerCase()) {
                 return false;
             }
@@ -408,7 +479,68 @@ export default function TenantPpobPage({ initialWallet }: Props) {
             }
             return true;
         });
-    }, [products, selectedCategory, selectedBrand, searchQuery]);
+    }, [categoryProducts, selectedBrand, searchQuery]);
+
+    // Auto-select single postpaid product (e.g. BPJS Kesehatan / Ketenagakerjaan)
+    const postpaidProducts = useMemo(
+        () => filteredProducts.filter((p) => isPostpaidProduct(p)),
+        [filteredProducts],
+    );
+
+    const isPostpaidOnlyCategory = Boolean(
+        activeCategory?.supportsBillInquiry &&
+            filteredProducts.length > 0 &&
+            postpaidProducts.length === filteredProducts.length,
+    );
+
+    useEffect(() => {
+        if (postpaidProducts.length === 1) {
+            setSelectedPostpaidSku(postpaidProducts[0].buyer_sku_code);
+        } else if (
+            selectedPostpaidSku &&
+            !postpaidProducts.some((p) => p.buyer_sku_code === selectedPostpaidSku)
+        ) {
+            setSelectedPostpaidSku('');
+        }
+    }, [postpaidProducts, selectedPostpaidSku]);
+
+    const resolvedTargetNo = useMemo(() => {
+        const base = customerNo.trim();
+        if (activeCategory?.hasZoneId && zoneId.trim() !== '') {
+            return `${base}${zoneId.trim()}`;
+        }
+        return base;
+    }, [customerNo, zoneId, activeCategory]);
+
+    const handleCheckBill = async (skuOverride?: string) => {
+        const sku = skuOverride || selectedPostpaidSku;
+        if (!sku) {
+            toast.error('Pilih layanan / wilayah tagihan terlebih dahulu.');
+            return;
+        }
+        const minLen = activeCategory?.minLength ?? 5;
+        if (resolvedTargetNo.length < minLen) {
+            toast.error(`Masukkan minimal ${minLen} karakter untuk ${activeCategory?.inputLabel ?? 'ID Pelanggan'}.`);
+            return;
+        }
+        setCheckingBill(true);
+        setBillInquiry(null);
+        try {
+            const res = await apiJson<BillInquiryResult>('/store-ppob/inquiry-bill', {
+                method: 'POST',
+                body: JSON.stringify({
+                    buyer_sku_code: sku,
+                    customer_no: resolvedTargetNo,
+                }),
+            });
+            setBillInquiry(res);
+            toast.success(`Tagihan ditemukan atas nama ${res.customer_name}`);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Tagihan tidak ditemukan atau belum tersedia.');
+        } finally {
+            setCheckingBill(false);
+        }
+    };
 
     // ---- Actions ----
 
@@ -448,9 +580,23 @@ export default function TenantPpobPage({ initialWallet }: Props) {
     };
 
     const openPurchaseModal = (product: PpobProductItem) => {
-        if (customerNo.trim().length < 6) {
-            toast.error('Masukkan Nomor HP / ID Pelanggan tujuan terlebih dahulu.');
+        const minLen = activeCategory?.minLength ?? 4;
+        if (resolvedTargetNo.length < minLen) {
+            toast.error(
+                `Masukkan ${activeCategory?.inputLabel ?? 'Nomor / ID Pelanggan'} terlebih dahulu (min. ${minLen} karakter).`,
+            );
             return;
+        }
+        if (isPostpaidProduct(product)) {
+            setSelectedPostpaidSku(product.buyer_sku_code);
+            if (
+                !billInquiry ||
+                billInquiry.buyer_sku_code !== product.buyer_sku_code ||
+                billInquiry.customer_no !== resolvedTargetNo
+            ) {
+                handleCheckBill(product.buyer_sku_code);
+                return;
+            }
         }
         setSelectedProduct(product);
         setPaymentMethod('Tunai');
@@ -459,6 +605,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
 
     const handleConfirmPurchase = async () => {
         if (!selectedProduct) return;
+        const isPostpaid = isPostpaidProduct(selectedProduct);
         setPurchasing(true);
         try {
             const res = await apiJson<{
@@ -469,10 +616,11 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                 method: 'POST',
                 body: JSON.stringify({
                     buyer_sku_code: selectedProduct.buyer_sku_code,
-                    customer_no: customerNo.trim(),
-                    customer_name: plnInfo?.name ?? null,
+                    customer_no: resolvedTargetNo,
+                    customer_name: billInquiry?.customer_name ?? plnInfo?.name ?? null,
                     payment_method: paymentMethod,
                     idempotency_key: idempotencyKey,
+                    ...(isPostpaid && billInquiry ? { inquiry_ref_id: billInquiry.ref_id } : {}),
                 }),
             });
 
@@ -481,6 +629,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                 wallet_balance: res.wallet_balance ?? prev.wallet_balance,
             }));
             setSelectedProduct(null);
+            setBillInquiry(null);
             setReceiptOrder(res.transaction);
             toast.success(res.message || 'Transaksi berhasil diproses.');
             loadOrders();
@@ -843,211 +992,567 @@ export default function TenantPpobPage({ initialWallet }: Props) {
             {/* TAB 1: BUY */}
             {activeTab === 'buy' && (
                 <div className="space-y-5">
-                    {/* Target Number & Filters Card */}
-                    <Card>
-                        <CardContent className="space-y-4 p-5">
-                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                                <div className="space-y-1.5 lg:col-span-6">
-                                    <Label htmlFor="ppob-customer-no">
-                                        {isPlnCategory
-                                            ? 'Nomor Meter / ID Pelanggan PLN'
-                                            : 'Nomor HP / ID Pelanggan Tujuan'}
-                                    </Label>
-                                    <div className="flex gap-2">
-                                        <Input
-                                            id="ppob-customer-no"
-                                            value={customerNo}
-                                            onChange={(e) => handleCustomerNoChange(e.target.value)}
-                                            placeholder={
-                                                isPlnCategory
-                                                    ? 'Contoh: 32121533296'
-                                                    : 'Contoh: 081234567890'
-                                            }
-                                            className="font-mono text-base"
-                                        />
-                                        {isPlnCategory && (
-                                            <Button
-                                                type="button"
-                                                onClick={handleCheckPln}
-                                                disabled={checkingPln || customerNo.length < 8}
-                                            >
-                                                {checkingPln ? (
-                                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                                ) : (
-                                                    <Zap className="mr-2 h-4 w-4" />
-                                                )}
-                                                Cek PLN
-                                            </Button>
-                                        )}
-                                    </div>
-                                    {plnInfo && (
-                                        <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                                            <span>
-                                                <strong>{plnInfo.name}</strong>
-                                                {plnInfo.segment_power
-                                                    ? ` · ${plnInfo.segment_power}`
-                                                    : ''}
-                                            </span>
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="space-y-1.5 lg:col-span-6">
-                                    <Label htmlFor="ppob-search">Cari Produk / Nominal</Label>
-                                    <div className="relative">
-                                        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                        <Input
-                                            id="ppob-search"
-                                            value={searchQuery}
-                                            onChange={(e) => setSearchQuery(e.target.value)}
-                                            placeholder="Cari pulsa 10.000, PLN 20.000, kuota..."
-                                            className="pl-9"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Category Chips */}
-                            <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setSelectedCategory('');
-                                        setSelectedBrand('');
-                                    }}
-                                    className={cn(
-                                        'rounded-full border px-3.5 py-1.5 text-xs font-medium transition',
-                                        selectedCategory === ''
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
-                                    )}
-                                >
-                                    Semua Kategori
-                                </button>
-                                {categories.map((cat) => (
-                                    <button
-                                        key={cat}
-                                        type="button"
-                                        onClick={() => {
-                                            setSelectedCategory(cat);
-                                            setSelectedBrand('');
-                                        }}
-                                        className={cn(
-                                            'rounded-full border px-3.5 py-1.5 text-xs font-medium transition',
-                                            selectedCategory === cat
-                                                ? 'border-primary bg-primary text-primary-foreground'
-                                                : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
-                                        )}
-                                    >
-                                        {cat}
-                                    </button>
-                                ))}
-                            </div>
-
-                            {/* Brand Chips */}
-                            {availableBrands.length > 0 && (
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedBrand('')}
-                                        className={cn(
-                                            'rounded-md px-2.5 py-1 text-xs font-medium transition',
-                                            selectedBrand === ''
-                                                ? 'bg-secondary text-secondary-foreground'
-                                                : 'text-muted-foreground hover:bg-muted',
-                                        )}
-                                    >
-                                        Semua Provider
-                                    </button>
-                                    {availableBrands.map((b) => (
-                                        <button
-                                            key={b}
-                                            type="button"
-                                            onClick={() => setSelectedBrand(b)}
-                                            className={cn(
-                                                'rounded-md px-2.5 py-1 text-xs font-medium transition',
-                                                selectedBrand === b
-                                                    ? 'bg-secondary text-secondary-foreground'
-                                                    : 'text-muted-foreground hover:bg-muted',
-                                            )}
-                                        >
-                                            {b}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    {/* Products Grid */}
-                    {loadingProducts ? (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {Array.from({ length: 6 }).map((_, idx) => (
-                                <div
-                                    key={idx}
-                                    className="h-32 animate-pulse rounded-xl border bg-card"
-                                />
-                            ))}
-                        </div>
-                    ) : filteredProducts.length === 0 ? (
+                    {/* STEP 1: GRID IKON KATEGORI LAYANAN PPOB (ketika belum memilih kategori) */}
+                    {!activeCategory ? (
                         <Card>
-                            <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-                                <Smartphone className="h-10 w-10 text-muted-foreground/50" />
-                                <div>
-                                    <p className="font-medium text-foreground">
-                                        Belum ada produk sesuai filter
-                                    </p>
-                                    <p className="text-sm text-muted-foreground">
-                                        Coba ubah kata kunci atau klik Sinkron Produk di kanan atas.
-                                    </p>
+                            <CardContent className="space-y-5 p-5">
+                                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                                    <div>
+                                        <h2 className="text-base font-bold text-foreground">
+                                            Pilih Kategori Layanan PPOB
+                                        </h2>
+                                        <p className="text-xs text-muted-foreground">
+                                            Klik ikon layanan untuk membuka form pembelian atau cek tagihan sesuai jenis produk.
+                                        </p>
+                                    </div>
+                                    <Badge variant="outline" className="self-start text-xs sm:self-auto">
+                                        {categoryTiles.length} Kategori Tersedia
+                                    </Badge>
                                 </div>
+
+                                {loadingProducts ? (
+                                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                                        {Array.from({ length: 12 }).map((_, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="h-24 animate-pulse rounded-2xl border bg-muted/40"
+                                            />
+                                        ))}
+                                    </div>
+                                ) : categoryTiles.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-12 text-center">
+                                        <Smartphone className="h-10 w-10 text-muted-foreground/50" />
+                                        <div>
+                                            <p className="font-medium text-foreground">
+                                                Katalog PPOB belum disinkronkan
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Klik tombol <strong>Sinkron Produk</strong> di kanan atas untuk memuat daftar layanan.
+                                            </p>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                                        {categoryTiles.map((cat) => (
+                                            <button
+                                                key={cat.key}
+                                                type="button"
+                                                onClick={() => handleSelectCategory(cat)}
+                                                className="group flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-border/80 bg-card px-2.5 py-4 text-center transition hover:-translate-y-0.5 hover:border-primary/60 hover:bg-primary/[0.03] hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                                            >
+                                                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted/50 p-2 transition group-hover:bg-background group-hover:shadow-xs">
+                                                    <img
+                                                        src={cat.icon}
+                                                        alt={cat.label}
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                        width={40}
+                                                        height={40}
+                                                        className="h-9 w-9 object-contain"
+                                                    />
+                                                </div>
+                                                <span className="line-clamp-2 text-xs font-semibold text-foreground group-hover:text-primary">
+                                                    {cat.label}
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                     ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {filteredProducts.map((p) => (
-                                <button
-                                    key={p.buyer_sku_code}
-                                    type="button"
-                                    onClick={() => openPurchaseModal(p)}
-                                    className="group flex flex-col justify-between rounded-xl border bg-card p-4 text-left transition hover:border-primary/60 hover:shadow-md"
-                                >
-                                    <div className="space-y-1.5">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <Badge variant="outline" className="text-[11px]">
-                                                {p.brand}
-                                            </Badge>
-                                            <span className="font-mono text-[11px] text-muted-foreground">
-                                                {p.buyer_sku_code}
-                                            </span>
+                        /* STEP 2: FORM DINAMIS SESUAI KATEGORI TERPILIH */
+                        <>
+                            <Card>
+                                <CardContent className="space-y-5 p-5">
+                                    {/* Header Kategori Aktif + Tombol Kembali (tanpa sub-menu dobel) */}
+                                    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+                                        <div className="flex items-center gap-3">
+                                            <div className="flex h-11 w-11 items-center justify-center rounded-xl border bg-muted/40 p-1.5">
+                                                <img
+                                                    src={activeCategory.icon}
+                                                    alt={activeCategory.label}
+                                                    width={32}
+                                                    height={32}
+                                                    className="h-8 w-8 object-contain"
+                                                />
+                                            </div>
+                                            <div>
+                                                <h2 className="text-base font-bold text-foreground">
+                                                    {activeCategory.label}
+                                                </h2>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {filteredProducts.length} layanan tersedia
+                                                </p>
+                                            </div>
                                         </div>
-                                        <p className="line-clamp-2 font-semibold text-foreground group-hover:text-primary">
-                                            {p.product_name}
-                                        </p>
-                                        {p.description && (
-                                            <p className="line-clamp-1 text-xs text-muted-foreground">
-                                                {p.description}
+
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => handleSelectCategory(null)}
+                                        >
+                                            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+                                            Ganti Layanan
+                                        </Button>
+                                    </div>
+
+                                    {/* Segmented Selector Khusus BPJS Kesehatan vs Ketenagakerjaan */}
+                                    {activeCategory.isBpjs && (
+                                        <div className="space-y-1.5">
+                                            <Label>Jenis Layanan BPJS</Label>
+                                            <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+                                                {(
+                                                    [
+                                                        ['kesehatan', 'BPJS Kesehatan'],
+                                                        ['ketenagakerjaan', 'BPJS Ketenagakerjaan'],
+                                                    ] as const
+                                                ).map(([val, label]) => (
+                                                    <button
+                                                        key={val}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setBpjsType(val);
+                                                            setBillInquiry(null);
+                                                            setSelectedPostpaidSku('');
+                                                        }}
+                                                        className={cn(
+                                                            'rounded-xl border px-3.5 py-2.5 text-xs font-bold transition sm:text-sm',
+                                                            bpjsType === val
+                                                                ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                                                : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                                                        )}
+                                                    >
+                                                        {label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Pemilih Wilayah / Layanan Pascabayar (mis. PDAM Kabupaten/Kota) */}
+                                    {isPostpaidOnlyCategory && postpaidProducts.length > 1 && (
+                                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+                                            <div className="space-y-1.5 lg:col-span-5">
+                                                <Label htmlFor="ppob-region-search">
+                                                    Cari Wilayah / Layanan {activeCategory.label}
+                                                </Label>
+                                                <div className="relative">
+                                                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                                    <Input
+                                                        id="ppob-region-search"
+                                                        value={searchQuery}
+                                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                                        placeholder={`Cari nama ${activeCategory.label.toLowerCase()} (mis. Rembang, Jakarta)...`}
+                                                        className="pl-9"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1.5 lg:col-span-7">
+                                                <Label htmlFor="ppob-postpaid-sku">
+                                                    Pilih {activeCategory.label}
+                                                </Label>
+                                                <select
+                                                    id="ppob-postpaid-sku"
+                                                    value={selectedPostpaidSku}
+                                                    onChange={(e) => {
+                                                        setSelectedPostpaidSku(e.target.value);
+                                                        setBillInquiry(null);
+                                                    }}
+                                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                                >
+                                                    <option value="">
+                                                        -- Pilih {activeCategory.label} ({postpaidProducts.length} tersedia) --
+                                                    </option>
+                                                    {postpaidProducts.map((p) => (
+                                                        <option key={p.buyer_sku_code} value={p.buyer_sku_code}>
+                                                            {p.product_name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Form Input Tujuan Dinamis */}
+                                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                                        <div
+                                            className={cn(
+                                                'space-y-1.5',
+                                                activeCategory.hasZoneId
+                                                    ? 'lg:col-span-5'
+                                                    : isPostpaidOnlyCategory
+                                                      ? 'lg:col-span-12'
+                                                      : 'lg:col-span-7',
+                                            )}
+                                        >
+                                            <Label htmlFor="ppob-customer-no">
+                                                {activeCategory.inputLabel}
+                                            </Label>
+                                            <div className="flex flex-col gap-2 sm:flex-row">
+                                                <Input
+                                                    id="ppob-customer-no"
+                                                    value={customerNo}
+                                                    inputMode={
+                                                        activeCategory.numericOnly ? 'numeric' : 'text'
+                                                    }
+                                                    onChange={(e) =>
+                                                        handleCustomerNoChange(e.target.value)
+                                                    }
+                                                    placeholder={activeCategory.inputPlaceholder}
+                                                    className="font-mono text-base"
+                                                />
+                                                {isPlnCategory && (
+                                                    <Button
+                                                        type="button"
+                                                        onClick={handleCheckPln}
+                                                        disabled={checkingPln || customerNo.length < 8}
+                                                        className="shrink-0"
+                                                    >
+                                                        {checkingPln ? (
+                                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                        ) : (
+                                                            <Zap className="mr-2 h-4 w-4" />
+                                                        )}
+                                                        Cek PLN
+                                                    </Button>
+                                                )}
+                                                {isPostpaidOnlyCategory && (
+                                                    <Button
+                                                        type="button"
+                                                        onClick={() => handleCheckBill()}
+                                                        disabled={
+                                                            checkingBill ||
+                                                            !selectedPostpaidSku ||
+                                                            resolvedTargetNo.length <
+                                                                activeCategory.minLength
+                                                        }
+                                                        className="shrink-0"
+                                                    >
+                                                        {checkingBill ? (
+                                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                        ) : (
+                                                            <FileSearch className="mr-2 h-4 w-4" />
+                                                        )}
+                                                        Cek Tagihan
+                                                    </Button>
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                {activeCategory.helperText}
                                             </p>
+
+                                            {plnInfo && (
+                                                <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                                                    <span>
+                                                        <strong>{plnInfo.name}</strong>
+                                                        {plnInfo.segment_power
+                                                            ? ` · ${plnInfo.segment_power}`
+                                                            : ''}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Input Zone / Server ID Khusus Games */}
+                                        {activeCategory.hasZoneId && (
+                                            <div className="space-y-1.5 lg:col-span-3">
+                                                <Label htmlFor="ppob-zone-id">
+                                                    Zone / Server ID{' '}
+                                                    <span className="font-normal text-muted-foreground">
+                                                        (Opsional)
+                                                    </span>
+                                                </Label>
+                                                <Input
+                                                    id="ppob-zone-id"
+                                                    value={zoneId}
+                                                    onChange={(e) =>
+                                                        setZoneId(
+                                                            sanitizeTargetInput(
+                                                                e.target.value,
+                                                                false,
+                                                                16,
+                                                            ),
+                                                        )
+                                                    }
+                                                    placeholder="Contoh: 2145"
+                                                    className="font-mono text-base"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {/* Cari Nominal (untuk kategori Prabayar / Hybrid) */}
+                                        {!isPostpaidOnlyCategory && (
+                                            <div
+                                                className={cn(
+                                                    'space-y-1.5',
+                                                    activeCategory.hasZoneId
+                                                        ? 'lg:col-span-4'
+                                                        : 'lg:col-span-5',
+                                                )}
+                                            >
+                                                <Label htmlFor="ppob-search">
+                                                    Cari Produk / Nominal
+                                                </Label>
+                                                <div className="relative">
+                                                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                                    <Input
+                                                        id="ppob-search"
+                                                        value={searchQuery}
+                                                        onChange={(e) => {
+                                                            setSearchQuery(e.target.value);
+                                                            setVisibleLimit(60);
+                                                        }}
+                                                        placeholder={`Cari nominal ${activeCategory.label.toLowerCase()}...`}
+                                                        className="pl-9"
+                                                    />
+                                                </div>
+                                            </div>
                                         )}
                                     </div>
 
-                                    <div className="mt-4 flex items-end justify-between border-t pt-3">
-                                        <div>
-                                            <div className="text-[11px] text-muted-foreground">
-                                                Modal: {formatRp(p.seller_price)}
+                                    {/* Kartu Hasil Cek Tagihan Pascabayar (PDAM / BPJS / Tagihan) */}
+                                    {billInquiry && (
+                                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/70 pb-3 dark:border-emerald-900">
+                                                <div className="flex items-center gap-2 text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                                                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                                    <span>Tagihan Terverifikasi</span>
+                                                </div>
+                                                {billInquiry.period && (
+                                                    <Badge variant="outline" className="bg-background">
+                                                        Periode: {billInquiry.period}
+                                                    </Badge>
+                                                )}
                                             </div>
-                                            <div className="text-base font-bold text-foreground">
-                                                {formatRp(p.selling_price)}
+
+                                            <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                                                <div>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Nama Pelanggan
+                                                    </span>
+                                                    <div className="font-bold text-foreground">
+                                                        {billInquiry.customer_name}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Layanan
+                                                    </span>
+                                                    <div className="font-semibold text-foreground">
+                                                        {billInquiry.product_name}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Modal (Potong Dompet)
+                                                    </span>
+                                                    <div className="font-semibold tabular-nums">
+                                                        {formatRp(billInquiry.store_cost)}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Harga Jual · Profit Toko
+                                                    </span>
+                                                    <div className="font-extrabold text-foreground tabular-nums">
+                                                        {formatRp(billInquiry.selling_price)}{' '}
+                                                        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                                                            (+{formatRp(billInquiry.markup)})
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-4 flex justify-end">
+                                                <Button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const prod = products.find(
+                                                            (p) =>
+                                                                p.buyer_sku_code ===
+                                                                billInquiry.buyer_sku_code,
+                                                        );
+                                                        if (prod) {
+                                                            setSelectedProduct(prod);
+                                                            setPaymentMethod('Tunai');
+                                                            setIdempotencyKey(
+                                                                generateIdempotencyKey(),
+                                                            );
+                                                        }
+                                                    }}
+                                                >
+                                                    Lanjut Bayar Tagihan ·{' '}
+                                                    {formatRp(billInquiry.selling_price)}
+                                                </Button>
                                             </div>
                                         </div>
-                                        <Badge className="bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">
-                                            +{formatRp(p.markup)}
-                                        </Badge>
-                                    </div>
-                                </button>
-                            ))}
-                        </div>
+                                    )}
+
+                                    {/* Provider / Brand Chips (hanya untuk kategori dengan >1 brand & non-postpaid-only) */}
+                                    {!isPostpaidOnlyCategory && availableBrands.length > 1 && (
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedBrand('');
+                                                    setVisibleLimit(60);
+                                                }}
+                                                className={cn(
+                                                    'rounded-md px-2.5 py-1 text-xs font-medium transition',
+                                                    selectedBrand === ''
+                                                        ? 'bg-primary text-primary-foreground'
+                                                        : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground',
+                                                )}
+                                            >
+                                                Semua Provider
+                                            </button>
+                                            {availableBrands.map((b) => (
+                                                <button
+                                                    key={b}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedBrand(b);
+                                                        setVisibleLimit(60);
+                                                    }}
+                                                    className={cn(
+                                                        'rounded-md px-2.5 py-1 text-xs font-medium transition',
+                                                        selectedBrand === b
+                                                            ? 'bg-primary text-primary-foreground'
+                                                            : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground',
+                                                    )}
+                                                >
+                                                    {b}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+
+                            {/* Daftar Nominal Produk (untuk Prabayar / Hybrid) */}
+                            {!isPostpaidOnlyCategory && (
+                                <>
+                                    {loadingProducts ? (
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                            {Array.from({ length: 6 }).map((_, idx) => (
+                                                <div
+                                                    key={idx}
+                                                    className="h-32 animate-pulse rounded-xl border bg-card"
+                                                />
+                                            ))}
+                                        </div>
+                                    ) : filteredProducts.length === 0 ? (
+                                        <Card>
+                                            <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+                                                <Smartphone className="h-10 w-10 text-muted-foreground/50" />
+                                                <div>
+                                                    <p className="font-medium text-foreground">
+                                                        Belum ada produk sesuai filter
+                                                    </p>
+                                                    <p className="text-sm text-muted-foreground">
+                                                        Coba ubah kata kunci atau klik Sinkron Produk di kanan atas.
+                                                    </p>
+                                                </div>
+                                            </CardContent>
+                                        </Card>
+                                    ) : (
+                                        <>
+                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                                {filteredProducts
+                                                    .slice(0, visibleLimit)
+                                                    .map((p) => {
+                                                        const postpaid = isPostpaidProduct(p);
+                                                        return (
+                                                            <button
+                                                                key={p.buyer_sku_code}
+                                                                type="button"
+                                                                onClick={() => openPurchaseModal(p)}
+                                                                className="group flex flex-col justify-between rounded-xl border bg-card p-4 text-left transition hover:border-primary/60 hover:shadow-md"
+                                                            >
+                                                                <div className="space-y-1.5">
+                                                                    <div className="flex items-center justify-between gap-2">
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className="text-[11px]"
+                                                                        >
+                                                                            {p.brand}
+                                                                        </Badge>
+                                                                        <span className="font-mono text-[11px] text-muted-foreground">
+                                                                            {p.buyer_sku_code}
+                                                                        </span>
+                                                                    </div>
+                                                                    <p className="line-clamp-2 font-semibold text-foreground group-hover:text-primary">
+                                                                        {p.product_name}
+                                                                    </p>
+                                                                    {p.description && (
+                                                                        <p className="line-clamp-1 text-xs text-muted-foreground">
+                                                                            {p.description}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="mt-4 flex items-end justify-between border-t pt-3">
+                                                                    {postpaid ? (
+                                                                        <>
+                                                                            <div className="text-xs font-semibold text-primary">
+                                                                                Cek Tagihan Real-Time
+                                                                            </div>
+                                                                            <Badge variant="secondary">
+                                                                                Pascabayar
+                                                                            </Badge>
+                                                                        </>
+                                                                    ) : (
+                                                                        <>
+                                                                            <div>
+                                                                                <div className="text-[11px] text-muted-foreground">
+                                                                                    Modal:{' '}
+                                                                                    {formatRp(
+                                                                                        p.seller_price,
+                                                                                    )}
+                                                                                </div>
+                                                                                <div className="text-base font-bold text-foreground tabular-nums">
+                                                                                    {formatRp(
+                                                                                        p.selling_price,
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+                                                                            <Badge className="bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">
+                                                                                +
+                                                                                {formatRp(
+                                                                                    p.markup,
+                                                                                )}
+                                                                            </Badge>
+                                                                        </>
+                                                                    )}
+                                                                </div>
+                                                            </button>
+                                                        );
+                                                    })}
+                                            </div>
+
+                                            {filteredProducts.length > visibleLimit && (
+                                                <div className="flex justify-center pt-2">
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            setVisibleLimit((prev) => prev + 60)
+                                                        }
+                                                    >
+                                                        Tampilkan lebih banyak (
+                                                        {filteredProducts.length - visibleLimit}{' '}
+                                                        lagi)
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
+                                </>
+                            )}
+                        </>
                     )}
                 </div>
             )}
@@ -1434,7 +1939,23 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                         </DialogDescription>
                     </DialogHeader>
 
-                    {selectedProduct && (
+                    {selectedProduct && (() => {
+                        const activeBill =
+                            billInquiry &&
+                            billInquiry.buyer_sku_code === selectedProduct.buyer_sku_code
+                                ? billInquiry
+                                : null;
+                        const modalCost = activeBill
+                            ? activeBill.store_cost
+                            : selectedProduct.seller_price;
+                        const modalSelling = activeBill
+                            ? activeBill.selling_price
+                            : selectedProduct.selling_price;
+                        const modalMarkup = activeBill
+                            ? activeBill.markup
+                            : selectedProduct.markup;
+
+                        return (
                         <div className="space-y-4">
                             <div className="space-y-2.5 rounded-xl border bg-muted/40 p-4 text-sm">
                                 <div className="flex justify-between gap-4">
@@ -1444,18 +1965,28 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                     </span>
                                 </div>
                                 <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground">Nomor Tujuan</span>
-                                    <span className="font-mono font-semibold">{customerNo}</span>
+                                    <span className="text-muted-foreground">
+                                        {activeCategory?.inputLabel ?? 'Nomor Tujuan'}
+                                    </span>
+                                    <span className="font-mono font-semibold">
+                                        {resolvedTargetNo}
+                                    </span>
                                 </div>
-                                {plnInfo && (
+                                {(activeBill?.customer_name || plnInfo?.name) && (
                                     <div className="flex justify-between gap-4">
-                                        <span className="text-muted-foreground">Nama PLN</span>
+                                        <span className="text-muted-foreground">Pelanggan</span>
                                         <span className="font-semibold">
-                                            {plnInfo.name}
-                                            {plnInfo.segment_power
+                                            {activeBill?.customer_name ?? plnInfo?.name}
+                                            {!activeBill && plnInfo?.segment_power
                                                 ? ` (${plnInfo.segment_power})`
                                                 : ''}
                                         </span>
+                                    </div>
+                                )}
+                                {activeBill?.period && (
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-muted-foreground">Periode</span>
+                                        <span className="font-semibold">{activeBill.period}</span>
                                     </div>
                                 )}
                                 <Separator />
@@ -1464,7 +1995,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                         Modal (Potong Dompet)
                                     </span>
                                     <span className="font-medium">
-                                        {formatRp(selectedProduct.seller_price)}
+                                        {formatRp(modalCost)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between gap-4">
@@ -1472,13 +2003,13 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                         Harga Jual ke Pelanggan
                                     </span>
                                     <span className="text-base font-bold text-foreground">
-                                        {formatRp(selectedProduct.selling_price)}
+                                        {formatRp(modalSelling)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between gap-4">
                                     <span className="text-muted-foreground">Profit Toko</span>
                                     <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                                        +{formatRp(selectedProduct.markup)}
+                                        +{formatRp(modalMarkup)}
                                     </span>
                                 </div>
                             </div>
@@ -1505,7 +2036,7 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                 </div>
                             </div>
 
-                            {wallet.wallet_balance < selectedProduct.seller_price && (
+                            {wallet.wallet_balance < modalCost && (
                                 <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
                                     <span>
                                         Saldo dompet tidak cukup ({formatRp(wallet.wallet_balance)}).
@@ -1524,7 +2055,8 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                                 </div>
                             )}
                         </div>
-                    )}
+                        );
+                    })()}
 
                     <DialogFooter className="gap-2 sm:gap-0">
                         <Button
@@ -1539,7 +2071,11 @@ export default function TenantPpobPage({ initialWallet }: Props) {
                             disabled={
                                 purchasing ||
                                 !selectedProduct ||
-                                wallet.wallet_balance < selectedProduct.seller_price
+                                wallet.wallet_balance <
+                                    (billInquiry &&
+                                    billInquiry.buyer_sku_code === selectedProduct.buyer_sku_code
+                                        ? billInquiry.store_cost
+                                        : selectedProduct.seller_price)
                             }
                         >
                             {purchasing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

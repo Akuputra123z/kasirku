@@ -8,22 +8,21 @@ import '../widgets/login_animations.dart' show FadeSlideIn;
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
-/// Palet warna khusus halaman login MejaKas (selaras dengan onboarding & brand).
+/// Palet warna resmi template MejaKas — Login (Putih).
 abstract final class _LoginPalette {
-  static const Color navy = Color(0xFF111D4A);
-  static const Color amber = Color(0xFFF5B727);
-  static const Color creamBg = Color(0xFFFFFEF8);
-  static const Color blobLight = Color(0xFFFDE68A);
-  static const Color blobMid = Color(0xFFFCD34D);
-  static const Color border = Color(0xFFE5E7EB);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color hint = Color(0xFF94A3B8);
-  static const Color danger = Color(0xFFDC2626);
-  static const Color success = Color(0xFF059669);
+  static const Color navy = Color(0xFF131A38);
+  static const Color orangeAccent = Color(0xFFFE932C);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color inputBg = Color(0xFFF2F4EE);
+  static const Color outlineVariant = Color(0xFFC0C9BE);
+  static const Color onSurfaceVariant = Color(0xFF404941);
+  static const Color danger = Color(0xFFBA1A1A);
+  static const Color success = Color(0xFF14532D);
 }
 
-/// Halaman Login modern MejaKas dengan ilustrasi hero maskot,
-/// dekorasi blob hangat, dan kartu form terintegrasi dengan AuthProvider.
+/// Halaman Login mobile MejaKas (Clean White + Organic Navy Accent + Pill Form),
+/// terintegrasi penuh dengan AuthProvider, Google Sign-In, Lupa Password,
+/// Daftar Toko, dan pengaturan Server URL (long-press logo MejaKas).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
@@ -34,7 +33,6 @@ class LoginScreen extends StatefulWidget {
     this.onApple,
   });
 
-  /// Lempar exception bila gagal; pesan ditampilkan lewat SnackBar.
   final Future<void> Function(String email, String password, bool remember)?
       onSubmit;
   final VoidCallback? onForgotPassword;
@@ -47,17 +45,14 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const String _heroAsset = 'assets/images/login_hero.jpg';
-
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _serverController = TextEditingController();
 
   bool _obscurePassword = true;
-  bool _rememberMe = true;
+  final bool _rememberMe = true;
   bool _busy = false;
-  bool _precached = false;
 
   @override
   void initState() {
@@ -66,16 +61,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _serverController.text = auth.api.baseUrl;
     if (auth.rememberedEmail != null && auth.rememberedEmail!.isNotEmpty) {
       _emailController.text = auth.rememberedEmail!;
-      _rememberMe = true;
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_precached) {
-      _precached = true;
-      precacheImage(const AssetImage(_heroAsset), context);
     }
   }
 
@@ -87,7 +72,11 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _showNotice(String message, {bool isError = false, bool isSuccess = false}) {
+  void _showNotice(
+    String message, {
+    bool isError = false,
+    bool isSuccess = false,
+  }) {
     if (!mounted) return;
     if (isError) {
       showFormValidationAlert(context, message, 'Gagal Masuk');
@@ -99,14 +88,10 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: Text(message),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          backgroundColor: isError
-              ? _LoginPalette.danger
-              : isSuccess
-                  ? _LoginPalette.success
-                  : _LoginPalette.navy,
+          shape: const StadiumBorder(),
+          backgroundColor: isSuccess
+              ? _LoginPalette.success
+              : _LoginPalette.navy,
         ),
       );
   }
@@ -117,7 +102,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) {
       showFormValidationAlert(
         context,
-        'Lengkapi email dan kata sandi dengan benar terlebih dahulu.',
+        'Lengkapi email dan password dengan benar terlebih dahulu.',
       );
       return;
     }
@@ -173,7 +158,8 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => RegisterScreen(initialServerUrl: _serverController.text),
+        builder: (_) =>
+            RegisterScreen(initialServerUrl: _serverController.text),
       ),
     );
   }
@@ -239,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.5,
-                  color: _LoginPalette.textMuted,
+                  color: _LoginPalette.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 16),
@@ -275,6 +261,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: _LoginPalette.navy,
                   minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
                 ),
                 child: const Text('Simpan URL Server'),
               ),
@@ -285,9 +272,50 @@ class _LoginScreenState extends State<LoginScreen> {
     ).whenComplete(tempCtrl.dispose);
   }
 
+  InputDecoration _pillDecoration({
+    required String hintText,
+    required Widget suffixIcon,
+  }) {
+    final baseBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(999),
+      borderSide: BorderSide(
+        color: _LoginPalette.outlineVariant.withValues(alpha: 0.6),
+      ),
+    );
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: TextStyle(
+        fontSize: 14,
+        color: _LoginPalette.onSurfaceVariant.withValues(alpha: 0.75),
+      ),
+      filled: true,
+      fillColor: _LoginPalette.inputBg,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+      border: baseBorder,
+      enabledBorder: baseBorder,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(999),
+        borderSide: const BorderSide(color: _LoginPalette.navy, width: 1.4),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(999),
+        borderSide: const BorderSide(color: _LoginPalette.danger, width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(999),
+        borderSide: const BorderSide(color: _LoginPalette.danger, width: 1.5),
+      ),
+      suffixIcon: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: suffixIcon,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final providerLoading = context.select<AuthProvider, bool>((a) => a.loading);
+    final providerLoading =
+        context.select<AuthProvider, bool>((a) => a.loading);
     final isBusy = _busy || providerLoading;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -297,286 +325,422 @@ class _LoginScreenState extends State<LoginScreen> {
       child: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
-          backgroundColor: _LoginPalette.creamBg,
+          backgroundColor: _LoginPalette.surface,
           body: Stack(
             children: [
-              // 1. Komponen: BackgroundDecoration
-              const _BackgroundDecoration(),
-
-              // 2. Konten Utama
-              SafeArea(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 18,
+              // Top-Right Organic Accent Shape (MejaKas Navy #131A38 on Clean White)
+              Positioned(
+                top: -24,
+                right: -24,
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    size: const Size(224, 224),
+                    painter: _TopRightOrganicAccentPainter(),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // BrandHeader (tekan lama untuk pengaturan URL server)
-                      FadeSlideIn(
-                        delay: Duration.zero,
-                        child: GestureDetector(
-                          onLongPress: _openServerConfigSheet,
-                          child: const _BrandHeader(),
+                ),
+              ),
+
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 20,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - 40)
+                              .clamp(0.0, double.infinity),
+                          maxWidth: 448,
                         ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // HeroIllustration
-                      FadeSlideIn(
-                        delay: const Duration(milliseconds: 70),
-                        child: Center(
-                          child: Container(
-                            width: 172,
-                            height: 172,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(28),
-                              border: Border.all(
-                                color: _LoginPalette.blobLight.withValues(alpha: 0.7),
-                                width: 1.5,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _LoginPalette.navy.withValues(alpha: 0.06),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(26.5),
-                              child: Image.asset(
-                                _heroAsset,
-                                fit: BoxFit.cover,
-                                gaplessPlayback: true,
-                                filterQuality: FilterQuality.medium,
-                                semanticLabel: 'Ilustrasi kasir MejaKas',
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // WelcomeHeader
-                      const FadeSlideIn(
-                        delay: Duration(milliseconds: 120),
-                        child: _WelcomeHeader(),
-                      ),
-                      const SizedBox(height: 22),
-
-                      // Card Form Login
-                      FadeSlideIn(
-                        delay: const Duration(milliseconds: 170),
-                        child: Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(color: Colors.grey.shade100),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.045),
-                                blurRadius: 24,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: AutofillGroup(
-                            child: Form(
-                              key: _formKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  // Input Email
-                                  _InputField(
-                                    label: 'Email',
-                                    icon: Icons.mail_outline_rounded,
-                                    hintText: 'Masukkan email Anda',
-                                    controller: _emailController,
-                                    keyboardType: TextInputType.emailAddress,
-                                    textInputAction: TextInputAction.next,
-                                    autofillHints: const [AutofillHints.email],
-                                    enabled: !isBusy,
-                                    validator: (val) {
-                                      final v = val?.trim() ?? '';
-                                      if (v.isEmpty) {
-                                        return 'Email tidak boleh kosong';
-                                      }
-                                      if (!v.contains('@') ||
-                                          !v.contains('.')) {
-                                        return 'Format email tidak valid';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 18),
-
-                                  // Input Kata Sandi
-                                  _InputField(
-                                    label: 'Kata Sandi',
-                                    icon: Icons.lock_outline_rounded,
-                                    hintText: 'Masukkan kata sandi',
-                                    controller: _passwordController,
-                                    obscureText: _obscurePassword,
-                                    textInputAction: TextInputAction.done,
-                                    autofillHints: const [
-                                      AutofillHints.password,
-                                    ],
-                                    enabled: !isBusy,
-                                    onFieldSubmitted: (_) => _handleLogin(),
-                                    suffixIcon: IconButton(
-                                      onPressed: () {
-                                        setState(() {
-                                          _obscurePassword = !_obscurePassword;
-                                        });
-                                      },
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_off_outlined
-                                            : Icons.visibility_outlined,
-                                        color: _LoginPalette.navy
-                                            .withValues(alpha: 0.75),
-                                        size: 22,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Top-Left Brand Lockup (tekan lama untuk pengaturan URL server)
+                            FadeSlideIn(
+                              delay: Duration.zero,
+                              child: GestureDetector(
+                                onLongPress: _openServerConfigSheet,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: _LoginPalette.navy,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const Text(
+                                            'M',
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              color: _LoginPalette.surface,
+                                              height: 1.0,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Container(
+                                            width: 14,
+                                            height: 2.2,
+                                            decoration: BoxDecoration(
+                                              color: _LoginPalette.orangeAccent,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    validator: (val) =>
-                                        val == null || val.isEmpty
-                                            ? 'Kata sandi tidak boleh kosong'
-                                            : null,
-                                  ),
-                                  const SizedBox(height: 14),
+                                    const SizedBox(width: 10),
+                                    const Text(
+                                      'MejaKas',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.2,
+                                        color: _LoginPalette.navy,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
 
-                                  // FormActionsRow (Ingat saya & Lupa kata sandi?)
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                            // Main Greeting + Pill Form + Actions
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 32),
+                              child: AutofillGroup(
+                                child: Form(
+                                  key: _formKey,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      InkWell(
-                                        onTap: isBusy
-                                            ? null
-                                            : () {
+                                      // Greeting Headline
+                                      const FadeSlideIn(
+                                        delay: Duration(milliseconds: 60),
+                                        child: Text(
+                                          'Halo,\nSilakan Masuk!',
+                                          style: TextStyle(
+                                            fontSize: 32,
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.18,
+                                            letterSpacing: -0.5,
+                                            color: _LoginPalette.navy,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 28),
+
+                                      // Email Pill Input
+                                      FadeSlideIn(
+                                        delay:
+                                            const Duration(milliseconds: 110),
+                                        child: TextFormField(
+                                          controller: _emailController,
+                                          keyboardType:
+                                              TextInputType.emailAddress,
+                                          textInputAction: TextInputAction.next,
+                                          autofillHints: const [
+                                            AutofillHints.email,
+                                          ],
+                                          enabled: !isBusy,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            color: _LoginPalette.navy,
+                                          ),
+                                          decoration: _pillDecoration(
+                                            hintText: 'Email',
+                                            suffixIcon: const Icon(
+                                              Icons.mail_outline_rounded,
+                                              size: 20,
+                                              color: _LoginPalette
+                                                  .onSurfaceVariant,
+                                            ),
+                                          ),
+                                          validator: (val) {
+                                            final v = val?.trim() ?? '';
+                                            if (v.isEmpty) {
+                                              return 'Email tidak boleh kosong';
+                                            }
+                                            if (!v.contains('@') ||
+                                                !v.contains('.')) {
+                                              return 'Format email tidak valid';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+
+                                      // Password Pill Input
+                                      FadeSlideIn(
+                                        delay:
+                                            const Duration(milliseconds: 150),
+                                        child: TextFormField(
+                                          controller: _passwordController,
+                                          obscureText: _obscurePassword,
+                                          textInputAction: TextInputAction.done,
+                                          autofillHints: const [
+                                            AutofillHints.password,
+                                          ],
+                                          enabled: !isBusy,
+                                          onFieldSubmitted: (_) =>
+                                              _handleLogin(),
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            color: _LoginPalette.navy,
+                                          ),
+                                          decoration: _pillDecoration(
+                                            hintText: 'Password',
+                                            suffixIcon: IconButton(
+                                              onPressed: () {
                                                 setState(() {
-                                                  _rememberMe = !_rememberMe;
+                                                  _obscurePassword =
+                                                      !_obscurePassword;
                                                 });
                                               },
-                                        borderRadius: BorderRadius.circular(6),
+                                              tooltip: _obscurePassword
+                                                  ? 'Tampilkan password'
+                                                  : 'Sembunyikan password',
+                                              icon: Icon(
+                                                _obscurePassword
+                                                    ? Icons
+                                                        .visibility_off_outlined
+                                                    : Icons.visibility_outlined,
+                                                size: 20,
+                                                color: _LoginPalette
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ),
+                                          validator: (val) =>
+                                              val == null || val.isEmpty
+                                                  ? 'Password tidak boleh kosong'
+                                                  : null,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+
+                                      // Lupa Password Link
+                                      FadeSlideIn(
+                                        delay:
+                                            const Duration(milliseconds: 180),
+                                        child: Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton(
+                                            onPressed: isBusy
+                                                ? null
+                                                : _openForgotPassword,
+                                            style: TextButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 4,
+                                                vertical: 4,
+                                              ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            child: Text(
+                                              'Lupa Password?',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: _LoginPalette.navy
+                                                    .withValues(alpha: 0.8),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 16),
+
+                                      // Primary MejaKas Navy Pill Button
+                                      FadeSlideIn(
+                                        delay:
+                                            const Duration(milliseconds: 210),
+                                        child: SizedBox(
+                                          height: 50,
+                                          child: FilledButton(
+                                            onPressed:
+                                                isBusy ? null : _handleLogin,
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor:
+                                                  _LoginPalette.navy,
+                                              foregroundColor:
+                                                  _LoginPalette.surface,
+                                              elevation: 0,
+                                              shape: const StadiumBorder(),
+                                            ),
+                                            child: isBusy
+                                                ? const SizedBox(
+                                                    width: 20,
+                                                    height: 20,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      strokeWidth: 2.2,
+                                                      color: Colors.white,
+                                                    ),
+                                                  )
+                                                : const Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      Text(
+                                                        'Login',
+                                                        style: TextStyle(
+                                                          fontSize: 14.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                      SizedBox(width: 8),
+                                                      Icon(
+                                                        Icons
+                                                            .arrow_forward_rounded,
+                                                        size: 18,
+                                                      ),
+                                                    ],
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 18),
+
+                                      // Divider: Atau Masuk Dengan
+                                      FadeSlideIn(
+                                        delay:
+                                            const Duration(milliseconds: 240),
                                         child: Row(
-                                          mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            SizedBox(
-                                              width: 22,
-                                              height: 22,
-                                              child: Checkbox(
-                                                value: _rememberMe,
-                                                onChanged: isBusy
-                                                    ? null
-                                                    : (val) {
-                                                        setState(() {
-                                                          _rememberMe =
-                                                              val ?? false;
-                                                        });
-                                                      },
-                                                activeColor: _LoginPalette.navy,
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(5),
-                                                ),
-                                                side: const BorderSide(
-                                                  color: _LoginPalette.border,
+                                            Expanded(
+                                              child: Divider(
+                                                height: 1,
+                                                color: _LoginPalette
+                                                    .outlineVariant
+                                                    .withValues(alpha: 0.7),
+                                              ),
+                                            ),
+                                            const Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                              ),
+                                              child: Text(
+                                                'Atau Masuk Dengan',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: _LoginPalette
+                                                      .onSurfaceVariant,
                                                 ),
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
-                                            const Text(
-                                              'Ingat saya',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w500,
-                                                color: _LoginPalette.navy,
+                                            Expanded(
+                                              child: Divider(
+                                                height: 1,
+                                                color: _LoginPalette
+                                                    .outlineVariant
+                                                    .withValues(alpha: 0.7),
                                               ),
                                             ),
                                           ],
                                         ),
                                       ),
-                                      TextButton(
-                                        onPressed: isBusy
-                                            ? null
-                                            : _openForgotPassword,
-                                        style: TextButton.styleFrom(
-                                          padding: EdgeInsets.zero,
-                                          minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        child: const Text(
-                                          'Lupa kata sandi?',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: _LoginPalette.navy,
+                                      const SizedBox(height: 18),
+
+                                      // Clean White Google Login Pill Button
+                                      FadeSlideIn(
+                                        delay:
+                                            const Duration(milliseconds: 270),
+                                        child: SizedBox(
+                                          height: 50,
+                                          child: OutlinedButton(
+                                            onPressed: isBusy
+                                                ? null
+                                                : _handleGoogleSignIn,
+                                            style: OutlinedButton.styleFrom(
+                                              backgroundColor:
+                                                  _LoginPalette.surface,
+                                              foregroundColor:
+                                                  _LoginPalette.navy,
+                                              side: const BorderSide(
+                                                color: _LoginPalette
+                                                    .outlineVariant,
+                                              ),
+                                              shape: const StadiumBorder(),
+                                            ),
+                                            child: const Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                _GoogleBrandGlyph(size: 18),
+                                                SizedBox(width: 10),
+                                                Text(
+                                                  'Masuk dengan Google',
+                                                  style: TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: _LoginPalette.navy,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 24),
-
-                                  // PrimaryButton (Masuk)
-                                  _PrimaryButton(
-                                    label: 'Masuk',
-                                    loading: isBusy,
-                                    onPressed: isBusy ? null : _handleLogin,
-                                  ),
-                                  const SizedBox(height: 24),
-
-                                  // SocialLoginDivider
-                                  const _SocialLoginDivider(),
-                                  const SizedBox(height: 20),
-
-                                  // SocialAuthButton (Full-Width khusus Google)
-                                  _GoogleSignInButton(
-                                    onPressed: isBusy
-                                        ? null
-                                        : _handleGoogleSignIn,
-                                  ),
-                                  const SizedBox(height: 24),
-
-                                  // AuthFooterLink
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Text(
-                                        'Belum punya akun? ',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: _LoginPalette.textMuted,
-                                        ),
-                                      ),
-                                      GestureDetector(
-                                        onTap: isBusy ? null : _openRegister,
-                                        child: const Text(
-                                          'Daftar',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            color: _LoginPalette.navy,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+
+                            // Footer Sign Up Link
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 300),
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Text(
+                                      'Belum punya akun? ',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: _LoginPalette.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    GestureDetector(
+                                      onTap: isBusy ? null : _openRegister,
+                                      child: const Text(
+                                        'Daftar',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: _LoginPalette.navy,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -587,418 +751,82 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-// =======================
-// KOMPONEN MODULAR
-// =======================
-
-class _BackgroundDecoration extends StatelessWidget {
-  const _BackgroundDecoration();
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Stack(
-        children: [
-          Positioned(
-            top: -70,
-            right: -60,
-            child: Container(
-              width: 210,
-              height: 210,
-              decoration: BoxDecoration(
-                color: _LoginPalette.blobLight.withValues(alpha: 0.45),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            top: -30,
-            right: -30,
-            child: Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(
-                color: _LoginPalette.blobMid.withValues(alpha: 0.30),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -80,
-            left: -70,
-            child: Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                color: _LoginPalette.blobLight.withValues(alpha: 0.45),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BrandHeader extends StatelessWidget {
-  const _BrandHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: _LoginPalette.navy,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                'M',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  height: 1.0,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Container(
-                width: 18,
-                height: 2.5,
-                decoration: BoxDecoration(
-                  color: _LoginPalette.amber,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        const Text(
-          'mejakas',
-          style: TextStyle(
-            color: _LoginPalette.navy,
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _WelcomeHeader extends StatelessWidget {
-  const _WelcomeHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const Text(
-          'Selamat Datang',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: _LoginPalette.navy,
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Masuk untuk mulai melayani pelanggan',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: _LoginPalette.textMuted,
-            fontSize: 15,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-        const SizedBox(height: 14),
-        // PageIndicator accent
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 28,
-              height: 6,
-              decoration: BoxDecoration(
-                color: _LoginPalette.amber,
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _InputField extends StatelessWidget {
-  const _InputField({
-    required this.label,
-    required this.icon,
-    required this.hintText,
-    required this.controller,
-    this.obscureText = false,
-    this.suffixIcon,
-    this.keyboardType,
-    this.textInputAction,
-    this.autofillHints,
-    this.enabled = true,
-    this.onFieldSubmitted,
-    this.validator,
-  });
-
-  final String label;
-  final IconData icon;
-  final String hintText;
-  final TextEditingController controller;
-  final bool obscureText;
-  final Widget? suffixIcon;
-  final TextInputType? keyboardType;
-  final TextInputAction? textInputAction;
-  final Iterable<String>? autofillHints;
-  final bool enabled;
-  final ValueChanged<String>? onFieldSubmitted;
-  final String? Function(String?)? validator;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 18, color: _LoginPalette.navy),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                color: _LoginPalette.navy,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: controller,
-          obscureText: obscureText,
-          keyboardType: keyboardType,
-          textInputAction: textInputAction,
-          autofillHints: autofillHints,
-          enabled: enabled,
-          onFieldSubmitted: onFieldSubmitted,
-          validator: validator,
-          style: const TextStyle(color: _LoginPalette.navy, fontSize: 14),
-          decoration: InputDecoration(
-            hintText: hintText,
-            hintStyle: const TextStyle(color: _LoginPalette.hint, fontSize: 14),
-            suffixIcon: suffixIcon,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
-            ),
-            filled: true,
-            fillColor: Colors.white,
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: _LoginPalette.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: _LoginPalette.navy,
-                width: 1.5,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Colors.redAccent),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton({
-    required this.label,
-    required this.onPressed,
-    this.loading = false,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      child: ElevatedButton(
-        onPressed: onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _LoginPalette.navy,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: _LoginPalette.navy.withValues(alpha: 0.65),
-          disabledForegroundColor: Colors.white,
-          elevation: 4,
-          shadowColor: _LoginPalette.navy.withValues(alpha: 0.35),
-          shape: const StadiumBorder(),
-        ),
-        child: loading
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.arrow_forward_rounded, size: 20),
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-class _SocialLoginDivider extends StatelessWidget {
-  const _SocialLoginDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Divider(color: Colors.grey.shade200, thickness: 1)),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            'Atau masuk dengan',
-            style: TextStyle(
-              color: _LoginPalette.textMuted,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-        Expanded(child: Divider(color: Colors.grey.shade200, thickness: 1)),
-      ],
-    );
-  }
-}
-
-class _GoogleSignInButton extends StatelessWidget {
-  const _GoogleSignInButton({required this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 50,
-      width: double.infinity,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
-          foregroundColor: _LoginPalette.navy,
-          side: const BorderSide(color: _LoginPalette.border, width: 1.2),
-          shape: const StadiumBorder(),
-          elevation: 0,
-        ),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: CustomPaint(painter: _GoogleLogoPainter()),
-            ),
-            SizedBox(width: 10),
-            Text(
-              'Lanjutkan dengan Google',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: _LoginPalette.navy,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GoogleLogoPainter extends CustomPainter {
-  const _GoogleLogoPainter();
-
+/// Bentuk organik Navy MejaKas di pojok kanan atas (sesuai path SVG template).
+class _TopRightOrganicAccentPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    final c = Offset(s / 2, s / 2);
-    final r = s * 0.42;
-    final stroke = s * 0.19;
-    final rect = Rect.fromCircle(center: c, radius: r);
+    final sx = size.width / 220.0;
+    final sy = size.height / 220.0;
+
+    final path = Path()
+      ..moveTo(110 * sx, 0)
+      ..lineTo(220 * sx, 0)
+      ..lineTo(220 * sx, 145 * sy)
+      ..cubicTo(192 * sx, 140 * sy, 175 * sx, 112 * sy, 152 * sx, 128 * sy)
+      ..cubicTo(128 * sx, 145 * sy, 104 * sx, 176 * sy, 76 * sx, 156 * sy)
+      ..cubicTo(48 * sx, 136 * sy, 86 * sx, 78 * sy, 96 * sx, 48 * sy)
+      ..cubicTo(104 * sx, 24 * sy, 102 * sx, 10 * sy, 110 * sx, 0)
+      ..close();
+
+    final paint = Paint()
+      ..color = _LoginPalette.navy.withValues(alpha: 0.95)
+      ..style = PaintingStyle.fill;
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Ikon Google "G" 4 warna presisi (tanpa aset eksternal).
+class _GoogleBrandGlyph extends StatelessWidget {
+  const _GoogleBrandGlyph({this.size = 18});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GoogleGlyphPainter(),
+    );
+  }
+}
+
+class _GoogleGlyphPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    final strokeWidth = size.width * 0.21;
+    final arcRect = rect.deflate(strokeWidth / 2);
 
     Paint arcPaint(Color color) => Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.butt;
 
-    // Merah (atas)
-    canvas.drawArc(rect, -2.55, 1.85, false, arcPaint(const Color(0xFFEA4335)));
-    // Kuning (kiri)
-    canvas.drawArc(rect, 2.35, 1.40, false, arcPaint(const Color(0xFFFBBC05)));
-    // Hijau (bawah)
-    canvas.drawArc(rect, 0.65, 1.75, false, arcPaint(const Color(0xFF34A853)));
-    // Biru (kanan)
-    canvas.drawArc(rect, -0.15, 0.88, false, arcPaint(const Color(0xFF4285F4)));
+    // Red (top)
+    canvas.drawArc(arcRect, -2.55, 1.85, false, arcPaint(const Color(0xFFEA4335)));
+    // Yellow (left)
+    canvas.drawArc(arcRect, 2.35, 1.45, false, arcPaint(const Color(0xFFFBBC05)));
+    // Green (bottom)
+    canvas.drawArc(arcRect, 0.72, 1.70, false, arcPaint(const Color(0xFF34A853)));
+    // Blue (right)
+    canvas.drawArc(arcRect, -0.08, 0.92, false, arcPaint(const Color(0xFF4285F4)));
 
-    // Batang horizontal biru huruf G
+    // Blue crossbar
     final barPaint = Paint()
       ..color = const Color(0xFF4285F4)
       ..style = PaintingStyle.fill;
     canvas.drawRect(
-      Rect.fromLTWH(c.dx, c.dy - stroke / 2, r + stroke / 2, stroke),
+      Rect.fromLTWH(
+        size.width * 0.50,
+        size.height * 0.41,
+        size.width * 0.48,
+        strokeWidth * 0.92,
+      ),
       barPaint,
     );
   }

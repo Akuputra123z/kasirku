@@ -218,7 +218,7 @@ void main() {
     expect(TokenAuthChecker.isExpired('1|sanctum_plain_token'), isFalse);
   });
 
-  testWidgets('LoginScreen renders hero illustration and FadeSlideIn cleanly',
+  testWidgets('LoginScreen renders clean white MejaKas template and FadeSlideIn cleanly',
       (WidgetTester tester) async {
     final api = _FakeApiClient();
     final authProvider = AuthProvider(api);
@@ -236,9 +236,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
 
     expect(find.byType(FadeSlideIn), findsWidgets);
-    expect(find.byType(Image), findsOneWidget);
-    expect(find.text('Selamat Datang'), findsOneWidget);
-    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('MejaKas'), findsOneWidget);
+    expect(find.text('Halo,\nSilakan Masuk!'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+    expect(find.text('Masuk dengan Google'), findsOneWidget);
+    expect(find.text('Daftar'), findsOneWidget);
   });
 
   testWidgets('HistoryScreen auto-refreshes when tab becomes active', (
